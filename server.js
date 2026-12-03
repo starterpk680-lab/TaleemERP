@@ -332,12 +332,16 @@ const distDir = fs.existsSync(path.join(__dirname, 'dist'))
   : path.join(__dirname, 'frontend', 'dist');
 
 app.use(express.static(distDir));
-app.get('*', (_req, res) => {
-  res.sendFile(path.join(distDir, 'index.html'));
+app.use((_req, res) => {
+  const indexFile = path.join(distDir, 'index.html');
+  if (fs.existsSync(indexFile)) {
+    return res.sendFile(indexFile);
+  }
+  return res.status(503).send('Frontend build not found. Run npm run build.');
 });
 
-initDatabase().then(() => {
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`TaleemERP server running on port ${PORT} (dbMode=${dbMode})`);
-  });
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`TaleemERP server running on port ${PORT}`);
 });
+
+initDatabase();
