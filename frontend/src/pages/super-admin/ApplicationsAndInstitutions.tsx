@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, X, Plus, Ban, RefreshCw, Eye, Pencil, Lock } from 'lucide-react';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -613,7 +613,25 @@ export const InstitutionsAndSubscriptionsPage: React.FC<{ mode: 'institutions' |
     }
   });
 
-  const handleSubmittedDecision = (id: number, decision: 'approved' | 'rejected', targetSlug?: string) => {
+  useEffect(() => {
+    if (mode !== 'subscriptions') return;
+    apiClient
+      .get('/super-admin/payments')
+      .then((res) => {
+        const rows = res.data?.data;
+        if (Array.isArray(rows) && rows.length > 0) {
+          setSubmittedPayments(rows);
+        }
+      })
+      .catch(() => {});
+  }, [mode]);
+
+  const handleSubmittedDecision = async (id: number, decision: 'approved' | 'rejected', targetSlug?: string) => {
+    if (decision === 'approved') {
+      await apiClient.post(`/super-admin/payments/${id}/approve`).catch(() => {});
+    } else {
+      await apiClient.post(`/super-admin/payments/${id}/reject`, { rejection_reason: 'Rejected by Super Admin' }).catch(() => {});
+    }
     const updated = submittedPayments.map((p) => (p.id === id ? { ...p, status: decision } : p));
     setSubmittedPayments(updated);
     localStorage.setItem('erp_submitted_payments', JSON.stringify(updated));

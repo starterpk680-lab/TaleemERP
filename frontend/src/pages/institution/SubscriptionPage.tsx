@@ -50,20 +50,38 @@ export const SubscriptionPage: React.FC = () => {
     return saved.filter((p) => !p.institution_slug || p.institution_slug === slug);
   });
 
+  useEffect(() => {
+    apiClient
+      .get(`/app/${slug}/subscription/payments`)
+      .then((res) => {
+        const rows = res.data?.data;
+        if (Array.isArray(rows) && rows.length > 0) {
+          setPayments(rows);
+        }
+      })
+      .catch(() => {});
+  }, [slug]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await apiClient.post(`/app/${slug}/subscription/payments`, {
-        plan_id: 2,
-        billing_cycle: billingCycle,
-        payment_method: paymentMethod,
-        transaction_ref: trxRef,
-      }).catch(() => {});
+      const instName = slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const res = await apiClient
+        .post(`/app/${slug}/subscription/payments`, {
+          institution_name: instName,
+          plan_name: planName,
+          billing_cycle: billingCycle,
+          amount,
+          payment_method: paymentMethod,
+          transaction_ref: trxRef,
+          receipt_name: receiptFile?.name || null,
+        })
+        .catch(() => null);
 
-      const newRecord: SubmittedPaymentRecord = {
+      const newRecord: SubmittedPaymentRecord = res?.data?.data ?? {
         id: Date.now(),
-        institution_name: slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        institution_name: instName,
         institution_slug: slug,
         plan_name: planName,
         billing_cycle: billingCycle,

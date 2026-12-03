@@ -41,12 +41,37 @@ export const PaymentVerificationPage: React.FC = () => {
   const [proofModal, setProofModal] = useState<typeof MOCK_PAYMENTS[number] | null>(null);
 
   useEffect(() => {
-    const refresh = () => setPayments(loadMergedPayments());
-    window.addEventListener('storage', refresh);
-    window.addEventListener('focus', refresh);
+    const refreshLocal = () => setPayments(loadMergedPayments());
+    const fetchServer = () => {
+      apiClient
+        .get('/super-admin/payments')
+        .then((res) => {
+          const rows: any[] = res.data?.data;
+          if (!Array.isArray(rows) || rows.length === 0) return;
+          const mapped: typeof MOCK_PAYMENTS = rows.map((s) => ({
+            id: Number(s.id),
+            institution_name: s.institution_name || s.institution_slug || 'Institution',
+            plan_name: s.plan_name || 'Professional',
+            billing_cycle: s.billing_cycle || 'monthly',
+            amount: Number(s.amount ?? 0),
+            currency: s.currency || 'PKR',
+            payment_method: s.payment_method || 'jazzcash',
+            transaction_ref: s.transaction_ref || '',
+            status: s.status || 'pending',
+            created_at: String(s.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+            slug: s.institution_slug,
+            proof_url: s.receipt_name ? `Receipt: ${s.receipt_name}` : 'No receipt attached',
+          }));
+          setPayments([...mapped, ...MOCK_PAYMENTS]);
+        })
+        .catch(() => {});
+    };
+    fetchServer();
+    window.addEventListener('storage', refreshLocal);
+    window.addEventListener('focus', fetchServer);
     return () => {
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refreshLocal);
+      window.removeEventListener('focus', fetchServer);
     };
   }, []);
 
