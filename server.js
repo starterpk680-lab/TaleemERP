@@ -15,6 +15,7 @@ let dbMode = 'memory';
 const memStore = {
   payments: [],
   applications: [],
+  backups: [],
   institutions: [
     {
       id: 1,
@@ -106,6 +107,18 @@ async function initDatabase() {
         billing_cycle VARCHAR(20) DEFAULT 'monthly',
         notes TEXT NULL,
         status VARCHAR(30) DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tenant_backups (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        institution_slug VARCHAR(255) NOT NULL,
+        institution_name VARCHAR(255) NOT NULL,
+        backup_type VARCHAR(50) DEFAULT 'manual',
+        snapshot_json LONGTEXT NOT NULL,
+        created_by VARCHAR(255) DEFAULT 'system',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
@@ -324,6 +337,224 @@ app.get('/api/v1/super-admin/applications', async (_req, res) => {
     return res.json({ data: rows });
   }
   return res.json({ data: memStore.applications });
+});
+
+async function buildTenantSnapshot(slug) {
+  if (pool) {
+    const [instRows] = await pool.query('SELECT * FROM institutions WHERE slug = ?', [slug]);
+    const [payRows] = await pool.query('SELECT * FROM subscription_payments WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    const [appRows] = await pool.query('SELECT * FROM institution_applications WHERE slug = ? ORDER BY id DESC', [slug]);
+    return {
+      version: '1.0',
+      exported_at: new Date().toISOString(),
+      institution_slug: slug,
+      institution: instRows[0] || null,
+      subscription_payments: payRows,
+      applications: appRows,
+    };
+  }
+  return {
+    version: '1.0',
+    exported_at: new Date().toISOString(),
+    institution_slug: slug,
+    institution: memStore.institutions.find((i) => i.slug === slug) || null,
+    subscription_payments: memStore.payments.filter((p) => p.institution_slug === slug),
+    applications: memStore.applications.filter((a) => a.slug === slug),
+  };
+}
+
+async function saveTenantBackup(slug, backupType, createdBy, extraPayload = null) {
+  const snapshot = await buildTenantSnapshot(slug);
+  if (extraPayload) {
+    snapshot.workspace_data = extraPayload;
+  }
+  const instName =
+    snapshot.institution?.name ||
+    extraPayload?.institution_name ||
+    slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  if (pool) {
+    const [result] = await pool.query(
+      'INSERT INTO tenant_backups (institution_slug, institution_name, backup_type, snapshot_json, created_by) VALUES (?, ?, ?, ?, ?)',
+      [slug, instName, backupType, JSON.stringify(snapshot), createdBy],
+    );
+    const [rows] = await pool.query('SELECT * FROM tenant_backups WHERE id = ?', [result.insertId]);
+    return { backup: rows[0], snapshot };
+  }
+
+  const backup = {
+    id: Date.now(),
+    institution_slug: slug,
+    institution_name: instName,
+    backup_type: backupType,
+    snapshot_json: JSON.stringify(snapshot),
+    created_by: createdBy,
+    created_at: new Date().toISOString(),
+  };
+  memStore.backups.unshift(backup);
+  return { backup, snapshot };
+}
+
+async function restoreTenantSnapshot(slug, snapshot) {
+  const inst = snapshot.institution;
+  const payments = Array.isArray(snapshot.subscription_payments) ? snapshot.subscription_payments : [];
+
+  if (pool) {
+    if (inst) {
+      await pool.query(
+        `INSERT INTO institutions (name, slug, institution_type, owner_name, email, phone, city, status, subscription_status, custom_fee_pkr, billing_cycle, branches_count, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           name = VALUES(name),
+           status = VALUES(status),
+           subscription_status = VALUES(subscription_status),
+           custom_fee_pkr = VALUES(custom_fee_pkr),
+           billing_cycle = VALUES(billing_cycle),
+           ends_at = VALUES(ends_at)`,
+        [
+          inst.name || slug,
+          slug,
+          inst.institution_type || 'school',
+          inst.owner_name || '',
+          inst.email || '',
+          inst.phone || '',
+          inst.city || '',
+          inst.status || 'active',
+          inst.subscription_status || 'active',
+          Number(inst.custom_fee_pkr || 5000),
+          inst.billing_cycle || 'monthly',
+          Number(inst.branches_count || 1),
+          inst.ends_at ? String(inst.ends_at).slice(0, 10) : null,
+        ],
+      );
+    }
+
+    for (const p of payments) {
+      const [existing] = await pool.query(
+        'SELECT id FROM subscription_payments WHERE institution_slug = ? AND transaction_ref = ?',
+        [slug, p.transaction_ref || ''],
+      );
+      if (!existing.length && p.transaction_ref) {
+        await pool.query(
+          `INSERT INTO subscription_payments (institution_name, institution_slug, plan_name, billing_cycle, amount, currency, payment_method, transaction_ref, receipt_name, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            p.institution_name || inst?.name || slug,
+            slug,
+            p.plan_name || 'Professional',
+            p.billing_cycle || 'monthly',
+            Number(p.amount || 5000),
+            p.currency || 'PKR',
+            p.payment_method || 'jazzcash',
+            p.transaction_ref,
+            p.receipt_name || null,
+            p.status || 'pending',
+          ],
+        );
+      }
+    }
+    return { restored_payments: payments.length };
+  }
+
+  if (inst && !memStore.institutions.some((i) => i.slug === slug)) {
+    memStore.institutions.unshift({ ...inst, slug });
+  }
+  for (const p of payments) {
+    if (!memStore.payments.some((x) => x.institution_slug === slug && x.transaction_ref === p.transaction_ref)) {
+      memStore.payments.unshift({ ...p, institution_slug: slug });
+    }
+  }
+  return { restored_payments: payments.length };
+}
+
+// School Admin: export & import own tenant backup
+app.get('/api/v1/app/:slug/backup/export', async (req, res) => {
+  const { slug } = req.params;
+  const { snapshot } = await saveTenantBackup(slug, 'admin_export', 'institution_admin');
+  return res.json({ data: snapshot });
+});
+
+app.post('/api/v1/app/:slug/backup/import', async (req, res) => {
+  const { slug } = req.params;
+  const snapshot = req.body?.snapshot || req.body;
+  if (!snapshot || typeof snapshot !== 'object') {
+    return res.status(400).json({ message: 'Invalid backup JSON file.' });
+  }
+  const result = await restoreTenantSnapshot(slug, snapshot);
+  return res.json({ ok: true, ...result, snapshot });
+});
+
+// Super Admin: list backups, create backup, restore returning tenant, or remove tenant data
+app.get('/api/v1/super-admin/backups', async (_req, res) => {
+  if (pool) {
+    const [rows] = await pool.query(
+      'SELECT id, institution_slug, institution_name, backup_type, created_by, created_at, snapshot_json FROM tenant_backups ORDER BY id DESC',
+    );
+    return res.json({ data: rows });
+  }
+  return res.json({ data: memStore.backups });
+});
+
+app.post('/api/v1/super-admin/institutions/:slug/backup', async (req, res) => {
+  const { slug } = req.params;
+  const { backup, snapshot } = await saveTenantBackup(slug, 'manual', 'super_admin', req.body?.workspace_data || null);
+  return res.status(201).json({ data: backup, snapshot });
+});
+
+app.post('/api/v1/super-admin/institutions/:slug/restore', async (req, res) => {
+  const { slug } = req.params;
+  let snapshot = req.body?.snapshot || null;
+
+  if (!snapshot && req.body?.backup_id) {
+    const backupId = Number(req.body.backup_id);
+    if (pool) {
+      const [rows] = await pool.query('SELECT snapshot_json FROM tenant_backups WHERE id = ?', [backupId]);
+      if (rows.length) snapshot = JSON.parse(rows[0].snapshot_json);
+    } else {
+      const found = memStore.backups.find((b) => b.id === backupId);
+      if (found) snapshot = JSON.parse(found.snapshot_json);
+    }
+  }
+
+  if (!snapshot) {
+    return res.status(404).json({ message: 'Backup snapshot not found.' });
+  }
+
+  const result = await restoreTenantSnapshot(slug, snapshot);
+  return res.json({ ok: true, ...result, snapshot });
+});
+
+app.delete('/api/v1/super-admin/institutions/:slug/data', async (req, res) => {
+  const { slug } = req.params;
+  const createBackup = req.body?.create_backup !== false && req.query.backup !== 'false';
+  let backupInfo = null;
+
+  if (createBackup) {
+    const saved = await saveTenantBackup(slug, 'pre_delete', 'super_admin');
+    backupInfo = { id: saved.backup.id, institution_slug: slug };
+  }
+
+  if (pool) {
+    await pool.query('DELETE FROM subscription_payments WHERE institution_slug = ?', [slug]);
+    await pool.query('DELETE FROM institution_applications WHERE slug = ?', [slug]);
+    await pool.query('DELETE FROM institutions WHERE slug = ?', [slug]);
+  } else {
+    memStore.payments = memStore.payments.filter((p) => p.institution_slug !== slug);
+    memStore.applications = memStore.applications.filter((a) => a.slug !== slug);
+    memStore.institutions = memStore.institutions.filter((i) => i.slug !== slug);
+  }
+
+  return res.json({ ok: true, backed_up: createBackup, backup: backupInfo });
+});
+
+app.delete('/api/v1/super-admin/backups/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (pool) {
+    await pool.query('DELETE FROM tenant_backups WHERE id = ?', [id]);
+  } else {
+    memStore.backups = memStore.backups.filter((b) => b.id !== id);
+  }
+  return res.json({ ok: true });
 });
 
 // Serve built frontend static files

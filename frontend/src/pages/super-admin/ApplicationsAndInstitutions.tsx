@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X, Plus, Ban, RefreshCw, Eye, Pencil, Lock } from 'lucide-react';
+import { Check, X, Plus, Ban, RefreshCw, Eye, Pencil, Lock, Database, Download, RotateCcw, Trash2 } from 'lucide-react';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
@@ -600,10 +600,146 @@ export const InstitutionsAndSubscriptionsPage: React.FC<{ mode: 'institutions' |
           >
             <Ban className="h-3 w-3" /> {r.status === 'active' ? 'Suspend' : 'Reactivate'}
           </button>
+          <button
+            type="button"
+            onClick={() => setDataTarget(r)}
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+          >
+            <Database className="h-3 w-3" /> Data / Backup
+          </button>
         </div>
       ),
     },
   ];
+
+  const [dataTarget, setDataTarget] = useState<typeof MOCK_INSTITUTIONS[number] | null>(null);
+  const [backups, setBackups] = useState<any[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('erp_tenant_backups') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const refreshBackups = () => {
+    apiClient
+      .get('/super-admin/backups')
+      .then((res) => {
+        if (Array.isArray(res.data?.data)) {
+          setBackups(res.data.data);
+          localStorage.setItem('erp_tenant_backups', JSON.stringify(res.data.data));
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (mode === 'institutions') refreshBackups();
+  }, [mode]);
+
+  const downloadSnapshotFile = (slug: string, snapshot: any) => {
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `taleemerp-backup-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBackupOnly = async (inst: typeof MOCK_INSTITUTIONS[number]) => {
+    const res = await apiClient.post(`/super-admin/institutions/${inst.slug}/backup`).catch(() => null);
+    const snapshot = res?.data?.snapshot ?? {
+      version: '1.0',
+      exported_at: new Date().toISOString(),
+      institution_slug: inst.slug,
+      institution: inst,
+      subscription_payments: JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]').filter(
+        (p: any) => p.institution_slug === inst.slug,
+      ),
+    };
+    const backupRow = res?.data?.data ?? {
+      id: Date.now(),
+      institution_slug: inst.slug,
+      institution_name: inst.name,
+      backup_type: 'manual',
+      snapshot_json: JSON.stringify(snapshot),
+      created_at: new Date().toISOString(),
+    };
+    const nextBackups = [backupRow, ...backups];
+    setBackups(nextBackups);
+    localStorage.setItem('erp_tenant_backups', JSON.stringify(nextBackups));
+    downloadSnapshotFile(inst.slug, snapshot);
+    showToast('success', 'Backup Created', `Saved & downloaded backup for ${inst.name}.`);
+    setDataTarget(null);
+  };
+
+  const handleRemoveInstitutionData = async (inst: typeof MOCK_INSTITUTIONS[number], createBackup: boolean) => {
+    await apiClient
+      .delete(`/super-admin/institutions/${inst.slug}/data`, { data: { create_backup: createBackup } })
+      .catch(() => {});
+
+    if (createBackup) {
+      const snapshot = {
+        version: '1.0',
+        exported_at: new Date().toISOString(),
+        institution_slug: inst.slug,
+        institution: inst,
+        subscription_payments: JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]').filter(
+          (p: any) => p.institution_slug === inst.slug,
+        ),
+      };
+      const localRow = {
+        id: Date.now(),
+        institution_slug: inst.slug,
+        institution_name: inst.name,
+        backup_type: 'pre_delete',
+        snapshot_json: JSON.stringify(snapshot),
+        created_at: new Date().toISOString(),
+      };
+      const nextBackups = [localRow, ...backups];
+      setBackups(nextBackups);
+      localStorage.setItem('erp_tenant_backups', JSON.stringify(nextBackups));
+      refreshBackups();
+    }
+
+    syncInstitutions((prev) => prev.filter((item) => item.slug !== inst.slug));
+    const remainingPayments = JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]').filter(
+      (p: any) => p.institution_slug !== inst.slug,
+    );
+    localStorage.setItem('erp_submitted_payments', JSON.stringify(remainingPayments));
+
+    showToast(
+      createBackup ? 'success' : 'info',
+      createBackup ? 'Backed Up & Data Removed' : 'Institution Data Deleted',
+      createBackup
+        ? `${inst.name} archived to Tenant Backups and removed from active database.`
+        : `${inst.name} permanently deleted without backup.`,
+    );
+    setDataTarget(null);
+  };
+
+  const handleRestoreBackup = async (b: any) => {
+    const snapshot = typeof b.snapshot_json === 'string' ? JSON.parse(b.snapshot_json) : b.snapshot_json;
+    await apiClient
+      .post(`/super-admin/institutions/${b.institution_slug}/restore`, { backup_id: b.id, snapshot })
+      .catch(() => {});
+    if (snapshot?.institution) {
+      syncInstitutions((prev) => {
+        const exists = prev.some((i) => i.slug === b.institution_slug);
+        return exists ? prev : [snapshot.institution, ...prev];
+      });
+    }
+    showToast('success', 'Institution Restored', `${b.institution_name} restored to active database.`);
+  };
+
+  const handleDeleteBackup = async (id: number) => {
+    await apiClient.delete(`/super-admin/backups/${id}`).catch(() => {});
+    const next = backups.filter((b) => b.id !== id);
+    setBackups(next);
+    localStorage.setItem('erp_tenant_backups', JSON.stringify(next));
+    showToast('info', 'Backup Deleted', 'Archived backup permanently removed.');
+  };
 
   const [submittedPayments, setSubmittedPayments] = useState<any[]>(() => {
     try {
@@ -793,6 +929,106 @@ export const InstitutionsAndSubscriptionsPage: React.FC<{ mode: 'institutions' |
                 className="w-full rounded-xl bg-blue-600 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
               >
                 Save Subscription Fee &amp; Details
+              </button>
+            </div>
+          </div>
+        )}
+      </AnimatedModal>
+
+      {mode === 'institutions' && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Saved Tenant Backups ({backups.length}) — Restore Returning Schools
+              </h2>
+              <p className="text-xs text-slate-500">
+                When an institution leaves and its active data is removed, pre-delete backups stay here so you can restore them anytime if they return.
+              </p>
+            </div>
+          </div>
+          {backups.length === 0 ? (
+            <p className="text-xs text-slate-400">No tenant backups archived yet. Use &ldquo;Data / Backup&rdquo; on any institution above.</p>
+          ) : (
+            <div className="space-y-2">
+              {backups.map((b) => (
+                <div
+                  key={b.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {b.institution_name} <span className="text-slate-500">(/app/{b.institution_slug})</span>
+                    </p>
+                    <p className="text-slate-500">
+                      Type: <span className="font-semibold capitalize">{String(b.backup_type || 'manual').replace('_', ' ')}</span> • Saved:{' '}
+                      {String(b.created_at || '').slice(0, 10)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const snap = typeof b.snapshot_json === 'string' ? JSON.parse(b.snapshot_json) : b.snapshot_json;
+                        downloadSnapshotFile(b.institution_slug, snap);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreBackup(b)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Restore Data
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBackup(b.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <AnimatedModal open={!!dataTarget} onClose={() => setDataTarget(null)} title="Institution Backup &amp; Data Removal">
+        {dataTarget && (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200 text-xs">
+              <p className="font-bold text-slate-900">{dataTarget.name}</p>
+              <p className="text-slate-500">Workspace: /app/{dataTarget.slug} • Owner: {dataTarget.owner_name}</p>
+            </div>
+            <p className="text-xs text-slate-600">
+              Choose whether to back up this institution&apos;s data for future restoration, or remove its active data from the database.
+            </p>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => handleBackupOnly(dataTarget)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                <Download className="h-4 w-4" /> Create &amp; Download Backup Only (Keep Active)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveInstitutionData(dataTarget, true)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-2.5 text-xs font-semibold text-white hover:bg-amber-600"
+              >
+                <Database className="h-4 w-4" /> Backup &amp; Remove Active Data (Can Restore Later)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRemoveInstitutionData(dataTarget, false)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-700"
+              >
+                <Trash2 className="h-4 w-4" /> Delete Permanently Without Backup
               </button>
             </div>
           </div>

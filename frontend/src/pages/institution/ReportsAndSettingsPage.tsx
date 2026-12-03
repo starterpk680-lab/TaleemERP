@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Download, Printer, ShieldCheck, Database } from 'lucide-react';
+import { Download, Printer, ShieldCheck, Database, Upload } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 import { useToast } from '../../context/ToastContext';
+import { apiClient } from '../../api/client';
 
 const REPORT_TYPES = [
   'Student Strength Report',
@@ -74,8 +76,61 @@ export const ReportsPage: React.FC = () => {
 };
 
 export const InstitutionSettingsPage: React.FC = () => {
+  const { slug = 'demo-school' } = useParams();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState(0);
+  const [busyBackup, setBusyBackup] = useState(false);
+
+  const handleExportBackup = async () => {
+    setBusyBackup(true);
+    try {
+      const serverRes = await apiClient.get(`/app/${slug}/backup/export`).catch(() => null);
+      const localPayments = JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]').filter(
+        (p: any) => !p.institution_slug || p.institution_slug === slug,
+      );
+      const bundle = serverRes?.data?.data ?? {
+        version: '1.0',
+        exported_at: new Date().toISOString(),
+        institution_slug: slug,
+        subscription_payments: localPayments,
+      };
+      if (!bundle.subscription_payments?.length && localPayments.length) {
+        bundle.subscription_payments = localPayments;
+      }
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `taleemerp-backup-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('success', 'Backup Downloaded', `Full JSON backup exported for /app/${slug}.`);
+    } finally {
+      setBusyBackup(false);
+    }
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBusyBackup(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      await apiClient.post(`/app/${slug}/backup/import`, { snapshot: parsed }).catch(() => {});
+      if (Array.isArray(parsed.subscription_payments)) {
+        const existing = JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]');
+        const merged = [...parsed.subscription_payments, ...existing.filter((x: any) => x.institution_slug !== slug)];
+        localStorage.setItem('erp_submitted_payments', JSON.stringify(merged));
+      }
+      showToast('success', 'Backup Restored', `Imported backup from ${file.name} into /app/${slug}.`);
+    } catch {
+      showToast('error', 'Import Failed', 'Invalid backup JSON file.');
+    } finally {
+      setBusyBackup(false);
+      e.target.value = '';
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -106,15 +161,24 @@ export const InstitutionSettingsPage: React.FC = () => {
         </div>
 
         {activeTab === 17 ? (
-          <div className="space-y-3">
-            <p className="text-slate-600">Export a complete encrypted JSON/CSV backup of your institution's isolated records.</p>
-            <button
-              type="button"
-              onClick={() => showToast('success', 'Backup Generated', 'Institution data backup prepared.')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white"
-            >
-              <Download className="h-4 w-4" /> Generate Data Backup
-            </button>
+          <div className="space-y-4">
+            <p className="text-slate-600">
+              Download a full JSON backup of your institution&apos;s records (for safekeeping or re-importing if you return later), or import a previous backup file to restore your data.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={busyBackup}
+                onClick={handleExportBackup}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" /> Export / Download Backup (.json)
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                <Upload className="h-4 w-4 text-emerald-600" /> Import / Restore Backup (.json)
+                <input type="file" accept=".json,application/json" onChange={handleImportBackup} className="hidden" />
+              </label>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
