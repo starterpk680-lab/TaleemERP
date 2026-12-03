@@ -13,6 +13,7 @@ backend/.env
 backend/.env.*
 
 # Build & cache
+dist/
 frontend/dist/
 frontend/.vite/
 backend/bootstrap/cache/*.php
