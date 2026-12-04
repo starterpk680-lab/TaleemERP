@@ -7,13 +7,14 @@ import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../api/client';
 import { MOCK_APPLICATIONS, MOCK_INSTITUTIONS } from './superAdminMockData';
 import { DEFAULT_PUBLIC_PLANS } from '../../data/defaultCms';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 export const ApplicationsPage: React.FC = () => {
   const { showToast } = useToast();
-  const [apps, setApps] = useState(() => {
+  const [apps, setApps] = useLiveModuleState('super_admin', 'applications', (() => {
     const localApps: any[] = JSON.parse(localStorage.getItem('erp_submitted_applications') || '[]');
     return [...localApps, ...MOCK_APPLICATIONS];
-  });
+  })());
   const [statusFilter, setStatusFilter] = useState('all');
   const [actionTarget, setActionTarget] = useState<{ id: number; type: 'approve' | 'reject'; name: string } | null>(null);
   const [detailApp, setDetailApp] = useState<any | null>(null);
@@ -330,7 +331,9 @@ export const InstitutionsAndSubscriptionsPage: React.FC<{ mode: 'institutions' |
   const [editCycle, setEditCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [editNotes, setEditNotes] = useState('');
 
-  const [plans, setPlans] = useState<PlanItem[]>(
+  const [plans, setPlans] = useLiveModuleState<PlanItem[]>(
+    'super_admin',
+    'plans',
     DEFAULT_PUBLIC_PLANS.map((p, i) => ({
       ...p,
       price_monthly_pkr: [2500, 5000, 9000, 15000][i] ?? 2500,

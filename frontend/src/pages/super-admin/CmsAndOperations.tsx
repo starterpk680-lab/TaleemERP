@@ -18,6 +18,7 @@ import { useToast } from '../../context/ToastContext';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { MOCK_INSTITUTIONS } from './superAdminMockData';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 const INITIAL_CMS_SECTIONS = [
   { key: 'hero', title: 'Hero Section', subtitle: 'Manage Your Entire School or Academy From One Powerful Platform.', visible: true, order: 1 },
@@ -48,7 +49,7 @@ const ALL_ERP_FEATURES = [
 
 export const CmsManagementPage: React.FC = () => {
   const { showToast } = useToast();
-  const [sections, setSections] = useState(INITIAL_CMS_SECTIONS);
+  const [sections, setSections] = useLiveModuleState('super_admin', 'cms_sections', INITIAL_CMS_SECTIONS);
   const [editingKey, setEditingKey] = useState<string>('hero');
 
   const current = sections.find((s) => s.key === editingKey) ?? sections[0];
@@ -161,7 +162,7 @@ export const SuperAdminOperationsPage: React.FC<{
   const { showToast } = useToast();
 
   // 1. Users & Feature Permissions per Institution/Admin
-  const [users, setUsers] = useState([
+  const [users, setUsers] = useLiveModuleState('super_admin', 'users', [
     { id: 1, name: 'Platform Super Admin', email: 'admin@trafiloop.org', role: 'Super Admin', institution: 'Platform Owner', active: true, allowedFeatures: [...ALL_ERP_FEATURES] },
     { id: 2, name: 'Ayesha Siddiqui', email: 'ayesha@citygrammar.pk', role: 'Institution Owner', institution: 'City Grammar School', active: true, allowedFeatures: [...ALL_ERP_FEATURES] },
     { id: 3, name: 'Tariq Jamil', email: 'info@beaconlight.pk', role: 'Institution Owner', institution: 'Beacon Light Academy', active: true, allowedFeatures: ALL_ERP_FEATURES.slice(0, 6) },
@@ -170,7 +171,7 @@ export const SuperAdminOperationsPage: React.FC<{
   const [featureModalUser, setFeatureModalUser] = useState<typeof users[number] | null>(null);
 
   // 2. Support Tickets
-  const [tickets, setTickets] = useState([
+  const [tickets, setTickets] = useLiveModuleState('super_admin', 'tickets', [
     { id: 101, institution: 'City Grammar School', subject: 'Need help importing 400 students from Excel', priority: 'high', status: 'open', updated: '2026-12-03', replies: [{ sender: 'Ayesha Siddiqui', msg: 'Please share the CSV column mapping guide.' }] },
     { id: 102, institution: 'Beacon Light Academy', subject: 'Urdu Nastaliq font check in Paper Generator', priority: 'medium', status: 'in_progress', updated: '2026-12-02', replies: [{ sender: 'Tariq Jamil', msg: 'How do we toggle bilingual mode?' }] },
     { id: 103, institution: 'Iqra Coaching Centre', subject: 'JazzCash payment verification', priority: 'urgent', status: 'resolved', updated: '2026-12-01', replies: [{ sender: 'Platform Super Admin', msg: 'Payment verified and extended.' }] },
@@ -181,7 +182,7 @@ export const SuperAdminOperationsPage: React.FC<{
   const [ticketStatus, setTicketStatus] = useState('in_progress');
 
   // 3. Notifications
-  const [notifications, setNotifications] = useState([
+  const [notifications, setNotifications] = useLiveModuleState('super_admin', 'notifications', [
     { id: 1, target: 'City Grammar School', title: 'Trial Expiring Soon', message: 'Your 7-day free trial expires in 2 days.', unread: true, date: '2026-12-03 14:20' },
     { id: 2, target: 'All Institutions', title: 'Bilingual Paper Generator Live', message: 'Urdu + English A4 PDF generation is now available.', unread: false, date: '2026-12-02 10:00' },
   ]);
@@ -189,12 +190,12 @@ export const SuperAdminOperationsPage: React.FC<{
 
   // 4. Coupons & Announcements
   const [couponCode, setCouponCode] = useState('');
-  const [coupons, setCoupons] = useState([
+  const [coupons, setCoupons] = useLiveModuleState('super_admin', 'coupons', [
     { code: 'LAUNCH20', type: 'percent', value: 20, active: true },
     { code: 'ACADEMY500', type: 'fixed', value: 500, active: true },
   ]);
   const [announcementTitle, setAnnouncementTitle] = useState('');
-  const [announcements, setAnnouncements] = useState([
+  const [announcements, setAnnouncements] = useLiveModuleState('super_admin', 'announcements', [
     { id: 1, title: 'Scheduled Maintenance Window', body: 'Sunday 2:00 AM PKT (15 mins)', audience: 'all' },
   ]);
 
@@ -208,7 +209,7 @@ export const SuperAdminOperationsPage: React.FC<{
   ];
 
   // 6. Platform Settings
-  const [settings, setSettings] = useState({
+  const [settings, setSettings] = useLiveModuleState('super_admin', 'platform_settings', {
     jazzcash: '0300-0000000 (Account Title: TaleemERP)',
     easypaisa: '0345-0000000 (Account Title: TaleemERP)',
     bank: 'HBL IBAN: PK00HABB0000000000000000',
@@ -220,7 +221,7 @@ export const SuperAdminOperationsPage: React.FC<{
   });
 
   // 7. Profile & Security
-  const [profile, setProfile] = useState({
+  const [profile, setProfile] = useLiveModuleState('super_admin', 'profile', {
     name: 'Platform Super Admin',
     email: 'admin@trafiloop.org',
     phone: '0300-0000000',

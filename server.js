@@ -17,6 +17,7 @@ const memStore = {
   applications: [],
   backups: [],
   students: [],
+  records: {},
   institutions: [
     {
       id: 1,
@@ -146,6 +147,17 @@ async function initDatabase() {
       )
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_records (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        scope VARCHAR(255) NOT NULL,
+        module_key VARCHAR(100) NOT NULL,
+        data_json LONGTEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_scope_module (scope, module_key)
+      )
+    `);
+
     const [rows] = await pool.query('SELECT COUNT(*) AS cnt FROM institutions');
     if (rows[0].cnt === 0) {
       const trialEnd = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -171,6 +183,41 @@ app.get('/api/v1/health', (_req, res) => {
 
 app.get('/api/v1/public/branding', (_req, res) => {
   res.json({ platform_name: 'TaleemERP', tagline: 'School & Academy Management SaaS' });
+});
+
+// Unified live key-value module store (MySQL-backed for all Super Admin & Tenant tabs)
+app.get('/api/v1/store/:scope/:moduleKey', async (req, res) => {
+  const { scope, moduleKey } = req.params;
+  if (pool) {
+    const [rows] = await pool.query(
+      'SELECT data_json FROM app_records WHERE scope = ? AND module_key = ?',
+      [scope, moduleKey],
+    );
+    if (!rows.length) return res.json({ data: null });
+    try {
+      return res.json({ data: JSON.parse(rows[0].data_json) });
+    } catch {
+      return res.json({ data: null });
+    }
+  }
+  const key = `${scope}::${moduleKey}`;
+  return res.json({ data: memStore.records[key] ?? null });
+});
+
+app.put('/api/v1/store/:scope/:moduleKey', async (req, res) => {
+  const { scope, moduleKey } = req.params;
+  const payload = req.body?.data !== undefined ? req.body.data : req.body;
+  if (pool) {
+    await pool.query(
+      `INSERT INTO app_records (scope, module_key, data_json)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)`,
+      [scope, moduleKey, JSON.stringify(payload)],
+    );
+    return res.json({ ok: true });
+  }
+  memStore.records[`${scope}::${moduleKey}`] = payload;
+  return res.json({ ok: true });
 });
 
 app.post('/api/v1/auth/login', (req, res) => {
@@ -486,11 +533,21 @@ app.get('/api/v1/super-admin/applications', async (_req, res) => {
 });
 
 async function buildTenantSnapshot(slug) {
+  const scope = `tenant:${slug}`;
   if (pool) {
     const [instRows] = await pool.query('SELECT * FROM institutions WHERE slug = ?', [slug]);
     const [payRows] = await pool.query('SELECT * FROM subscription_payments WHERE institution_slug = ? ORDER BY id DESC', [slug]);
     const [appRows] = await pool.query('SELECT * FROM institution_applications WHERE slug = ? ORDER BY id DESC', [slug]);
     const [studentRows] = await pool.query('SELECT * FROM students WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    const [recRows] = await pool.query('SELECT module_key, data_json FROM app_records WHERE scope = ?', [scope]);
+    const modules = {};
+    for (const r of recRows) {
+      try {
+        modules[r.module_key] = JSON.parse(r.data_json);
+      } catch {
+        // ignore
+      }
+    }
     return {
       version: '1.0',
       exported_at: new Date().toISOString(),
@@ -499,7 +556,14 @@ async function buildTenantSnapshot(slug) {
       subscription_payments: payRows,
       applications: appRows,
       students: studentRows,
+      modules,
     };
+  }
+  const modules = {};
+  for (const [k, v] of Object.entries(memStore.records)) {
+    if (k.startsWith(`${scope}::`)) {
+      modules[k.slice(scope.length + 2)] = v;
+    }
   }
   return {
     version: '1.0',
@@ -509,6 +573,7 @@ async function buildTenantSnapshot(slug) {
     subscription_payments: memStore.payments.filter((p) => p.institution_slug === slug),
     applications: memStore.applications.filter((a) => a.slug === slug),
     students: memStore.students.filter((s) => s.institution_slug === slug),
+    modules,
   };
 }
 
@@ -714,11 +779,15 @@ app.delete('/api/v1/super-admin/institutions/:slug/data', async (req, res) => {
   }
 
   if (pool) {
+    await pool.query('DELETE FROM app_records WHERE scope = ?', [`tenant:${slug}`]);
     await pool.query('DELETE FROM students WHERE institution_slug = ?', [slug]);
     await pool.query('DELETE FROM subscription_payments WHERE institution_slug = ?', [slug]);
     await pool.query('DELETE FROM institution_applications WHERE slug = ?', [slug]);
     await pool.query('DELETE FROM institutions WHERE slug = ?', [slug]);
   } else {
+    for (const k of Object.keys(memStore.records)) {
+      if (k.startsWith(`tenant:${slug}::`)) delete memStore.records[k];
+    }
     memStore.students = memStore.students.filter((s) => s.institution_slug !== slug);
     memStore.payments = memStore.payments.filter((p) => p.institution_slug !== slug);
     memStore.applications = memStore.applications.filter((a) => a.slug !== slug);

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Plus, AlertTriangle } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useTenantWorkspace } from './InstitutionLayout';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 interface Slot {
   id: number;
@@ -19,9 +21,10 @@ const INITIAL_SLOTS: Slot[] = [
 ];
 
 export const TimetableAndHomeworkPage: React.FC = () => {
+  const { slug } = useTenantWorkspace();
   const { showToast } = useToast();
   const [tab, setTab] = useState<'timetable' | 'homework'>('timetable');
-  const [slots, setSlots] = useState<Slot[]>(INITIAL_SLOTS);
+  const [slots, setSlots] = useLiveModuleState<Slot[]>(`tenant:${slug}`, 'timetable_slots', INITIAL_SLOTS);
   const [newSlot, setNewSlot] = useState({
     day: 'monday',
     period: 1,
@@ -32,7 +35,7 @@ export const TimetableAndHomeworkPage: React.FC = () => {
     room: 'Room 102',
   });
 
-  const [homeworks, setHomeworks] = useState([
+  const [homeworks, setHomeworks] = useLiveModuleState(`tenant:${slug}`, 'homeworks', [
     { id: 1, class_or_batch: 'Class 9 - Section A', subject: 'Physics', title: 'Chapter 3 Numericals (Q1–Q10)', due_date: '2026-12-06', submissions: 18 },
   ]);
   const [hwTitle, setHwTitle] = useState('');

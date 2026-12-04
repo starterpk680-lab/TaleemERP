@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Plus, Printer, Sparkles, ArrowUp, ArrowDown, CheckCircle2, KeyRound } from 'lucide-react';
 import { INITIAL_STUDENTS } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
+import { useTenantWorkspace } from './InstitutionLayout';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 interface QuestionItem {
   id: number;
@@ -57,9 +59,10 @@ const INITIAL_QUESTIONS: QuestionItem[] = [
 ];
 
 export const ExamsAndPaperPage: React.FC = () => {
+  const { slug } = useTenantWorkspace();
   const { showToast } = useToast();
   const [tab, setTab] = useState<'bank' | 'generator' | 'marks'>('generator');
-  const [questions, setQuestions] = useState<QuestionItem[]>(INITIAL_QUESTIONS);
+  const [questions, setQuestions] = useLiveModuleState<QuestionItem[]>(`tenant:${slug}`, 'exam_questions', INITIAL_QUESTIONS);
 
   // Question Bank form
   const [newQ, setNewQ] = useState({
@@ -81,7 +84,7 @@ export const ExamsAndPaperPage: React.FC = () => {
   const [showAnswerKey, setShowAnswerKey] = useState(false);
 
   // Marks state
-  const [marks, setMarks] = useState<Record<number, number>>({ 1: 44, 2: 38, 3: 41 });
+  const [marks, setMarks] = useLiveModuleState<Record<number, number>>(`tenant:${slug}`, 'exam_marks', { 1: 44, 2: 38, 3: 41 });
 
   const selectedQuestions = selectedIds
     .map((id) => questions.find((q) => q.id === id))

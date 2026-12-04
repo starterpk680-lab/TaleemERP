@@ -5,6 +5,8 @@ import { Check, ChevronLeft, ChevronRight, Printer, CreditCard } from 'lucide-re
 import { useTenantWorkspace } from './InstitutionLayout';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../api/client';
+import { EmployeeRecord, INITIAL_EMPLOYEES } from './institutionMockData';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 const STEPS = [
   '1. Personal',
@@ -20,6 +22,7 @@ export const StaffRegistrationWizard: React.FC = () => {
   const { slug, branches } = useTenantWorkspace();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const [, setEmployees] = useLiveModuleState<EmployeeRecord[]>(`tenant:${slug}`, 'staff', INITIAL_EMPLOYEES);
 
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -89,6 +92,24 @@ export const StaffRegistrationWizard: React.FC = () => {
     }
     setSubmitting(true);
     try {
+      const branchName = branches.find((b) => b.id === Number(form.branch_id))?.name || 'Main Campus';
+      const newEmp: EmployeeRecord = {
+        id: Date.now(),
+        branch_id: Number(form.branch_id),
+        branch_name: branchName,
+        employee_code: form.employee_code,
+        full_name: form.full_name,
+        category: form.category as EmployeeRecord['category'],
+        designation: form.designation,
+        employment_type: form.employment_type as EmployeeRecord['employment_type'],
+        lifecycle_status: (isDraft ? 'joining' : form.lifecycle_status) as EmployeeRecord['lifecycle_status'],
+        joining_date: form.joining_date,
+        phone: form.phone,
+        basic_salary_pkr: Number(form.basic_salary),
+        gross_salary_pkr: salarySummary.gross,
+        net_salary_pkr: salarySummary.net,
+      };
+      setEmployees((prev) => [newEmp, ...prev.filter((e) => e.employee_code !== newEmp.employee_code)]);
       await apiClient.post(`/app/${slug}/employees`, {
         is_draft: isDraft,
         branch_id: form.branch_id,

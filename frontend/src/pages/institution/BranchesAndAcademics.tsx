@@ -3,6 +3,7 @@ import { Plus, Power, ArrowUp, ArrowDown } from 'lucide-react';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { useToast } from '../../context/ToastContext';
 import { CustomFieldItem, INITIAL_CUSTOM_FIELDS } from './institutionMockData';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 export const BranchesPage: React.FC = () => {
   const { branches, setBranches } = useTenantWorkspace();
@@ -196,8 +197,9 @@ export const AcademicsPage: React.FC = () => {
 };
 
 export const CustomFieldsPage: React.FC = () => {
+  const { slug } = useTenantWorkspace();
   const { showToast } = useToast();
-  const [fields, setFields] = useState<CustomFieldItem[]>(INITIAL_CUSTOM_FIELDS);
+  const [fields, setFields] = useLiveModuleState<CustomFieldItem[]>(`tenant:${slug}`, 'custom_fields', INITIAL_CUSTOM_FIELDS);
   const [label, setLabel] = useState('');
   const [fieldType, setFieldType] = useState<CustomFieldItem['field_type']>('text');
   const [isRequired, setIsRequired] = useState(false);

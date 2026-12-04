@@ -3,12 +3,15 @@ import { Book, Package, Bus, Award, Megaphone, Printer, Plus } from 'lucide-reac
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { INITIAL_STUDENTS } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
+import { useTenantWorkspace } from './InstitutionLayout';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 export const ExtendedOperationsPage: React.FC = () => {
+  const { slug } = useTenantWorkspace();
   const { showToast } = useToast();
   const [tab, setTab] = useState<'library' | 'inventory' | 'transport' | 'certificates' | 'notices'>('library');
 
-  const [books, setBooks] = useState([
+  const [books, setBooks] = useLiveModuleState(`tenant:${slug}`, 'library_books', [
     { id: 1, title: 'FSC Physics Part 1', author: 'Punjab Textbook Board', total: 30, available: 24 },
     { id: 2, title: 'Oxford Progressive English 9', author: 'Oxford', total: 20, available: 18 },
   ]);
@@ -24,7 +27,7 @@ export const ExtendedOperationsPage: React.FC = () => {
   ]);
 
   const [certModal, setCertModal] = useState<string | null>(null);
-  const [notices, setNotices] = useState([
+  const [notices, setNotices] = useLiveModuleState(`tenant:${slug}`, 'notices', [
     { id: 1, title: 'Winter Timing Update', body: 'School timings will be 8:30 AM to 1:30 PM starting Monday.', audience: 'all' },
   ]);
   const [noticeTitle, setNoticeTitle] = useState('');

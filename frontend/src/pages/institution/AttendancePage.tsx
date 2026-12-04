@@ -3,16 +3,17 @@ import { CheckCircle2, Save } from 'lucide-react';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { INITIAL_EMPLOYEES, INITIAL_STUDENTS } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 type AttStatus = 'present' | 'absent' | 'late' | 'half_day' | 'leave';
 
 export const AttendancePage: React.FC = () => {
-  const { activeBranchId } = useTenantWorkspace();
+  const { slug, activeBranchId } = useTenantWorkspace();
   const { showToast } = useToast();
   const [mode, setMode] = useState<'student' | 'employee' | 'leaves'>('student');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [statuses, setStatuses] = useState<Record<string, AttStatus>>({});
-  const [leaves, setLeaves] = useState([
+  const [statuses, setStatuses] = useLiveModuleState<Record<string, AttStatus>>(`tenant:${slug}`, `attendance_${date}`, {});
+  const [leaves, setLeaves] = useLiveModuleState(`tenant:${slug}`, 'leaves', [
     { id: 1, name: 'Prof. Kamran Siddiqui', type: 'employee', dates: '2026-12-04 to 2026-12-05', reason: 'Family Event', status: 'pending' },
     { id: 2, name: 'Zainab Fatima', type: 'student', dates: '2026-12-03', reason: 'Medical Checkup', status: 'approved' },
   ]);

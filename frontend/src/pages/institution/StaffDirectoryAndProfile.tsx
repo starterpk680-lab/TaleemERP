@@ -6,6 +6,7 @@ import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { EmployeeRecord, INITIAL_EMPLOYEES } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 const EMPLOYEE_PROFILE_TABS = [
   '1. Overview',
@@ -25,7 +26,7 @@ const EMPLOYEE_PROFILE_TABS = [
 export const StaffDirectoryPage: React.FC = () => {
   const { slug, activeBranchId } = useTenantWorkspace();
   const { showToast } = useToast();
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(INITIAL_EMPLOYEES);
+  const [employees, setEmployees] = useLiveModuleState<EmployeeRecord[]>(`tenant:${slug}`, 'staff', INITIAL_EMPLOYEES);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [lifecycleTarget, setLifecycleTarget] = useState<EmployeeRecord | null>(null);
   const [nextStatus, setNextStatus] = useState<EmployeeRecord['lifecycle_status']>('confirmation');

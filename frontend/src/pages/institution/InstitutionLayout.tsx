@@ -34,6 +34,7 @@ import { BrandLogo } from '../../components/ui/BrandLogo';
 import { BranchItem, INITIAL_BRANCHES } from './institutionMockData';
 import { apiClient } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 interface TenantWorkspaceContextValue {
   slug: string;
@@ -63,9 +64,9 @@ export const InstitutionLayout: React.FC = () => {
   const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [branches, setBranches] = useState<BranchItem[]>(INITIAL_BRANCHES);
+  const [branches, setBranches] = useLiveModuleState<BranchItem[]>(`tenant:${slug}`, 'branches', INITIAL_BRANCHES);
   const [activeBranchId, setActiveBranchId] = useState<number | 'all'>('all');
-  const [academicModel, setAcademicModel] = useState<'school' | 'academy' | 'both'>('both');
+  const [academicModel, setAcademicModel] = useLiveModuleState<'school' | 'academy' | 'both'>(`tenant:${slug}`, 'academic_model', 'both');
 
   const isVisuallyCollapsed = pinnedCollapsed && !hovered;
   const [renewOpen, setRenewOpen] = useState(false);

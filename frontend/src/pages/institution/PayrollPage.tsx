@@ -3,13 +3,16 @@ import { Check, Printer, Banknote, Plus } from 'lucide-react';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { INITIAL_EMPLOYEES } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
+import { useTenantWorkspace } from './InstitutionLayout';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 export const PayrollPage: React.FC = () => {
+  const { slug } = useTenantWorkspace();
   const { showToast } = useToast();
   const [month, setMonth] = useState('2026-12');
-  const [payrollStatus, setPayrollStatus] = useState<'draft' | 'approved' | 'paid'>('draft');
+  const [payrollStatus, setPayrollStatus] = useLiveModuleState<'draft' | 'approved' | 'paid'>(`tenant:${slug}`, `payroll_status_${month}`, 'draft');
   const [slipTarget, setSlipTarget] = useState<typeof INITIAL_EMPLOYEES[number] | null>(null);
-  const [advances, setAdvances] = useState([
+  const [advances, setAdvances] = useLiveModuleState(`tenant:${slug}`, 'payroll_advances', [
     { id: 1, employee: 'Sanaullah Khan', amount: 5000, date: '2026-11-20', status: 'pending' },
   ]);
   const [advOpen, setAdvOpen] = useState(false);

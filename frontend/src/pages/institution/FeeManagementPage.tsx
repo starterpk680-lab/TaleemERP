@@ -4,6 +4,7 @@ import { DataTable, Column } from '../../components/ui/DataTable';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { useToast } from '../../context/ToastContext';
+import { useLiveModuleState } from '../../hooks/useLiveModuleState';
 
 interface InvoiceRow {
   id: number;
@@ -25,12 +26,12 @@ const INITIAL_INVOICES: InvoiceRow[] = [
 ];
 
 export const FeeManagementPage: React.FC = () => {
-  const { activeBranchId } = useTenantWorkspace();
+  const { slug, activeBranchId } = useTenantWorkspace();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<'invoices' | 'defaulters' | 'ledger'>('invoices');
-  const [invoices, setInvoices] = useState<InvoiceRow[]>(INITIAL_INVOICES);
-  const [ledger, setLedger] = useState([
+  const [invoices, setInvoices] = useLiveModuleState<InvoiceRow[]>(`tenant:${slug}`, 'fee_invoices', INITIAL_INVOICES);
+  const [ledger, setLedger] = useLiveModuleState(`tenant:${slug}`, 'fee_ledger', [
     { id: 1, type: 'debit', ref: 'INV-202612-1', student: 'Zainab Fatima', amount: 4500, desc: 'Monthly Fee 2026-12' },
     { id: 2, type: 'credit', ref: 'RCPT-20261203-101', student: 'Zainab Fatima', amount: 4500, desc: 'Cash Payment Received' },
     { id: 3, type: 'credit', ref: 'RCPT-20261203-102', student: 'Hamza Tariq', amount: 2000, desc: 'Partial Payment (JazzCash)' },
