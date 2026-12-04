@@ -16,6 +16,7 @@ const memStore = {
   payments: [],
   applications: [],
   backups: [],
+  students: [],
   institutions: [
     {
       id: 1,
@@ -123,6 +124,28 @@ async function initDatabase() {
       )
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS students (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        institution_slug VARCHAR(255) NOT NULL,
+        branch_id INT DEFAULT 1,
+        branch_name VARCHAR(255) DEFAULT 'Main Campus',
+        admission_no VARCHAR(100) NOT NULL,
+        full_name VARCHAR(255) NOT NULL,
+        gender VARCHAR(30) DEFAULT 'male',
+        dob VARCHAR(30) NULL,
+        phone VARCHAR(100) NULL,
+        email VARCHAR(255) NULL,
+        city VARCHAR(100) NULL,
+        father_name VARCHAR(255) DEFAULT 'Guardian',
+        father_phone VARCHAR(100) DEFAULT '',
+        placement VARCHAR(255) DEFAULT 'Class 9 • Section A',
+        admission_status VARCHAR(50) DEFAULT 'enrolled',
+        monthly_fee_pkr INT DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
     const [rows] = await pool.query('SELECT COUNT(*) AS cnt FROM institutions');
     if (rows[0].cnt === 0) {
       const trialEnd = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -173,6 +196,129 @@ app.post('/api/v1/auth/login', (req, res) => {
 
 app.post('/api/v1/auth/logout', (_req, res) => {
   res.json({ ok: true });
+});
+
+// Institution: list, register, and bulk-import students
+app.get('/api/v1/app/:slug/students', async (req, res) => {
+  const { slug } = req.params;
+  if (pool) {
+    const [rows] = await pool.query('SELECT * FROM students WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    return res.json({ data: rows });
+  }
+  return res.json({ data: memStore.students.filter((s) => s.institution_slug === slug) });
+});
+
+app.post('/api/v1/app/:slug/students', async (req, res) => {
+  const { slug } = req.params;
+  const b = req.body || {};
+  if (!b.full_name) {
+    return res.status(422).json({ message: 'Student full_name is required.' });
+  }
+  const status = b.is_draft ? 'pending' : (b.admission_status || 'enrolled');
+  const fatherName = b.parent?.father_name || b.father_name || 'Guardian';
+  const fatherPhone = b.parent?.father_phone || b.father_phone || '';
+  const monthlyFee = Number(b.monthly_fee_pkr ?? b.fee?.monthly_fee ?? 0);
+
+  if (pool) {
+    const [result] = await pool.query(
+      `INSERT INTO students
+       (institution_slug, branch_id, branch_name, admission_no, full_name, gender, dob, phone, email, city, father_name, father_phone, placement, admission_status, monthly_fee_pkr)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        slug,
+        Number(b.branch_id || 1),
+        b.branch_name || 'Main Campus',
+        b.admission_no || `ADM-${Date.now()}`,
+        b.full_name,
+        b.gender || 'male',
+        b.dob || null,
+        b.phone || null,
+        b.email || null,
+        b.city || null,
+        fatherName,
+        fatherPhone,
+        b.placement || 'Class 9 • Section A',
+        status,
+        monthlyFee,
+      ],
+    );
+    const [created] = await pool.query('SELECT * FROM students WHERE id = ?', [result.insertId]);
+    return res.status(201).json({ data: created[0] });
+  }
+
+  const rec = {
+    id: Date.now(),
+    institution_slug: slug,
+    branch_id: Number(b.branch_id || 1),
+    branch_name: b.branch_name || 'Main Campus',
+    admission_no: b.admission_no || `ADM-${Date.now()}`,
+    full_name: b.full_name,
+    father_name: fatherName,
+    father_phone: fatherPhone,
+    placement: b.placement || 'Class 9 • Section A',
+    admission_status: status,
+    monthly_fee_pkr: monthlyFee,
+    created_at: new Date().toISOString(),
+  };
+  memStore.students.unshift(rec);
+  return res.status(201).json({ data: rec });
+});
+
+app.post('/api/v1/app/:slug/students/import', async (req, res) => {
+  const { slug } = req.params;
+  const rows = Array.isArray(req.body?.students) ? req.body.students : [];
+  let imported = 0;
+  const createdRows = [];
+
+  for (const r of rows) {
+    if (!r.full_name) continue;
+    const adm = r.admission_no || `ADM-${Date.now()}-${imported}`;
+    if (pool) {
+      const [existing] = await pool.query(
+        'SELECT id FROM students WHERE institution_slug = ? AND admission_no = ?',
+        [slug, adm],
+      );
+      if (!existing.length) {
+        const [ins] = await pool.query(
+          `INSERT INTO students (institution_slug, branch_id, branch_name, admission_no, full_name, father_name, father_phone, placement, admission_status, monthly_fee_pkr)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            slug,
+            Number(r.branch_id || 1),
+            r.branch_name || 'Main Campus',
+            adm,
+            r.full_name,
+            r.father_name || 'Guardian',
+            r.father_phone || '',
+            r.placement || 'Class 9 • Section A',
+            r.admission_status || 'enrolled',
+            Number(r.monthly_fee_pkr || 0),
+          ],
+        );
+        const [row] = await pool.query('SELECT * FROM students WHERE id = ?', [ins.insertId]);
+        createdRows.push(row[0]);
+        imported++;
+      }
+    } else if (!memStore.students.some((s) => s.institution_slug === slug && s.admission_no === adm)) {
+      const rec = {
+        id: Date.now() + imported,
+        institution_slug: slug,
+        branch_id: Number(r.branch_id || 1),
+        branch_name: r.branch_name || 'Main Campus',
+        admission_no: adm,
+        full_name: r.full_name,
+        father_name: r.father_name || 'Guardian',
+        father_phone: r.father_phone || '',
+        placement: r.placement || 'Class 9 • Section A',
+        admission_status: r.admission_status || 'enrolled',
+        monthly_fee_pkr: Number(r.monthly_fee_pkr || 0),
+      };
+      memStore.students.unshift(rec);
+      createdRows.push(rec);
+      imported++;
+    }
+  }
+  return res.status(201).json({ ok: true, imported, data: createdRows });
 });
 
 // Institution: list & submit subscription payments
@@ -344,6 +490,7 @@ async function buildTenantSnapshot(slug) {
     const [instRows] = await pool.query('SELECT * FROM institutions WHERE slug = ?', [slug]);
     const [payRows] = await pool.query('SELECT * FROM subscription_payments WHERE institution_slug = ? ORDER BY id DESC', [slug]);
     const [appRows] = await pool.query('SELECT * FROM institution_applications WHERE slug = ? ORDER BY id DESC', [slug]);
+    const [studentRows] = await pool.query('SELECT * FROM students WHERE institution_slug = ? ORDER BY id DESC', [slug]);
     return {
       version: '1.0',
       exported_at: new Date().toISOString(),
@@ -351,6 +498,7 @@ async function buildTenantSnapshot(slug) {
       institution: instRows[0] || null,
       subscription_payments: payRows,
       applications: appRows,
+      students: studentRows,
     };
   }
   return {
@@ -360,6 +508,7 @@ async function buildTenantSnapshot(slug) {
     institution: memStore.institutions.find((i) => i.slug === slug) || null,
     subscription_payments: memStore.payments.filter((p) => p.institution_slug === slug),
     applications: memStore.applications.filter((a) => a.slug === slug),
+    students: memStore.students.filter((s) => s.institution_slug === slug),
   };
 }
 
@@ -398,6 +547,7 @@ async function saveTenantBackup(slug, backupType, createdBy, extraPayload = null
 async function restoreTenantSnapshot(slug, snapshot) {
   const inst = snapshot.institution;
   const payments = Array.isArray(snapshot.subscription_payments) ? snapshot.subscription_payments : [];
+  const students = Array.isArray(snapshot.students) ? snapshot.students : [];
 
   if (pool) {
     if (inst) {
@@ -453,7 +603,31 @@ async function restoreTenantSnapshot(slug, snapshot) {
         );
       }
     }
-    return { restored_payments: payments.length };
+    for (const s of students) {
+      const [existingStudent] = await pool.query(
+        'SELECT id FROM students WHERE institution_slug = ? AND admission_no = ?',
+        [slug, s.admission_no || ''],
+      );
+      if (!existingStudent.length && s.full_name) {
+        await pool.query(
+          `INSERT INTO students (institution_slug, branch_id, branch_name, admission_no, full_name, father_name, father_phone, placement, admission_status, monthly_fee_pkr)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            slug,
+            Number(s.branch_id || 1),
+            s.branch_name || 'Main Campus',
+            s.admission_no || `ADM-${Date.now()}`,
+            s.full_name,
+            s.father_name || 'Guardian',
+            s.father_phone || '',
+            s.placement || 'Class 9 • Section A',
+            s.admission_status || 'enrolled',
+            Number(s.monthly_fee_pkr || 0),
+          ],
+        );
+      }
+    }
+    return { restored_payments: payments.length, restored_students: students.length };
   }
 
   if (inst && !memStore.institutions.some((i) => i.slug === slug)) {
@@ -464,7 +638,12 @@ async function restoreTenantSnapshot(slug, snapshot) {
       memStore.payments.unshift({ ...p, institution_slug: slug });
     }
   }
-  return { restored_payments: payments.length };
+  for (const s of students) {
+    if (!memStore.students.some((x) => x.institution_slug === slug && x.admission_no === s.admission_no)) {
+      memStore.students.unshift({ ...s, institution_slug: slug });
+    }
+  }
+  return { restored_payments: payments.length, restored_students: students.length };
 }
 
 // School Admin: export & import own tenant backup
@@ -535,10 +714,12 @@ app.delete('/api/v1/super-admin/institutions/:slug/data', async (req, res) => {
   }
 
   if (pool) {
+    await pool.query('DELETE FROM students WHERE institution_slug = ?', [slug]);
     await pool.query('DELETE FROM subscription_payments WHERE institution_slug = ?', [slug]);
     await pool.query('DELETE FROM institution_applications WHERE slug = ?', [slug]);
     await pool.query('DELETE FROM institutions WHERE slug = ?', [slug]);
   } else {
+    memStore.students = memStore.students.filter((s) => s.institution_slug !== slug);
     memStore.payments = memStore.payments.filter((p) => p.institution_slug !== slug);
     memStore.applications = memStore.applications.filter((a) => a.slug !== slug);
     memStore.institutions = memStore.institutions.filter((i) => i.slug !== slug);

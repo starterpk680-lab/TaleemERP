@@ -50,12 +50,17 @@ export const InstitutionBackupsPage: React.FC = () => {
       const localPayments = JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]').filter(
         (p: any) => !p.institution_slug || p.institution_slug === slug,
       );
+      const localStudents = JSON.parse(localStorage.getItem(`erp_students_${slug}`) || '[]');
       const snapshot = res?.data?.data ?? {
         version: '1.0',
         exported_at: new Date().toISOString(),
         institution_slug: slug,
         subscription_payments: localPayments,
+        students: localStudents,
       };
+      if (!snapshot.students?.length && localStudents.length) {
+        snapshot.students = localStudents;
+      }
       downloadJson(snapshot);
       const localRow = {
         id: Date.now(),
@@ -85,6 +90,9 @@ export const InstitutionBackupsPage: React.FC = () => {
         const existing = JSON.parse(localStorage.getItem('erp_submitted_payments') || '[]');
         const merged = [...parsed.subscription_payments, ...existing.filter((x: any) => x.institution_slug !== slug)];
         localStorage.setItem('erp_submitted_payments', JSON.stringify(merged));
+      }
+      if (Array.isArray(parsed.students)) {
+        localStorage.setItem(`erp_students_${slug}`, JSON.stringify(parsed.students));
       }
       showToast('success', 'Backup Imported', `Restored records from ${file.name}.`);
     } catch {
@@ -117,6 +125,7 @@ export const InstitutionBackupsPage: React.FC = () => {
       (p: any) => p.institution_slug !== slug,
     );
     localStorage.setItem('erp_submitted_payments', JSON.stringify(remaining));
+    localStorage.removeItem(`erp_students_${slug}`);
     showToast(
       withBackup ? 'success' : 'info',
       withBackup ? 'Backed Up & Data Cleared' : 'Workspace Data Deleted',

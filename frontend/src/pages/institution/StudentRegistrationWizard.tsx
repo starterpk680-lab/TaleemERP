@@ -102,42 +102,77 @@ export const StudentRegistrationWizard: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await apiClient.post(`/app/${slug}/students`, {
-        is_draft: isDraft,
-        branch_id: form.branch_id,
+      const selectedBranch = branches.find((b) => b.id === Number(form.branch_id));
+      const branchName = selectedBranch?.name || 'Main Campus';
+      const placement =
+        form.placement_mode === 'academy'
+          ? `${form.course_name} • ${form.batch_name}`
+          : `${form.class_name} • ${form.section_name}`;
+
+      const res = await apiClient
+        .post(`/app/${slug}/students`, {
+          is_draft: isDraft,
+          branch_id: form.branch_id,
+          branch_name: branchName,
+          admission_no: form.admission_no,
+          full_name: form.full_name,
+          gender: form.gender,
+          dob: form.dob || null,
+          blood_group: form.blood_group || null,
+          b_form: form.b_form || null,
+          phone: form.phone || null,
+          email: form.email || null,
+          current_address: form.current_address || null,
+          city: form.city || null,
+          placement,
+          monthly_fee_pkr: feeSummary.monthlyNet,
+          existing_parent_id: linkedParentId,
+          parent: {
+            father_name: form.father_name || 'Guardian',
+            father_phone: form.father_phone || '03000000000',
+          },
+          fee: {
+            admission_fee: form.admission_fee,
+            monthly_fee: form.monthly_fee,
+            annual_fee: form.annual_fee,
+            exam_fee: form.exam_fee,
+            transport_fee: form.transport_fee,
+            lab_fee: form.lab_fee,
+            library_fee: form.library_fee,
+            sports_fee: form.sports_fee,
+            discount_type: form.discount_type,
+            discount_value: form.discount_value,
+            scholarship_amount: form.scholarship_amount,
+            late_fine_amount: form.late_fine_amount,
+            installments_count: form.installments_count,
+            due_day: form.due_day,
+            effective_date: form.effective_date,
+          },
+        })
+        .catch(() => null);
+
+      const savedRecord = res?.data?.data ?? {
+        id: Date.now(),
+        branch_id: Number(form.branch_id),
+        branch_name: branchName,
         admission_no: form.admission_no,
         full_name: form.full_name,
-        gender: form.gender,
-        dob: form.dob || null,
-        blood_group: form.blood_group || null,
-        b_form: form.b_form || null,
-        phone: form.phone || null,
-        email: form.email || null,
-        current_address: form.current_address || null,
-        city: form.city || null,
-        existing_parent_id: linkedParentId,
-        parent: {
-          father_name: form.father_name || 'Guardian',
-          father_phone: form.father_phone || '03000000000',
-        },
-        fee: {
-          admission_fee: form.admission_fee,
-          monthly_fee: form.monthly_fee,
-          annual_fee: form.annual_fee,
-          exam_fee: form.exam_fee,
-          transport_fee: form.transport_fee,
-          lab_fee: form.lab_fee,
-          library_fee: form.library_fee,
-          sports_fee: form.sports_fee,
-          discount_type: form.discount_type,
-          discount_value: form.discount_value,
-          scholarship_amount: form.scholarship_amount,
-          late_fine_amount: form.late_fine_amount,
-          installments_count: form.installments_count,
-          due_day: form.due_day,
-          effective_date: form.effective_date,
-        },
-      }).catch(() => {});
+        father_name: form.father_name || 'Guardian',
+        father_phone: form.father_phone || '03000000000',
+        placement,
+        admission_status: isDraft ? 'pending' : 'enrolled',
+        monthly_fee_pkr: feeSummary.monthlyNet,
+      };
+
+      try {
+        const existingLocal = JSON.parse(localStorage.getItem(`erp_students_${slug}`) || '[]');
+        localStorage.setItem(
+          `erp_students_${slug}`,
+          JSON.stringify([savedRecord, ...existingLocal.filter((s: any) => s.admission_no !== savedRecord.admission_no)]),
+        );
+      } catch {
+        // ignore storage errors
+      }
 
       showToast(
         'success',
