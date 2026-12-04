@@ -15,27 +15,27 @@ const REPORT_TYPES = [
   'Branch Performance Report',
 ];
 
-const SETTINGS_TABS = [
-  '1. Institution Profile',
-  '2. Logo & Branding',
-  '3. Academic Sessions',
-  '4. Institution Type',
-  '5. Classes & Sections',
-  '6. Courses & Batches',
-  '7. Fee Settings',
-  '8. Payroll Settings',
-  '9. Attendance Settings',
-  '10. Examination Settings',
-  '11. Grading Settings',
-  '12. Notifications',
-  '13. User Management',
-  '14. Roles & Permissions',
-  '15. Document Settings',
-  '16. Custom Fields',
-  '17. Integrations',
-  '18. Backup & Data Export',
-  '19. Security',
-  '20. Activity Logs',
+const SETTINGS_GROUPS = [
+  {
+    group: 'General & Branding',
+    subTabs: ['Institution Profile', 'Logo & Branding', 'Institution Type', 'Document Settings'],
+  },
+  {
+    group: 'Academics & Classes',
+    subTabs: ['Academic Sessions', 'Classes & Sections', 'Courses & Batches', 'Examination Settings', 'Grading Settings'],
+  },
+  {
+    group: 'Finance & Operations',
+    subTabs: ['Fee Settings', 'Payroll Settings', 'Attendance Settings', 'Notifications'],
+  },
+  {
+    group: 'Users & Security',
+    subTabs: ['User Management', 'Roles & Permissions', 'Security', 'Activity Logs'],
+  },
+  {
+    group: 'Data & Integrations',
+    subTabs: ['Custom Fields', 'Integrations', 'Backup & Data Export'],
+  },
 ];
 
 export const ReportsPage: React.FC = () => {
@@ -78,8 +78,13 @@ export const ReportsPage: React.FC = () => {
 export const InstitutionSettingsPage: React.FC = () => {
   const { slug = 'demo-school' } = useParams();
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeGroup, setActiveGroup] = useState(0);
+  const [activeSubTab, setActiveSubTab] = useState(0);
   const [busyBackup, setBusyBackup] = useState(false);
+
+  const currentGroup = SETTINGS_GROUPS[activeGroup];
+  const currentSubLabel = currentGroup.subTabs[activeSubTab] ?? currentGroup.subTabs[0];
+  const isBackupTab = currentSubLabel === 'Backup & Data Export';
 
   const handleExportBackup = async () => {
     setBusyBackup(true);
@@ -135,32 +140,56 @@ export const InstitutionSettingsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">Institution Settings (20 Modules)</h1>
-        <p className="text-sm text-slate-500">Isolated workspace configuration, roles &amp; permissions, backups, and audit logs.</p>
+        <h1 className="font-display text-2xl font-bold text-slate-900">Institution Settings</h1>
+        <p className="text-sm text-slate-500">Isolated workspace configuration organized into category tabs and sub-tabs.</p>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-        {SETTINGS_TABS.map((tab, idx) => (
+      {/* Main Category Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {SETTINGS_GROUPS.map((g, gIdx) => (
           <button
-            key={tab}
+            key={g.group}
             type="button"
-            onClick={() => setActiveTab(idx)}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === idx ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+            onClick={() => {
+              setActiveGroup(gIdx);
+              setActiveSubTab(0);
+            }}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              activeGroup === gIdx
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            {tab}
+            {g.group}
+          </button>
+        ))}
+      </div>
+
+      {/* Sub-Tabs for Active Category */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-2">
+        {currentGroup.subTabs.map((sub, sIdx) => (
+          <button
+            key={sub}
+            type="button"
+            onClick={() => setActiveSubTab(sIdx)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              activeSubTab === sIdx ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'
+            }`}
+          >
+            {sub}
           </button>
         ))}
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4 text-sm text-slate-700">
         <div className="flex items-center gap-2">
-          {activeTab === 17 ? <Database className="h-5 w-5 text-blue-600" /> : <ShieldCheck className="h-5 w-5 text-blue-600" />}
-          <h2 className="font-display text-lg font-bold text-slate-900">{SETTINGS_TABS[activeTab]}</h2>
+          {isBackupTab ? <Database className="h-5 w-5 text-blue-600" /> : <ShieldCheck className="h-5 w-5 text-blue-600" />}
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            {currentGroup.group} &rarr; {currentSubLabel}
+          </h2>
         </div>
 
-        {activeTab === 17 ? (
+        {isBackupTab ? (
           <div className="space-y-4">
             <p className="text-slate-600">
               Download a full JSON backup of your institution&apos;s records (for safekeeping or re-importing if you return later), or import a previous backup file to restore your data.
@@ -182,10 +211,10 @@ export const InstitutionSettingsPage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-slate-600">Configure {SETTINGS_TABS[activeTab]} for your institution without affecting other tenants.</p>
+            <p className="text-slate-600">Configure <strong>{currentSubLabel}</strong> for your institution without affecting other tenants.</p>
             <button
               type="button"
-              onClick={() => showToast('success', 'Settings Saved', `${SETTINGS_TABS[activeTab]} updated.`)}
+              onClick={() => showToast('success', 'Settings Saved', `${currentSubLabel} updated.`)}
               className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white"
             >
               Save Changes

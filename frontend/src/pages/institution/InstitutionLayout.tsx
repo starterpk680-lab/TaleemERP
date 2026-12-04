@@ -26,6 +26,7 @@ import {
   FileBarChart2,
   Settings,
   CreditCard,
+  Database,
   PanelLeftClose,
   LogOut,
 } from 'lucide-react';
@@ -119,7 +120,8 @@ export const InstitutionLayout: React.FC = () => {
     { to: `/app/${slug}/operations`, label: 'Operations (Lib/Inv/Trans)', icon: Boxes },
     { to: `/app/${slug}/reports`, label: 'Reports & Exports', icon: FileBarChart2 },
     { to: `/app/${slug}/subscription`, label: 'Subscription & Billing', icon: CreditCard },
-    { to: `/app/${slug}/settings`, label: 'Settings (20 Tabs)', icon: Settings },
+    { to: `/app/${slug}/backups`, label: 'Data & Backups', icon: Database },
+    { to: `/app/${slug}/settings`, label: 'Settings', icon: Settings },
   ];
 
   const activeBranchName =

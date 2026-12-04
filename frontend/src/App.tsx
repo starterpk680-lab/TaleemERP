@@ -66,6 +66,8 @@ import {
   ReportsPage,
 } from './pages/institution/ReportsAndSettingsPage';
 import { SubscriptionPage } from './pages/institution/SubscriptionPage';
+import { InstitutionBackupsPage } from './pages/institution/InstitutionBackupsPage';
+import { SuperAdminBackupsPage } from './pages/super-admin/BackupsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -121,6 +123,7 @@ export const App: React.FC = () => {
                 <Route path="branding" element={<BrandingSettingsPage />} />
                 <Route path="coupons" element={<SuperAdminOperationsPage section="coupons" />} />
                 <Route path="reports" element={<SuperAdminOperationsPage section="reports" />} />
+                <Route path="backups" element={<SuperAdminBackupsPage />} />
                 <Route path="logs" element={<SuperAdminOperationsPage section="logs" />} />
                 <Route path="settings" element={<SuperAdminOperationsPage section="settings" />} />
                 <Route path="profile" element={<SuperAdminOperationsPage section="profile" />} />
@@ -149,6 +152,7 @@ export const App: React.FC = () => {
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<InstitutionSettingsPage />} />
                 <Route path="subscription" element={<SubscriptionPage />} />
+                <Route path="backups" element={<InstitutionBackupsPage />} />
               </Route>
             </Routes>
           </BrowserRouter>
