@@ -109,6 +109,14 @@ export const StudentRegistrationWizard: React.FC = () => {
           ? `${form.course_name} • ${form.batch_name}`
           : `${form.class_name} • ${form.section_name}`;
 
+      const fullDetails = {
+        ...form,
+        branch_name: branchName,
+        placement,
+        monthly_net_pkr: feeSummary.monthlyNet,
+        initial_total_pkr: feeSummary.initialTotal,
+      };
+
       const res = await apiClient
         .post(`/app/${slug}/students`, {
           is_draft: isDraft,
@@ -126,6 +134,7 @@ export const StudentRegistrationWizard: React.FC = () => {
           city: form.city || null,
           placement,
           monthly_fee_pkr: feeSummary.monthlyNet,
+          details: fullDetails,
           existing_parent_id: linkedParentId,
           parent: {
             father_name: form.father_name || 'Guardian',
@@ -157,11 +166,18 @@ export const StudentRegistrationWizard: React.FC = () => {
         branch_name: branchName,
         admission_no: form.admission_no,
         full_name: form.full_name,
+        gender: form.gender,
+        dob: form.dob,
+        phone: form.phone,
+        city: form.city,
         father_name: form.father_name || 'Guardian',
         father_phone: form.father_phone || '03000000000',
         placement,
         admission_status: isDraft ? 'pending' : 'enrolled',
         monthly_fee_pkr: feeSummary.monthlyNet,
+        initial_total_pkr: feeSummary.initialTotal,
+        admission_date: form.effective_date,
+        details: fullDetails,
       };
 
       try {

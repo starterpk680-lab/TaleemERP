@@ -143,9 +143,15 @@ async function initDatabase() {
         placement VARCHAR(255) DEFAULT 'Class 9 • Section A',
         admission_status VARCHAR(50) DEFAULT 'enrolled',
         monthly_fee_pkr INT DEFAULT 0,
+        details_json LONGTEXT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    try {
+      await pool.query('ALTER TABLE students ADD COLUMN details_json LONGTEXT NULL');
+    } catch {
+      // column already exists
+    }
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS app_records (
@@ -250,7 +256,16 @@ app.get('/api/v1/app/:slug/students', async (req, res) => {
   const { slug } = req.params;
   if (pool) {
     const [rows] = await pool.query('SELECT * FROM students WHERE institution_slug = ? ORDER BY id DESC', [slug]);
-    return res.json({ data: rows });
+    const formatted = rows.map((r) => {
+      let details = null;
+      try {
+        if (r.details_json) details = JSON.parse(r.details_json);
+      } catch {
+        // ignore
+      }
+      return { ...r, details };
+    });
+    return res.json({ data: formatted });
   }
   return res.json({ data: memStore.students.filter((s) => s.institution_slug === slug) });
 });
@@ -265,12 +280,13 @@ app.post('/api/v1/app/:slug/students', async (req, res) => {
   const fatherName = b.parent?.father_name || b.father_name || 'Guardian';
   const fatherPhone = b.parent?.father_phone || b.father_phone || '';
   const monthlyFee = Number(b.monthly_fee_pkr ?? b.fee?.monthly_fee ?? 0);
+  const detailsObj = b.details || b;
 
   if (pool) {
     const [result] = await pool.query(
       `INSERT INTO students
-       (institution_slug, branch_id, branch_name, admission_no, full_name, gender, dob, phone, email, city, father_name, father_phone, placement, admission_status, monthly_fee_pkr)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (institution_slug, branch_id, branch_name, admission_no, full_name, gender, dob, phone, email, city, father_name, father_phone, placement, admission_status, monthly_fee_pkr, details_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         slug,
         Number(b.branch_id || 1),
@@ -287,10 +303,11 @@ app.post('/api/v1/app/:slug/students', async (req, res) => {
         b.placement || 'Class 9 • Section A',
         status,
         monthlyFee,
+        JSON.stringify(detailsObj),
       ],
     );
     const [created] = await pool.query('SELECT * FROM students WHERE id = ?', [result.insertId]);
-    return res.status(201).json({ data: created[0] });
+    return res.status(201).json({ data: { ...created[0], details: detailsObj } });
   }
 
   const rec = {
@@ -300,11 +317,17 @@ app.post('/api/v1/app/:slug/students', async (req, res) => {
     branch_name: b.branch_name || 'Main Campus',
     admission_no: b.admission_no || `ADM-${Date.now()}`,
     full_name: b.full_name,
+    gender: b.gender || 'male',
+    dob: b.dob || '',
+    phone: b.phone || '',
+    email: b.email || '',
+    city: b.city || '',
     father_name: fatherName,
     father_phone: fatherPhone,
     placement: b.placement || 'Class 9 • Section A',
     admission_status: status,
     monthly_fee_pkr: monthlyFee,
+    details: detailsObj,
     created_at: new Date().toISOString(),
   };
   memStore.students.unshift(rec);
@@ -326,24 +349,31 @@ app.post('/api/v1/app/:slug/students/import', async (req, res) => {
         [slug, adm],
       );
       if (!existing.length) {
+        const detailsObj = r.details || r;
         const [ins] = await pool.query(
-          `INSERT INTO students (institution_slug, branch_id, branch_name, admission_no, full_name, father_name, father_phone, placement, admission_status, monthly_fee_pkr)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO students (institution_slug, branch_id, branch_name, admission_no, full_name, gender, dob, phone, email, city, father_name, father_phone, placement, admission_status, monthly_fee_pkr, details_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             slug,
             Number(r.branch_id || 1),
             r.branch_name || 'Main Campus',
             adm,
             r.full_name,
+            r.gender || 'male',
+            r.dob || null,
+            r.phone || null,
+            r.email || null,
+            r.city || null,
             r.father_name || 'Guardian',
             r.father_phone || '',
             r.placement || 'Class 9 • Section A',
             r.admission_status || 'enrolled',
             Number(r.monthly_fee_pkr || 0),
+            JSON.stringify(detailsObj),
           ],
         );
         const [row] = await pool.query('SELECT * FROM students WHERE id = ?', [ins.insertId]);
-        createdRows.push(row[0]);
+        createdRows.push({ ...row[0], details: detailsObj });
         imported++;
       }
     } else if (!memStore.students.some((s) => s.institution_slug === slug && s.admission_no === adm)) {

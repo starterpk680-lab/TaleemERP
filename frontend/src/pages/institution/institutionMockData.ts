@@ -37,6 +37,8 @@ export interface StudentRecord {
   monthly_fee_pkr: number;
   initial_total_pkr: number;
   admission_date: string;
+  email?: string;
+  details?: Record<string, any>;
 }
 
 export const INITIAL_BRANCHES: BranchItem[] = [
