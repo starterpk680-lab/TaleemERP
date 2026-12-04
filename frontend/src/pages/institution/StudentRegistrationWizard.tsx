@@ -27,6 +27,32 @@ export const StudentRegistrationWizard: React.FC = () => {
   const [linkedParentId, setLinkedParentId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [blacklistMatch, setBlacklistMatch] = useState<any | null>(null);
+  const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({});
+
+  const validateStep = (targetStep: number) => {
+    const errors: Record<string, boolean> = {};
+    if (targetStep === 0 && !form.full_name.trim()) {
+      errors.full_name = true;
+    }
+    if (targetStep === 2) {
+      if (!form.father_name.trim()) errors.father_name = true;
+      if (!form.father_phone.trim()) errors.father_phone = true;
+    }
+    if (Object.keys(errors).length > 0) {
+      setInvalidFields(errors);
+      showToast('error', 'Required Fields Missing', 'Please fill the highlighted required field(s) to continue.');
+      return false;
+    }
+    setInvalidFields({});
+    return true;
+  };
+
+  const fieldCls = (key: string) =>
+    `mt-1 w-full rounded-xl border px-3 py-2 text-sm transition ${
+      invalidFields[key]
+        ? 'border-rose-400 bg-rose-50 text-rose-900 placeholder:text-rose-400 focus:border-rose-500 focus:outline-none'
+        : 'border-slate-300'
+    }`;
 
   const [form, setForm] = useState({
     branch_id: branches[0]?.id ?? 1,
@@ -302,7 +328,9 @@ export const StudentRegistrationWizard: React.FC = () => {
           <button
             key={label}
             type="button"
-            onClick={() => setStep(idx)}
+            onClick={() => {
+              if (idx <= step || validateStep(step)) setStep(idx);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               step === idx
                 ? 'bg-blue-600 text-white shadow-sm'
@@ -334,7 +362,17 @@ export const StudentRegistrationWizard: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Student Full Name *</label>
-                  <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="e.g. Ayesha Khan" className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                  <input
+                    required
+                    value={form.full_name}
+                    onChange={(e) => {
+                      setForm({ ...form, full_name: e.target.value });
+                      if (invalidFields.full_name) setInvalidFields((p) => ({ ...p, full_name: false }));
+                    }}
+                    placeholder="e.g. Ayesha Khan"
+                    className={fieldCls('full_name')}
+                  />
+                  {invalidFields.full_name && <p className="mt-1 text-[11px] font-medium text-rose-600">Student full name is required.</p>}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Gender</label>
@@ -420,11 +458,27 @@ export const StudentRegistrationWizard: React.FC = () => {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Father Name *</label>
-                    <input value={form.father_name} onChange={(e) => setForm({ ...form, father_name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    <input
+                      value={form.father_name}
+                      onChange={(e) => {
+                        setForm({ ...form, father_name: e.target.value });
+                        if (invalidFields.father_name) setInvalidFields((p) => ({ ...p, father_name: false }));
+                      }}
+                      className={fieldCls('father_name')}
+                    />
+                    {invalidFields.father_name && <p className="mt-1 text-[11px] font-medium text-rose-600">Father name is required.</p>}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Father Phone *</label>
-                    <input value={form.father_phone} onChange={(e) => setForm({ ...form, father_phone: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    <input
+                      value={form.father_phone}
+                      onChange={(e) => {
+                        setForm({ ...form, father_phone: e.target.value });
+                        if (invalidFields.father_phone) setInvalidFields((p) => ({ ...p, father_phone: false }));
+                      }}
+                      className={fieldCls('father_phone')}
+                    />
+                    {invalidFields.father_phone && <p className="mt-1 text-[11px] font-medium text-rose-600">Father phone is required.</p>}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Father CNIC</label>
@@ -651,7 +705,9 @@ export const StudentRegistrationWizard: React.FC = () => {
             {step < STEPS.length - 1 ? (
               <button
                 type="button"
-                onClick={() => setStep((s) => s + 1)}
+                onClick={() => {
+                  if (validateStep(step)) setStep((s) => s + 1);
+                }}
                 className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
               >
                 Next <ChevronRight className="h-4 w-4" />
