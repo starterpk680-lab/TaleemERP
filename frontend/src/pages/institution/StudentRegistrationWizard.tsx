@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, ChevronLeft, ChevronRight, Printer, CreditCard, Search, UserCheck } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Printer, CreditCard, Search, UserCheck, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../api/client';
@@ -26,6 +26,7 @@ export const StudentRegistrationWizard: React.FC = () => {
   const [parentQuery, setParentQuery] = useState('');
   const [linkedParentId, setLinkedParentId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [blacklistMatch, setBlacklistMatch] = useState<any | null>(null);
 
   const [form, setForm] = useState({
     branch_id: branches[0]?.id ?? 1,
@@ -98,6 +99,10 @@ export const StudentRegistrationWizard: React.FC = () => {
     if (!form.full_name.trim()) {
       showToast('error', 'Missing Name', 'Student full name is required.');
       setStep(0);
+      return;
+    }
+    if (blacklistMatch && blacklistMatch.status !== 'whitelisted') {
+      showToast('error', 'Blocked by Blacklist/Termination History', `Cannot admit ${form.full_name} until whitelisted by School Admin.`);
       return;
     }
     setSubmitting(true);
@@ -201,12 +206,95 @@ export const StudentRegistrationWizard: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const nameClean = form.full_name.trim().toLowerCase();
+    const bFormClean = form.b_form.trim();
+    const cnicClean = form.father_cnic.trim();
+    const phoneClean = form.father_phone.trim();
+    if (!nameClean && !bFormClean && !cnicClean) {
+      setBlacklistMatch(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        const localBl: any[] = JSON.parse(localStorage.getItem(`erp_student_blacklist_${slug}`) || '[]');
+        const localFound = localBl.find((r) => {
+          if (r.status === 'whitelisted') return false;
+          if (bFormClean && r.b_form && r.b_form.trim() === bFormClean) return true;
+          if (cnicClean && r.father_cnic && r.father_cnic.trim() === cnicClean) return true;
+          if (phoneClean && r.father_phone && r.father_phone.trim() === phoneClean && nameClean && r.student_name?.toLowerCase() === nameClean) return true;
+          if (nameClean && r.student_name?.toLowerCase() === nameClean) return true;
+          return false;
+        });
+        if (localFound) setBlacklistMatch(localFound);
+      } catch {
+        // ignore
+      }
+      apiClient
+        .post(`/app/${slug}/students/check-blacklist`, {
+          full_name: form.full_name,
+          b_form: form.b_form,
+          father_cnic: form.father_cnic,
+          father_phone: form.father_phone,
+        })
+        .then((res) => {
+          if (res.data?.match) setBlacklistMatch(res.data.match);
+        })
+        .catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [slug, form.full_name, form.b_form, form.father_cnic, form.father_phone]);
+
+  const handleWhitelistMatch = async () => {
+    if (!blacklistMatch) return;
+    await apiClient
+      .post(`/app/${slug}/students/blacklist/${blacklistMatch.id}/whitelist`, {
+        whitelist_note: 'Whitelisted during admission registration',
+      })
+      .catch(() => {});
+    try {
+      const localBl: any[] = JSON.parse(localStorage.getItem(`erp_student_blacklist_${slug}`) || '[]');
+      localStorage.setItem(
+        `erp_student_blacklist_${slug}`,
+        JSON.stringify(localBl.map((b) => (b.id === blacklistMatch.id ? { ...b, status: 'whitelisted' } : b))),
+      );
+    } catch {
+      // ignore
+    }
+    setBlacklistMatch(null);
+    showToast('success', 'Student Whitelisted', `${form.full_name} has been whitelisted and can now be admitted.`);
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-slate-900">7-Step Student Registration</h1>
         <p className="text-sm text-slate-500">Individual fee configuration, sibling linking, and branch placement.</p>
       </div>
+
+      {blacklistMatch && (
+        <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">
+                Alert: Student Previously {blacklistMatch.action_type === 'blacklisted' ? 'Blacklisted' : 'Terminated'}!
+              </p>
+              <p className="mt-0.5">
+                <strong>Student:</strong> {blacklistMatch.student_name} ({blacklistMatch.admission_no || '—'}) •{' '}
+                <strong>Reason:</strong> {blacklistMatch.reason}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleWhitelistMatch}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-semibold text-white hover:bg-emerald-700"
+          >
+            <ShieldCheck className="h-4 w-4" /> Whitelist &amp; Allow Registration
+          </button>
+        </div>
+      )}
 
       {/* Stepper Header */}
       <div className="flex flex-wrap gap-2">

@@ -17,6 +17,7 @@ const memStore = {
   applications: [],
   backups: [],
   students: [],
+  studentBlacklist: [],
   records: {},
   institutions: [
     {
@@ -161,6 +162,23 @@ async function initDatabase() {
         data_json LONGTEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uniq_scope_module (scope, module_key)
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS student_blacklist (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        institution_slug VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        admission_no VARCHAR(100) NULL,
+        b_form VARCHAR(100) NULL,
+        father_cnic VARCHAR(100) NULL,
+        father_phone VARCHAR(100) NULL,
+        action_type VARCHAR(30) DEFAULT 'terminated',
+        reason TEXT NOT NULL,
+        status VARCHAR(30) DEFAULT 'active',
+        whitelist_note TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
 
@@ -396,6 +414,153 @@ app.post('/api/v1/app/:slug/students/import', async (req, res) => {
     }
   }
   return res.status(201).json({ ok: true, imported, data: createdRows });
+});
+
+app.put('/api/v1/app/:slug/students/:id', async (req, res) => {
+  const { slug, id } = req.params;
+  const b = req.body || {};
+  const detailsObj = b.details || b;
+  if (pool) {
+    await pool.query(
+      `UPDATE students
+       SET full_name = ?, gender = ?, dob = ?, phone = ?, email = ?, city = ?, father_name = ?, father_phone = ?, placement = ?, admission_status = ?, monthly_fee_pkr = ?, details_json = ?
+       WHERE institution_slug = ? AND id = ?`,
+      [
+        b.full_name || '',
+        b.gender || 'male',
+        b.dob || null,
+        b.phone || null,
+        b.email || null,
+        b.city || null,
+        b.father_name || 'Guardian',
+        b.father_phone || '',
+        b.placement || '',
+        b.admission_status || 'enrolled',
+        Number(b.monthly_fee_pkr || 0),
+        JSON.stringify(detailsObj),
+        slug,
+        Number(id),
+      ],
+    );
+    return res.json({ ok: true });
+  }
+  const idx = memStore.students.findIndex((s) => s.institution_slug === slug && Number(s.id) === Number(id));
+  if (idx >= 0) {
+    memStore.students[idx] = { ...memStore.students[idx], ...b, details: detailsObj };
+  }
+  return res.json({ ok: true });
+});
+
+app.delete('/api/v1/app/:slug/students/:id', async (req, res) => {
+  const { slug, id } = req.params;
+  if (pool) {
+    await pool.query('DELETE FROM students WHERE institution_slug = ? AND id = ?', [slug, Number(id)]);
+  } else {
+    memStore.students = memStore.students.filter((s) => !(s.institution_slug === slug && Number(s.id) === Number(id)));
+  }
+  return res.json({ ok: true });
+});
+
+app.get('/api/v1/app/:slug/students/blacklist', async (req, res) => {
+  const { slug } = req.params;
+  if (pool) {
+    const [rows] = await pool.query('SELECT * FROM student_blacklist WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    return res.json({ data: rows });
+  }
+  return res.json({ data: memStore.studentBlacklist.filter((b) => b.institution_slug === slug) });
+});
+
+app.post('/api/v1/app/:slug/students/:id/terminate', async (req, res) => {
+  const { slug, id } = req.params;
+  const {
+    action_type = 'terminated',
+    reason = 'Terminated by School Admin',
+    student_name,
+    admission_no,
+    b_form,
+    father_cnic,
+    father_phone,
+  } = req.body || {};
+
+  if (pool) {
+    await pool.query("UPDATE students SET admission_status = 'withdrawn' WHERE institution_slug = ? AND id = ?", [
+      slug,
+      Number(id),
+    ]);
+    const [ins] = await pool.query(
+      `INSERT INTO student_blacklist (institution_slug, student_name, admission_no, b_form, father_cnic, father_phone, action_type, reason, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+      [slug, student_name || 'Student', admission_no || null, b_form || null, father_cnic || null, father_phone || null, action_type, reason],
+    );
+    const [created] = await pool.query('SELECT * FROM student_blacklist WHERE id = ?', [ins.insertId]);
+    return res.status(201).json({ data: created[0] });
+  }
+
+  const st = memStore.students.find((s) => s.institution_slug === slug && Number(s.id) === Number(id));
+  if (st) st.admission_status = 'withdrawn';
+  const entry = {
+    id: Date.now(),
+    institution_slug: slug,
+    student_name: student_name || st?.full_name || 'Student',
+    admission_no: admission_no || st?.admission_no || null,
+    b_form: b_form || null,
+    father_cnic: father_cnic || null,
+    father_phone: father_phone || st?.father_phone || null,
+    action_type,
+    reason,
+    status: 'active',
+    created_at: new Date().toISOString(),
+  };
+  memStore.studentBlacklist.unshift(entry);
+  return res.status(201).json({ data: entry });
+});
+
+app.post('/api/v1/app/:slug/students/blacklist/:id/whitelist', async (req, res) => {
+  const { slug, id } = req.params;
+  const { whitelist_note = 'Whitelisted by School Admin' } = req.body || {};
+  if (pool) {
+    await pool.query(
+      "UPDATE student_blacklist SET status = 'whitelisted', whitelist_note = ? WHERE institution_slug = ? AND id = ?",
+      [whitelist_note, slug, Number(id)],
+    );
+    return res.json({ ok: true });
+  }
+  const item = memStore.studentBlacklist.find((b) => b.institution_slug === slug && Number(b.id) === Number(id));
+  if (item) {
+    item.status = 'whitelisted';
+    item.whitelist_note = whitelist_note;
+  }
+  return res.json({ ok: true });
+});
+
+app.post('/api/v1/app/:slug/students/check-blacklist', async (req, res) => {
+  const { slug } = req.params;
+  const { full_name = '', b_form = '', father_cnic = '', father_phone = '' } = req.body || {};
+  const nameClean = String(full_name).trim().toLowerCase();
+  const bFormClean = String(b_form).trim();
+  const cnicClean = String(father_cnic).trim();
+  const phoneClean = String(father_phone).trim();
+
+  let rows = [];
+  if (pool) {
+    const [dbRows] = await pool.query(
+      "SELECT * FROM student_blacklist WHERE institution_slug = ? AND status = 'active' ORDER BY id DESC",
+      [slug],
+    );
+    rows = dbRows;
+  } else {
+    rows = memStore.studentBlacklist.filter((b) => b.institution_slug === slug && b.status === 'active');
+  }
+
+  const match = rows.find((r) => {
+    if (bFormClean && r.b_form && r.b_form.trim() === bFormClean) return true;
+    if (cnicClean && r.father_cnic && r.father_cnic.trim() === cnicClean) return true;
+    if (phoneClean && r.father_phone && r.father_phone.trim() === phoneClean && nameClean && r.student_name.toLowerCase() === nameClean) return true;
+    if (nameClean && r.student_name.toLowerCase() === nameClean && !bFormClean && !cnicClean) return true;
+    return false;
+  });
+
+  return res.json({ match: match || null });
 });
 
 // Institution: list & submit subscription payments

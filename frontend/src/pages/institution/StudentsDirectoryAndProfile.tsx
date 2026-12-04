@@ -1,28 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { UserPlus, Upload, Download, ArrowRightLeft, Eye, FileText, Printer } from 'lucide-react';
+import { UserPlus, Upload, Download, ArrowRightLeft, Eye, FileText, Printer, Ban, Trash2, ShieldCheck } from 'lucide-react';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { INITIAL_STUDENTS, StudentRecord } from './institutionMockData';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../api/client';
-
-const PROFILE_TABS = [
-  '1. Overview',
-  '2. Personal Info',
-  '3. Parents & Guardians',
-  '4. Academic Info',
-  '5. Fee Structure',
-  '6. Fee History',
-  '7. Payments',
-  '8. Attendance',
-  '9. Exams & Results',
-  '10. Homework',
-  '11. Documents',
-  '12. Certificates',
-  '13. Activity History',
-];
 
 const mergeStudents = (primary: StudentRecord[], secondary: StudentRecord[]): StudentRecord[] => {
   const seen = new Set<string>();
@@ -54,6 +38,32 @@ export const StudentsDirectoryPage: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [detailTarget, setDetailTarget] = useState<StudentRecord | null>(null);
+  const [terminateTarget, setTerminateTarget] = useState<StudentRecord | null>(null);
+  const [termType, setTermType] = useState<'terminated' | 'blacklisted'>('terminated');
+  const [termReason, setTermReason] = useState('');
+  const [blacklist, setBlacklist] = useState<any[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`erp_student_blacklist_${slug}`) || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const refreshBlacklist = () => {
+    apiClient
+      .get(`/app/${slug}/students/blacklist`)
+      .then((res) => {
+        if (Array.isArray(res.data?.data)) {
+          setBlacklist(res.data.data);
+          localStorage.setItem(`erp_student_blacklist_${slug}`, JSON.stringify(res.data.data));
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshBlacklist();
+  }, [slug]);
 
   useEffect(() => {
     apiClient
@@ -322,10 +332,86 @@ export const StudentsDirectoryPage: React.FC = () => {
           >
             <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTerminateTarget(r);
+              setTermReason('');
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            <Ban className="h-3.5 w-3.5" /> Terminate / Remove
+          </button>
         </div>
       ),
     },
   ];
+
+  const handleTerminateStudent = async () => {
+    if (!terminateTarget) return;
+    if (!termReason.trim()) {
+      showToast('error', 'Reason Required', 'Please enter a reason before terminating or blacklisting.');
+      return;
+    }
+    const d = terminateTarget.details || {};
+    const res = await apiClient
+      .post(`/app/${slug}/students/${terminateTarget.id}/terminate`, {
+        action_type: termType,
+        reason: termReason.trim(),
+        student_name: terminateTarget.full_name,
+        admission_no: terminateTarget.admission_no,
+        b_form: d.b_form || null,
+        father_cnic: d.father_cnic || null,
+        father_phone: terminateTarget.father_phone || d.father_phone || null,
+      })
+      .catch(() => null);
+
+    const entry = res?.data?.data ?? {
+      id: Date.now(),
+      student_name: terminateTarget.full_name,
+      admission_no: terminateTarget.admission_no,
+      b_form: d.b_form || null,
+      father_cnic: d.father_cnic || null,
+      father_phone: terminateTarget.father_phone || d.father_phone || null,
+      action_type: termType,
+      reason: termReason.trim(),
+      status: 'active',
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    const nextBl = [entry, ...blacklist];
+    setBlacklist(nextBl);
+    localStorage.setItem(`erp_student_blacklist_${slug}`, JSON.stringify(nextBl));
+
+    setStudents((prev) => {
+      const next = prev.map((s) => (s.id === terminateTarget.id ? { ...s, admission_status: 'withdrawn' as const } : s));
+      localStorage.setItem(`erp_students_${slug}`, JSON.stringify(next));
+      return next;
+    });
+    showToast('info', `Student ${termType === 'blacklisted' ? 'Blacklisted' : 'Terminated'}`, `${terminateTarget.full_name} archived in Blacklist/Termination history.`);
+    setTerminateTarget(null);
+  };
+
+  const handleDeleteStudent = async () => {
+    if (!terminateTarget) return;
+    await apiClient.delete(`/app/${slug}/students/${terminateTarget.id}`).catch(() => {});
+    setStudents((prev) => {
+      const next = prev.filter((s) => s.id !== terminateTarget.id);
+      localStorage.setItem(`erp_students_${slug}`, JSON.stringify(next));
+      return next;
+    });
+    showToast('info', 'Student Removed', `${terminateTarget.full_name} removed from directory.`);
+    setTerminateTarget(null);
+  };
+
+  const handleWhitelist = async (item: any) => {
+    await apiClient
+      .post(`/app/${slug}/students/blacklist/${item.id}/whitelist`, { whitelist_note: 'Whitelisted by School Admin' })
+      .catch(() => {});
+    const next = blacklist.map((b) => (b.id === item.id ? { ...b, status: 'whitelisted' } : b));
+    setBlacklist(next);
+    localStorage.setItem(`erp_student_blacklist_${slug}`, JSON.stringify(next));
+    showToast('success', 'Student Whitelisted', `${item.student_name} can now be registered again.`);
+  };
 
   return (
     <div className="space-y-5">
@@ -571,87 +657,297 @@ export const StudentsDirectoryPage: React.FC = () => {
           );
         })()}
       </AnimatedModal>
+
+      <AnimatedModal open={!!terminateTarget} onClose={() => setTerminateTarget(null)} title="Terminate, Blacklist, or Remove Student">
+        {terminateTarget && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200">
+              <p className="font-bold text-slate-900">{terminateTarget.full_name}</p>
+              <p className="text-slate-500">{terminateTarget.admission_no} • {terminateTarget.branch_name}</p>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700">Action Type</label>
+              <select
+                value={termType}
+                onChange={(e) => setTermType(e.target.value as 'terminated' | 'blacklisted')}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              >
+                <option value="terminated">Terminate (Keep in History &amp; Alert on Re-Admission)</option>
+                <option value="blacklisted">Blacklist (Keep in History &amp; Block Until Whitelisted)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700">Reason (Required for Terminate/Blacklist)</label>
+              <textarea
+                rows={3}
+                value={termReason}
+                onChange={(e) => setTermReason(e.target.value)}
+                placeholder="e.g. Unpaid fee default, disciplinary issue, or transfer..."
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleTerminateStudent}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2.5 font-semibold text-white hover:bg-amber-600"
+              >
+                <Ban className="h-4 w-4" /> {termType === 'blacklisted' ? 'Blacklist Student' : 'Terminate Student'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteStudent}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 font-semibold text-white hover:bg-rose-700"
+              >
+                <Trash2 className="h-4 w-4" /> Delete Permanently
+              </button>
+            </div>
+          </div>
+        )}
+      </AnimatedModal>
+
+      {/* Terminated / Blacklisted History */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Terminated &amp; Blacklisted Student History ({blacklist.length})
+          </h2>
+          <p className="text-xs text-slate-500">
+            If a terminated or blacklisted student applies again, registration will catch them and show the reason. School Admin can whitelist them here.
+          </p>
+        </div>
+        {blacklist.length === 0 ? (
+          <p className="text-xs text-slate-400">No terminated or blacklisted students recorded.</p>
+        ) : (
+          <div className="space-y-2">
+            {blacklist.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {item.student_name} <span className="font-normal text-slate-500">({item.admission_no || '—'})</span>
+                  </p>
+                  <p className="text-slate-600">
+                    <span className="font-semibold capitalize">{item.action_type}:</span> {item.reason}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-semibold capitalize ${
+                      item.status === 'whitelisted' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                    }`}
+                  >
+                    {item.status === 'whitelisted' ? 'Whitelisted' : 'Active Block'}
+                  </span>
+                  {item.status !== 'whitelisted' && (
+                    <button
+                      type="button"
+                      onClick={() => handleWhitelist(item)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" /> Whitelist for Admission
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
 
 export const StudentProfilePage: React.FC = () => {
-  const { id } = useParams();
-  const [activeTab, setActiveTab] = useState(0);
-  const student = INITIAL_STUDENTS.find((s) => s.id === Number(id)) ?? INITIAL_STUDENTS[0];
-  const siblings = INITIAL_STUDENTS.filter((s) => s.father_phone === student.father_phone && s.id !== student.id);
+  const { id, slug = 'demo-school' } = useParams();
+  const { showToast } = useToast();
+  const [student, setStudent] = useState<StudentRecord>(() => {
+    try {
+      const local: StudentRecord[] = JSON.parse(localStorage.getItem(`erp_students_${slug}`) || '[]');
+      return [...local, ...INITIAL_STUDENTS].find((s) => s.id === Number(id)) ?? INITIAL_STUDENTS[0];
+    } catch {
+      return INITIAL_STUDENTS[0];
+    }
+  });
+
+  useEffect(() => {
+    apiClient
+      .get(`/app/${slug}/students`)
+      .then((res) => {
+        const rows: StudentRecord[] = res.data?.data;
+        if (Array.isArray(rows)) {
+          const found = rows.find((s) => Number(s.id) === Number(id));
+          if (found) setStudent(found);
+        }
+      })
+      .catch(() => {});
+  }, [slug, id]);
+
+  const d = student.details || {};
+  const [formState, setFormState] = useState<Record<string, any>>({
+    full_name: student.full_name,
+    admission_no: student.admission_no,
+    gender: d.gender || student.gender || 'male',
+    dob: d.dob || student.dob || '',
+    blood_group: d.blood_group || '',
+    b_form: d.b_form || '',
+    phone: d.phone || student.phone || '',
+    email: d.email || student.email || '',
+    city: d.city || student.city || '',
+    emergency_contact: d.emergency_contact || '',
+    current_address: d.current_address || '',
+    permanent_address: d.permanent_address || '',
+    father_name: d.father_name || student.father_name || '',
+    father_phone: d.father_phone || student.father_phone || '',
+    father_cnic: d.father_cnic || '',
+    father_occupation: d.father_occupation || '',
+    mother_name: d.mother_name || '',
+    guardian_name: d.guardian_name || '',
+    placement: student.placement || '',
+    admission_status: student.admission_status || 'enrolled',
+    monthly_fee_pkr: student.monthly_fee_pkr || 0,
+    admission_fee: d.admission_fee || 0,
+    annual_fee: d.annual_fee || 0,
+    exam_fee: d.exam_fee || 0,
+  });
+
+  useEffect(() => {
+    const det = student.details || {};
+    setFormState({
+      full_name: student.full_name,
+      admission_no: student.admission_no,
+      gender: det.gender || student.gender || 'male',
+      dob: det.dob || student.dob || '',
+      blood_group: det.blood_group || '',
+      b_form: det.b_form || '',
+      phone: det.phone || student.phone || '',
+      email: det.email || student.email || '',
+      city: det.city || student.city || '',
+      emergency_contact: det.emergency_contact || '',
+      current_address: det.current_address || '',
+      permanent_address: det.permanent_address || '',
+      father_name: det.father_name || student.father_name || '',
+      father_phone: det.father_phone || student.father_phone || '',
+      father_cnic: det.father_cnic || '',
+      father_occupation: det.father_occupation || '',
+      mother_name: det.mother_name || '',
+      guardian_name: det.guardian_name || '',
+      placement: student.placement || '',
+      admission_status: student.admission_status || 'enrolled',
+      monthly_fee_pkr: student.monthly_fee_pkr || 0,
+      admission_fee: det.admission_fee || 0,
+      annual_fee: det.annual_fee || 0,
+      exam_fee: det.exam_fee || 0,
+    });
+  }, [student]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated: StudentRecord = {
+      ...student,
+      ...formState,
+      monthly_fee_pkr: Number(formState.monthly_fee_pkr || 0),
+      details: { ...(student.details || {}), ...formState },
+    };
+    await apiClient.put(`/app/${slug}/students/${student.id}`, updated).catch(() => {});
+    setStudent(updated);
+    const local: StudentRecord[] = JSON.parse(localStorage.getItem(`erp_students_${slug}`) || '[]');
+    localStorage.setItem(
+      `erp_students_${slug}`,
+      JSON.stringify([updated, ...local.filter((s) => s.id !== updated.id)]),
+    );
+    showToast('success', 'Student Record Saved', `${updated.full_name} updated in database.`);
+  };
+
+  const field = (label: string, key: string, type = 'text') => (
+    <div key={key}>
+      <label className="block text-xs font-semibold text-slate-600">{label}</label>
+      <input
+        type={type}
+        value={formState[key] ?? ''}
+        onChange={(e) => setFormState((p) => ({ ...p, [key]: e.target.value }))}
+        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+      />
+    </div>
+  );
 
   return (
-    <div className="space-y-6">
+    <form onSubmit={handleSave} className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-emerald-700">
-            {student.admission_status}
+            {formState.admission_status}
           </span>
-          <h1 className="mt-2 font-display text-2xl font-bold text-slate-900">{student.full_name}</h1>
+          <h1 className="mt-2 font-display text-2xl font-bold text-slate-900">{formState.full_name}</h1>
           <p className="text-sm text-slate-500">
-            {student.admission_no} • {student.branch_name} • {student.placement}
+            {formState.admission_no} • {student.branch_name} • {formState.placement}
           </p>
         </div>
-        <div className="rounded-xl bg-blue-50 px-4 py-3 text-right">
-          <p className="text-xs font-semibold text-blue-700">Individual Monthly Fee</p>
-          <p className="font-display text-xl font-bold text-blue-900">PKR {student.monthly_fee_pkr.toLocaleString()}</p>
-        </div>
-      </div>
-
-      {/* 13 Tabs */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-        {PROFILE_TABS.map((tab, idx) => (
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            key={tab}
             type="button"
-            onClick={() => setActiveTab(idx)}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === idx ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            {tab}
+            <Printer className="h-4 w-4" /> Print / Save PDF
           </button>
-        ))}
+          <button
+            type="submit"
+            className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Save Student Form
+          </button>
+        </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm text-sm text-slate-700">
-        {activeTab === 0 && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
-              <p className="text-xs text-slate-500">Admission Date</p>
-              <p className="font-semibold text-slate-900 mt-1">{student.admission_date}</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
-              <p className="text-xs text-slate-500">Primary Guardian</p>
-              <p className="font-semibold text-slate-900 mt-1">{student.father_name} ({student.father_phone})</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
-              <p className="text-xs text-slate-500">Linked Siblings</p>
-              <p className="font-semibold text-slate-900 mt-1">
-                {siblings.length > 0 ? siblings.map((s) => s.full_name).join(', ') : 'None'}
-              </p>
-            </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900 border-b border-slate-100 pb-2">1. Personal Information</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {field('Full Name', 'full_name')}
+            {field('Admission #', 'admission_no')}
+            {field('Gender', 'gender')}
+            {field('Date of Birth', 'dob', 'date')}
+            {field('Blood Group', 'blood_group')}
+            {field('B-Form / CNIC', 'b_form')}
           </div>
-        )}
-        {activeTab === 2 && (
-          <div className="space-y-3">
-            <p><strong>Father:</strong> {student.father_name} ({student.father_phone})</p>
-            <p><strong>Linked Siblings in Institution:</strong> {siblings.length ? siblings.map((s) => `${s.full_name} (${s.admission_no})`).join(', ') : 'No siblings linked yet'}</p>
+        </div>
+
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900 border-b border-slate-100 pb-2">2. Contact &amp; Address</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {field('Phone', 'phone')}
+            {field('Email', 'email')}
+            {field('City', 'city')}
+            {field('Emergency Contact', 'emergency_contact')}
+            {field('Current Address', 'current_address')}
+            {field('Permanent Address', 'permanent_address')}
           </div>
-        )}
-        {activeTab === 4 && (
-          <div className="space-y-2">
-            <p><strong>Monthly Net Fee:</strong> PKR {student.monthly_fee_pkr.toLocaleString()}</p>
-            <p><strong>Initial Admission Total:</strong> PKR {student.initial_total_pkr.toLocaleString()}</p>
+        </div>
+
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900 border-b border-slate-100 pb-2">3. Parent / Guardian Information</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {field('Father Name', 'father_name')}
+            {field('Father Phone', 'father_phone')}
+            {field('Father CNIC', 'father_cnic')}
+            {field('Father Occupation', 'father_occupation')}
+            {field('Mother Name', 'mother_name')}
+            {field('Guardian Name', 'guardian_name')}
           </div>
-        )}
-        {activeTab !== 0 && activeTab !== 2 && activeTab !== 4 && (
-          <p className="text-slate-600">
-            Displaying <strong>{PROFILE_TABS[activeTab]}</strong> for {student.full_name} ({student.admission_no}) scoped to {student.branch_name}.
-          </p>
-        )}
+        </div>
+
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900 border-b border-slate-100 pb-2">4. Academic &amp; Fee Structure (PKR)</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {field('Class / Batch Placement', 'placement')}
+            {field('Admission Status', 'admission_status')}
+            {field('Monthly Net Fee (PKR)', 'monthly_fee_pkr', 'number')}
+            {field('Admission Fee (PKR)', 'admission_fee', 'number')}
+            {field('Annual Fee (PKR)', 'annual_fee', 'number')}
+            {field('Exam Fee (PKR)', 'exam_fee', 'number')}
+          </div>
+        </div>
       </div>
-    </div>
+    </form>
   );
 };
