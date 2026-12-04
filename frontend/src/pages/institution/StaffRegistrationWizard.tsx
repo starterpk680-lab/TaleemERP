@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, ChevronLeft, ChevronRight, Printer, CreditCard } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Printer, CreditCard, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useTenantWorkspace } from './InstitutionLayout';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../api/client';
@@ -26,6 +26,7 @@ export const StaffRegistrationWizard: React.FC = () => {
 
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [blacklistMatch, setBlacklistMatch] = useState<any | null>(null);
 
   const [form, setForm] = useState({
     branch_id: branches[0]?.id ?? 1,
@@ -90,10 +91,70 @@ export const StaffRegistrationWizard: React.FC = () => {
       setStep(0);
       return;
     }
+    if (blacklistMatch && blacklistMatch.status !== 'whitelisted') {
+      showToast('error', 'Blocked by Staff Blacklist', `Cannot onboard ${form.full_name} until whitelisted by School Admin.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const branchName = branches.find((b) => b.id === Number(form.branch_id))?.name || 'Main Campus';
-      const newEmp: EmployeeRecord = {
+      const fullDetails = {
+        ...form,
+        branch_name: branchName,
+        gross_salary_pkr: salarySummary.gross,
+        net_salary_pkr: salarySummary.net,
+      };
+      const res = await apiClient
+        .post(`/app/${slug}/employees`, {
+          is_draft: isDraft,
+          branch_id: form.branch_id,
+          branch_name: branchName,
+          employee_code: form.employee_code,
+          category: form.category,
+          full_name: form.full_name,
+          father_name: form.father_name || null,
+          gender: form.gender,
+          dob: form.dob || null,
+          cnic: form.cnic || null,
+          phone: form.phone,
+          email: form.email || null,
+          current_address: form.current_address || null,
+          city: form.city || null,
+          department: form.department || null,
+          designation: form.designation,
+          employment_type: form.employment_type,
+          lifecycle_status: form.lifecycle_status,
+          joining_date: form.joining_date,
+          basic_salary_pkr: Number(form.basic_salary),
+          gross_salary_pkr: salarySummary.gross,
+          net_salary_pkr: salarySummary.net,
+          details: fullDetails,
+          qualification: {
+            highest_qualification: form.highest_qualification,
+            degree: form.degree,
+            institution_name: form.institution_name,
+            experience_years: form.experience_years,
+          },
+          salary: {
+            basic_salary: form.basic_salary,
+            house_allowance: form.house_allowance,
+            medical_allowance: form.medical_allowance,
+            transport_allowance: form.transport_allowance,
+            other_allowances: form.other_allowances,
+            bonuses: form.bonuses,
+            tax_deduction: form.tax_deduction,
+            provident_fund: form.provident_fund,
+            advance_deduction: form.advance_deduction,
+            loan_deduction: form.loan_deduction,
+            other_deductions: form.other_deductions,
+            payment_frequency: form.payment_frequency,
+            payment_method: form.payment_method,
+            effective_from: form.effective_from,
+          },
+        })
+        .catch(() => null);
+
+      const newEmp: EmployeeRecord = res?.data?.data ?? {
         id: Date.now(),
         branch_id: Number(form.branch_id),
         branch_name: branchName,
@@ -108,50 +169,15 @@ export const StaffRegistrationWizard: React.FC = () => {
         basic_salary_pkr: Number(form.basic_salary),
         gross_salary_pkr: salarySummary.gross,
         net_salary_pkr: salarySummary.net,
+        details: fullDetails,
       };
       setEmployees((prev) => [newEmp, ...prev.filter((e) => e.employee_code !== newEmp.employee_code)]);
-      await apiClient.post(`/app/${slug}/employees`, {
-        is_draft: isDraft,
-        branch_id: form.branch_id,
-        employee_code: form.employee_code,
-        category: form.category,
-        full_name: form.full_name,
-        father_name: form.father_name || null,
-        gender: form.gender,
-        dob: form.dob || null,
-        cnic: form.cnic || null,
-        phone: form.phone,
-        email: form.email || null,
-        current_address: form.current_address || null,
-        city: form.city || null,
-        department: form.department || null,
-        designation: form.designation,
-        employment_type: form.employment_type,
-        lifecycle_status: form.lifecycle_status,
-        joining_date: form.joining_date,
-        qualification: {
-          highest_qualification: form.highest_qualification,
-          degree: form.degree,
-          institution_name: form.institution_name,
-          experience_years: form.experience_years,
-        },
-        salary: {
-          basic_salary: form.basic_salary,
-          house_allowance: form.house_allowance,
-          medical_allowance: form.medical_allowance,
-          transport_allowance: form.transport_allowance,
-          other_allowances: form.other_allowances,
-          bonuses: form.bonuses,
-          tax_deduction: form.tax_deduction,
-          provident_fund: form.provident_fund,
-          advance_deduction: form.advance_deduction,
-          loan_deduction: form.loan_deduction,
-          other_deductions: form.other_deductions,
-          payment_frequency: form.payment_frequency,
-          payment_method: form.payment_method,
-          effective_from: form.effective_from,
-        },
-      }).catch(() => {});
+      try {
+        const local = JSON.parse(localStorage.getItem(`erp_employees_${slug}`) || '[]');
+        localStorage.setItem(`erp_employees_${slug}`, JSON.stringify([newEmp, ...local.filter((e: any) => e.employee_code !== newEmp.employee_code)]));
+      } catch {
+        // ignore
+      }
 
       showToast(
         'success',
@@ -164,12 +190,92 @@ export const StaffRegistrationWizard: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const nameClean = form.full_name.trim().toLowerCase();
+    const cnicClean = form.cnic.trim();
+    const phoneClean = form.phone.trim();
+    if (!nameClean && !cnicClean) {
+      setBlacklistMatch(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        const localBl: any[] = JSON.parse(localStorage.getItem(`erp_staff_blacklist_${slug}`) || '[]');
+        const found = localBl.find((r) => {
+          if (r.status === 'whitelisted') return false;
+          if (cnicClean && r.cnic && r.cnic.trim() === cnicClean) return true;
+          if (phoneClean && r.phone && r.phone.trim() === phoneClean && nameClean && r.staff_name?.toLowerCase() === nameClean) return true;
+          if (nameClean && r.staff_name?.toLowerCase() === nameClean) return true;
+          return false;
+        });
+        if (found) setBlacklistMatch(found);
+      } catch {
+        // ignore
+      }
+      apiClient
+        .post(`/app/${slug}/employees/check-blacklist`, {
+          full_name: form.full_name,
+          cnic: form.cnic,
+          phone: form.phone,
+        })
+        .then((res) => {
+          if (res.data?.match) setBlacklistMatch(res.data.match);
+        })
+        .catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [slug, form.full_name, form.cnic, form.phone]);
+
+  const handleWhitelistMatch = async () => {
+    if (!blacklistMatch) return;
+    await apiClient
+      .post(`/app/${slug}/employees/blacklist/${blacklistMatch.id}/whitelist`, {
+        whitelist_note: 'Whitelisted during staff onboarding',
+      })
+      .catch(() => {});
+    try {
+      const localBl: any[] = JSON.parse(localStorage.getItem(`erp_staff_blacklist_${slug}`) || '[]');
+      localStorage.setItem(
+        `erp_staff_blacklist_${slug}`,
+        JSON.stringify(localBl.map((b) => (b.id === blacklistMatch.id ? { ...b, status: 'whitelisted' } : b))),
+      );
+    } catch {
+      // ignore
+    }
+    setBlacklistMatch(null);
+    showToast('success', 'Staff Whitelisted', `${form.full_name} has been whitelisted and can now be onboarded.`);
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-slate-900">7-Step Employee Onboarding</h1>
         <p className="text-sm text-slate-500">Individual salary configuration, lifecycle tracking, and branch assignment.</p>
       </div>
+
+      {blacklistMatch && (
+        <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">
+                Alert: Staff Member Previously {blacklistMatch.action_type === 'blacklisted' ? 'Blacklisted' : 'Terminated'}!
+              </p>
+              <p className="mt-0.5">
+                <strong>Staff:</strong> {blacklistMatch.staff_name} ({blacklistMatch.employee_code || '—'}) •{' '}
+                <strong>Reason:</strong> {blacklistMatch.reason}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleWhitelistMatch}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 font-semibold text-white hover:bg-emerald-700"
+          >
+            <ShieldCheck className="h-4 w-4" /> Whitelist &amp; Allow Onboarding
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {STEPS.map((label, idx) => (

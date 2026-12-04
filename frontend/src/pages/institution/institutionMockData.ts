@@ -123,6 +123,7 @@ export interface EmployeeRecord {
   basic_salary_pkr: number;
   gross_salary_pkr: number;
   net_salary_pkr: number;
+  details?: Record<string, any>;
 }
 
 export const INITIAL_EMPLOYEES: EmployeeRecord[] = [

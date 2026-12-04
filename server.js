@@ -18,6 +18,8 @@ const memStore = {
   backups: [],
   students: [],
   studentBlacklist: [],
+  employees: [],
+  staffBlacklist: [],
   records: {},
   institutions: [
     {
@@ -174,6 +176,45 @@ async function initDatabase() {
         b_form VARCHAR(100) NULL,
         father_cnic VARCHAR(100) NULL,
         father_phone VARCHAR(100) NULL,
+        action_type VARCHAR(30) DEFAULT 'terminated',
+        reason TEXT NOT NULL,
+        status VARCHAR(30) DEFAULT 'active',
+        whitelist_note TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS employees (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        institution_slug VARCHAR(255) NOT NULL,
+        branch_id INT DEFAULT 1,
+        branch_name VARCHAR(255) DEFAULT 'Main Campus',
+        employee_code VARCHAR(100) NOT NULL,
+        full_name VARCHAR(255) NOT NULL,
+        category VARCHAR(50) DEFAULT 'teaching',
+        designation VARCHAR(100) DEFAULT 'Lecturer',
+        phone VARCHAR(100) DEFAULT '',
+        cnic VARCHAR(100) NULL,
+        employment_type VARCHAR(50) DEFAULT 'permanent',
+        lifecycle_status VARCHAR(50) DEFAULT 'joining',
+        joining_date VARCHAR(30) NULL,
+        basic_salary_pkr INT DEFAULT 0,
+        gross_salary_pkr INT DEFAULT 0,
+        net_salary_pkr INT DEFAULT 0,
+        details_json LONGTEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS staff_blacklist (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        institution_slug VARCHAR(255) NOT NULL,
+        staff_name VARCHAR(255) NOT NULL,
+        employee_code VARCHAR(100) NULL,
+        cnic VARCHAR(100) NULL,
+        phone VARCHAR(100) NULL,
         action_type VARCHAR(30) DEFAULT 'terminated',
         reason TEXT NOT NULL,
         status VARCHAR(30) DEFAULT 'active',
@@ -557,6 +598,281 @@ app.post('/api/v1/app/:slug/students/check-blacklist', async (req, res) => {
     if (cnicClean && r.father_cnic && r.father_cnic.trim() === cnicClean) return true;
     if (phoneClean && r.father_phone && r.father_phone.trim() === phoneClean && nameClean && r.student_name.toLowerCase() === nameClean) return true;
     if (nameClean && r.student_name.toLowerCase() === nameClean && !bFormClean && !cnicClean) return true;
+    return false;
+  });
+
+  return res.json({ match: match || null });
+});
+
+// Institution: staff / employees CRUD, import, terminate, blacklist & whitelist
+app.get('/api/v1/app/:slug/employees', async (req, res) => {
+  const { slug } = req.params;
+  if (pool) {
+    const [rows] = await pool.query('SELECT * FROM employees WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    const formatted = rows.map((r) => {
+      let details = null;
+      try {
+        if (r.details_json) details = JSON.parse(r.details_json);
+      } catch {
+        // ignore
+      }
+      return { ...r, details };
+    });
+    return res.json({ data: formatted });
+  }
+  return res.json({ data: memStore.employees.filter((e) => e.institution_slug === slug) });
+});
+
+app.post('/api/v1/app/:slug/employees', async (req, res) => {
+  const { slug } = req.params;
+  const b = req.body || {};
+  if (!b.full_name) {
+    return res.status(422).json({ message: 'Employee full_name is required.' });
+  }
+  const detailsObj = b.details || b;
+  const basic = Number(b.basic_salary_pkr ?? b.salary?.basic_salary ?? 0);
+  const gross = Number(b.gross_salary_pkr ?? basic);
+  const net = Number(b.net_salary_pkr ?? gross);
+
+  if (pool) {
+    const [result] = await pool.query(
+      `INSERT INTO employees
+       (institution_slug, branch_id, branch_name, employee_code, full_name, category, designation, phone, cnic, employment_type, lifecycle_status, joining_date, basic_salary_pkr, gross_salary_pkr, net_salary_pkr, details_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        slug,
+        Number(b.branch_id || 1),
+        b.branch_name || 'Main Campus',
+        b.employee_code || `EMP-${Date.now()}`,
+        b.full_name,
+        b.category || 'teaching',
+        b.designation || 'Lecturer',
+        b.phone || '',
+        b.cnic || detailsObj.cnic || null,
+        b.employment_type || 'permanent',
+        b.is_draft ? 'joining' : (b.lifecycle_status || 'joining'),
+        b.joining_date || new Date().toISOString().slice(0, 10),
+        basic,
+        gross,
+        net,
+        JSON.stringify(detailsObj),
+      ],
+    );
+    const [created] = await pool.query('SELECT * FROM employees WHERE id = ?', [result.insertId]);
+    return res.status(201).json({ data: { ...created[0], details: detailsObj } });
+  }
+
+  const rec = {
+    id: Date.now(),
+    institution_slug: slug,
+    branch_id: Number(b.branch_id || 1),
+    branch_name: b.branch_name || 'Main Campus',
+    employee_code: b.employee_code || `EMP-${Date.now()}`,
+    full_name: b.full_name,
+    category: b.category || 'teaching',
+    designation: b.designation || 'Lecturer',
+    phone: b.phone || '',
+    cnic: b.cnic || detailsObj.cnic || '',
+    employment_type: b.employment_type || 'permanent',
+    lifecycle_status: b.is_draft ? 'joining' : (b.lifecycle_status || 'joining'),
+    joining_date: b.joining_date || new Date().toISOString().slice(0, 10),
+    basic_salary_pkr: basic,
+    gross_salary_pkr: gross,
+    net_salary_pkr: net,
+    details: detailsObj,
+    created_at: new Date().toISOString(),
+  };
+  memStore.employees.unshift(rec);
+  return res.status(201).json({ data: rec });
+});
+
+app.post('/api/v1/app/:slug/employees/import', async (req, res) => {
+  const { slug } = req.params;
+  const rows = Array.isArray(req.body?.employees) ? req.body.employees : [];
+  let imported = 0;
+  const createdRows = [];
+
+  for (const r of rows) {
+    if (!r.full_name) continue;
+    const code = r.employee_code || `EMP-${Date.now()}-${imported}`;
+    const detailsObj = r.details || r;
+    if (pool) {
+      const [existing] = await pool.query(
+        'SELECT id FROM employees WHERE institution_slug = ? AND employee_code = ?',
+        [slug, code],
+      );
+      if (!existing.length) {
+        const [ins] = await pool.query(
+          `INSERT INTO employees (institution_slug, branch_id, branch_name, employee_code, full_name, category, designation, phone, cnic, employment_type, lifecycle_status, joining_date, basic_salary_pkr, gross_salary_pkr, net_salary_pkr, details_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            slug,
+            Number(r.branch_id || 1),
+            r.branch_name || 'Main Campus',
+            code,
+            r.full_name,
+            r.category || 'teaching',
+            r.designation || 'Lecturer',
+            r.phone || '',
+            r.cnic || detailsObj.cnic || null,
+            r.employment_type || 'permanent',
+            r.lifecycle_status || 'joining',
+            r.joining_date || new Date().toISOString().slice(0, 10),
+            Number(r.basic_salary_pkr || 0),
+            Number(r.gross_salary_pkr || r.net_salary_pkr || 0),
+            Number(r.net_salary_pkr || 0),
+            JSON.stringify(detailsObj),
+          ],
+        );
+        const [row] = await pool.query('SELECT * FROM employees WHERE id = ?', [ins.insertId]);
+        createdRows.push({ ...row[0], details: detailsObj });
+        imported++;
+      }
+    } else if (!memStore.employees.some((e) => e.institution_slug === slug && e.employee_code === code)) {
+      const rec = { id: Date.now() + imported, institution_slug: slug, ...r, employee_code: code, details: detailsObj };
+      memStore.employees.unshift(rec);
+      createdRows.push(rec);
+      imported++;
+    }
+  }
+  return res.status(201).json({ ok: true, imported, data: createdRows });
+});
+
+app.put('/api/v1/app/:slug/employees/:id', async (req, res) => {
+  const { slug, id } = req.params;
+  const b = req.body || {};
+  const detailsObj = b.details || b;
+  if (pool) {
+    await pool.query(
+      `UPDATE employees
+       SET full_name = ?, category = ?, designation = ?, phone = ?, cnic = ?, employment_type = ?, lifecycle_status = ?, joining_date = ?, basic_salary_pkr = ?, gross_salary_pkr = ?, net_salary_pkr = ?, details_json = ?
+       WHERE institution_slug = ? AND id = ?`,
+      [
+        b.full_name || '',
+        b.category || 'teaching',
+        b.designation || 'Lecturer',
+        b.phone || '',
+        b.cnic || detailsObj.cnic || null,
+        b.employment_type || 'permanent',
+        b.lifecycle_status || 'joining',
+        b.joining_date || null,
+        Number(b.basic_salary_pkr || 0),
+        Number(b.gross_salary_pkr || 0),
+        Number(b.net_salary_pkr || 0),
+        JSON.stringify(detailsObj),
+        slug,
+        Number(id),
+      ],
+    );
+    return res.json({ ok: true });
+  }
+  const idx = memStore.employees.findIndex((e) => e.institution_slug === slug && Number(e.id) === Number(id));
+  if (idx >= 0) memStore.employees[idx] = { ...memStore.employees[idx], ...b, details: detailsObj };
+  return res.json({ ok: true });
+});
+
+app.delete('/api/v1/app/:slug/employees/:id', async (req, res) => {
+  const { slug, id } = req.params;
+  if (pool) {
+    await pool.query('DELETE FROM employees WHERE institution_slug = ? AND id = ?', [slug, Number(id)]);
+  } else {
+    memStore.employees = memStore.employees.filter((e) => !(e.institution_slug === slug && Number(e.id) === Number(id)));
+  }
+  return res.json({ ok: true });
+});
+
+app.get('/api/v1/app/:slug/employees/blacklist', async (req, res) => {
+  const { slug } = req.params;
+  if (pool) {
+    const [rows] = await pool.query('SELECT * FROM staff_blacklist WHERE institution_slug = ? ORDER BY id DESC', [slug]);
+    return res.json({ data: rows });
+  }
+  return res.json({ data: memStore.staffBlacklist.filter((b) => b.institution_slug === slug) });
+});
+
+app.post('/api/v1/app/:slug/employees/:id/terminate', async (req, res) => {
+  const { slug, id } = req.params;
+  const {
+    action_type = 'terminated',
+    reason = 'Terminated by School Admin',
+    staff_name,
+    employee_code,
+    cnic,
+    phone,
+  } = req.body || {};
+
+  if (pool) {
+    await pool.query("UPDATE employees SET lifecycle_status = 'termination' WHERE institution_slug = ? AND id = ?", [
+      slug,
+      Number(id),
+    ]);
+    const [ins] = await pool.query(
+      `INSERT INTO staff_blacklist (institution_slug, staff_name, employee_code, cnic, phone, action_type, reason, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
+      [slug, staff_name || 'Staff', employee_code || null, cnic || null, phone || null, action_type, reason],
+    );
+    const [created] = await pool.query('SELECT * FROM staff_blacklist WHERE id = ?', [ins.insertId]);
+    return res.status(201).json({ data: created[0] });
+  }
+
+  const emp = memStore.employees.find((e) => e.institution_slug === slug && Number(e.id) === Number(id));
+  if (emp) emp.lifecycle_status = 'termination';
+  const entry = {
+    id: Date.now(),
+    institution_slug: slug,
+    staff_name: staff_name || emp?.full_name || 'Staff',
+    employee_code: employee_code || emp?.employee_code || null,
+    cnic: cnic || null,
+    phone: phone || emp?.phone || null,
+    action_type,
+    reason,
+    status: 'active',
+    created_at: new Date().toISOString(),
+  };
+  memStore.staffBlacklist.unshift(entry);
+  return res.status(201).json({ data: entry });
+});
+
+app.post('/api/v1/app/:slug/employees/blacklist/:id/whitelist', async (req, res) => {
+  const { slug, id } = req.params;
+  const { whitelist_note = 'Whitelisted by School Admin' } = req.body || {};
+  if (pool) {
+    await pool.query(
+      "UPDATE staff_blacklist SET status = 'whitelisted', whitelist_note = ? WHERE institution_slug = ? AND id = ?",
+      [whitelist_note, slug, Number(id)],
+    );
+    return res.json({ ok: true });
+  }
+  const item = memStore.staffBlacklist.find((b) => b.institution_slug === slug && Number(b.id) === Number(id));
+  if (item) {
+    item.status = 'whitelisted';
+    item.whitelist_note = whitelist_note;
+  }
+  return res.json({ ok: true });
+});
+
+app.post('/api/v1/app/:slug/employees/check-blacklist', async (req, res) => {
+  const { slug } = req.params;
+  const { full_name = '', cnic = '', phone = '' } = req.body || {};
+  const nameClean = String(full_name).trim().toLowerCase();
+  const cnicClean = String(cnic).trim();
+  const phoneClean = String(phone).trim();
+
+  let rows = [];
+  if (pool) {
+    const [dbRows] = await pool.query(
+      "SELECT * FROM staff_blacklist WHERE institution_slug = ? AND status = 'active' ORDER BY id DESC",
+      [slug],
+    );
+    rows = dbRows;
+  } else {
+    rows = memStore.staffBlacklist.filter((b) => b.institution_slug === slug && b.status === 'active');
+  }
+
+  const match = rows.find((r) => {
+    if (cnicClean && r.cnic && r.cnic.trim() === cnicClean) return true;
+    if (phoneClean && r.phone && r.phone.trim() === phoneClean && nameClean && r.staff_name.toLowerCase() === nameClean) return true;
+    if (nameClean && r.staff_name.toLowerCase() === nameClean && !cnicClean) return true;
     return false;
   });
 
