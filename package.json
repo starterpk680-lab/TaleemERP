@@ -8,10 +8,13 @@
     "build": "node --check server.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.2",
     "express": "^5.1.0",
     "express-mysql-session": "^3.0.3",
     "express-session": "^1.18.2",
-    "bcryptjs": "^3.0.2",
-    "mysql2": "^3.14.1"
+    "mysql2": "^3.26.1"
+  },
+  "overrides": {
+    "mysql2": "$mysql2"
   }
 }
