@@ -18,7 +18,9 @@ const dbConfig = {
   queueLimit: 0,
   charset: 'utf8mb4',
 };
-const sessionSecret = process.env.SESSION_SECRET || crypto.randomBytes(48).toString('hex');
+const sessionSecret = process.env.SESSION_SECRET || crypto.createHash('sha256')
+  .update(['TaleemERP session key', dbConfig.host, dbConfig.database, dbConfig.user, dbConfig.password].join('\0'))
+  .digest('hex');
 const hasDatabaseConfig = Boolean(dbConfig.database && dbConfig.user);
 const pool = hasDatabaseConfig ? mysql.createPool(dbConfig) : null;
 const sessions = hasDatabaseConfig ? new (MySQLStoreFactory(session))({ ...dbConfig, createDatabaseTable: true, clearExpired: true, checkExpirationInterval: 900000 }) : undefined;
