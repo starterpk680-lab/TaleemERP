@@ -23,6 +23,7 @@ const hasDatabaseConfig = Boolean(dbConfig.database && dbConfig.user);
 const pool = hasDatabaseConfig ? mysql.createPool(dbConfig) : null;
 const sessions = hasDatabaseConfig ? new (MySQLStoreFactory(session))({ ...dbConfig, createDatabaseTable: true, clearExpired: true, checkExpirationInterval: 900000 }) : undefined;
 let schemaReady = Promise.resolve();
+let schemaError = null;
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -51,7 +52,7 @@ app.use((req, res, next) => {
 });
 app.use((req,res,next)=>{
   if(!pool||req.path==='/healthz'||req.path==='/api/health')return next();
-  schemaReady.then(()=>next()).catch(next);
+  schemaReady.then(()=>schemaError?next(schemaError):next()).catch(next);
 });
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -128,6 +129,14 @@ async function ensureSchema() {
   if (!Number(count[0].total)) {
     await pool.query(`INSERT INTO plans (name,description,max_students,max_staff,max_branches,trial_days) VALUES ('Starter','For small schools and tuition centres',150,20,1,7),('Growth','For established schools and academies',500,60,3,7),('Network','For multi-campus education groups',2000,250,15,7)`);
   }
+}
+if (pool) {
+  schemaReady = ensureSchema()
+    .then(() => console.log('TaleemERP MariaDB schema is ready.'))
+    .catch(error => {
+      schemaError = error;
+      console.error(`Database initialization failed: ${error.message}`);
+    });
 }
 
 app.get('/healthz', (req,res) => res.json({ ok:true, service:'TaleemERP Node', databaseConfigured:hasDatabaseConfig }));
@@ -227,5 +236,4 @@ app.use((error,req,res,next)=>{console.error(error);res.status(500).send(page('S
 app.listen(port,'0.0.0.0',async()=>{
   console.log(`TaleemERP Node server listening on ${port}.`);
   if(!pool){console.warn(databaseError);return;}
-  schemaReady=ensureSchema().then(()=>console.log('TaleemERP MariaDB schema is ready.')).catch(error=>{console.error(`Database initialization failed: ${error.message}`);});
 });
