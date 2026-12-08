@@ -1,4 +1,5 @@
 /config.php
+/node_modules/
 /vendor/
 /storage/uploads/*
 /storage/logs/*
