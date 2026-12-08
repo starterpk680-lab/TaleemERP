@@ -1,28 +1,5 @@
-# Dependencies
-node_modules/
-frontend/node_modules/
-backend/vendor/
-
-# Environment & secrets
-.env
-.env.*
-!.env.example
-frontend/.env
-frontend/.env.*
-backend/.env
-backend/.env.*
-
-# Build & cache
-dist/
-frontend/dist/
-frontend/.vite/
-backend/bootstrap/cache/*.php
-backend/storage/logs/*.log
-backend/storage/framework/cache/*
-backend/storage/framework/sessions/*
-backend/storage/framework/views/*
-
-# OS & editor
-.DS_Store
-Thumbs.db
-*.log
+/config.php
+/vendor/
+/storage/uploads/*
+/storage/logs/*
+!.gitkeep
