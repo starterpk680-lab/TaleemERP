@@ -31,6 +31,12 @@ class BrandingAndCmsController extends Controller
             'tagline' => ['nullable', 'string', 'max:255'],
             'primary_color' => ['nullable', 'string', 'max:20'],
             'secondary_color' => ['nullable', 'string', 'max:20'],
+            'appearance_settings' => ['nullable', 'array'],
+            'appearance_settings.body_font' => ['nullable', 'in:Inter,Plus Jakarta Sans,system-ui,Roboto'],
+            'appearance_settings.heading_font' => ['nullable', 'in:Inter,Plus Jakarta Sans,system-ui,Roboto'],
+            'appearance_settings.base_font_size' => ['nullable', 'integer', 'min:12', 'max:18'],
+            'appearance_settings.heading_weight' => ['nullable', 'integer', 'in:600,700,800'],
+            'appearance_settings.line_height' => ['nullable', 'numeric', 'min:1.3', 'max:1.8'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'favicon' => ['nullable', 'image', 'mimes:png,ico,webp,svg', 'max:1024'],
         ]);
@@ -40,6 +46,10 @@ class BrandingAndCmsController extends Controller
             'tagline' => $validated['tagline'] ?? null,
             'primary_color' => $validated['primary_color'] ?? '#2563EB',
             'secondary_color' => $validated['secondary_color'] ?? '#6D28D9',
+            'appearance_settings' => array_merge(
+                BrandingService::defaultAppearance(),
+                $validated['appearance_settings'] ?? []
+            ),
         ];
 
         if ($request->hasFile('logo')) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1] - Appearance controls
+### Added
+- Super Admin typography controls for body and heading font, base size, heading weight, and line spacing, with a live preview and reset-to-defaults action.
+- Persisted platform appearance settings through the branding API and MariaDB migration; the selected type tokens are applied application-wide.
+- API errors are now surfaced when saving appearance settings instead of being treated as successful updates.
+
 ## [1.0.0] - Phase 8 (Production Launch Ready)
 ### Added
 - Extended Operations (`library_books`, `book_issues`, `inventory_items`, `transport_routes`, `certificates`, `institution_notices`) with printable Certificate modal and Low Stock alerts.

@@ -5,7 +5,7 @@ import { DataTable, Column } from '../../components/ui/DataTable';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { AnimatedModal } from '../../components/ui/MotionPrimitives';
 import { useToast } from '../../context/ToastContext';
-import { useBranding } from '../../context/BrandingContext';
+import { DEFAULT_APPEARANCE, useBranding } from '../../context/BrandingContext';
 import { apiClient } from '../../api/client';
 import { MOCK_PAYMENTS } from './superAdminMockData';
 
@@ -253,6 +253,11 @@ export const BrandingSettingsPage: React.FC = () => {
   const [logoPreview, setLogoPreview] = useState<string | null>(branding.logo_url);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [appearance, setAppearance] = useState({ ...DEFAULT_APPEARANCE, ...branding.appearance_settings });
+
+  useEffect(() => {
+    setAppearance({ ...DEFAULT_APPEARANCE, ...branding.appearance_settings });
+  }, [branding.appearance_settings]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -268,22 +273,19 @@ export const BrandingSettingsPage: React.FC = () => {
       const formData = new FormData();
       formData.append('platform_name', platformName);
       formData.append('tagline', tagline);
+      Object.entries(appearance).forEach(([key, value]) => formData.append(`appearance_settings[${key}]`, String(value)));
       if (logoFile) formData.append('logo', logoFile);
 
-      await apiClient.post('/super-admin/branding', formData, {
+      const response = await apiClient.post('/super-admin/branding', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
-      }).catch(() => {});
-
-      // Immediately update centralized cache so every portal & page reflects the new branding
-      queryClient.setQueryData(['public-branding'], {
-        ...branding,
-        platform_name: platformName,
-        tagline,
-        logo_url: logoPreview,
-        logo_version: branding.logo_version + 1,
       });
 
-      showToast('success', 'Branding Updated Globally', 'New logo and platform name applied across all portals.');
+      queryClient.setQueryData(['public-branding'], response.data.data);
+
+      showToast('success', 'Appearance published', 'Your typography and branding settings are now active across the platform.');
+    } catch (error: any) {
+      const message = error?.response?.data?.message || 'Settings could not be saved. Check your connection and try again.';
+      showToast('error', 'Could not save appearance', message);
     } finally {
       setSaving(false);
     }
@@ -292,9 +294,9 @@ export const BrandingSettingsPage: React.FC = () => {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">Dynamic Branding &amp; Logo Settings</h1>
+        <h1 className="font-display text-2xl font-bold text-slate-900">Appearance &amp; branding</h1>
         <p className="text-sm text-slate-500">
-          Upload a logo or update the platform name once—changes propagate automatically across the public site, auth pages, all portals, and PDFs.
+          Set a clear, comfortable type style and platform identity. Preview changes before publishing them everywhere.
         </p>
       </div>
 
@@ -335,6 +337,44 @@ export const BrandingSettingsPage: React.FC = () => {
             </label>
           </div>
         </div>
+
+        <section className="border-t border-slate-100 pt-5" aria-labelledby="typography-title">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="typography-title" className="font-display text-base font-bold text-slate-900">Typography</h2>
+              <p className="mt-1 text-xs text-slate-500">Choose a readable sans-serif for the full workspace. Your preview updates as you adjust it.</p>
+            </div>
+            <button type="button" onClick={() => setAppearance({ ...DEFAULT_APPEARANCE })} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">Reset defaults</button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">Body font
+              <select value={appearance.body_font} onChange={(e) => setAppearance((a) => ({ ...a, body_font: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
+                <option>Inter</option><option>Plus Jakarta Sans</option><option>Roboto</option><option value="system-ui">System default</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">Heading font
+              <select value={appearance.heading_font} onChange={(e) => setAppearance((a) => ({ ...a, heading_font: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
+                <option>Inter</option><option>Plus Jakarta Sans</option><option>Roboto</option><option value="system-ui">System default</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">Base text size <span className="font-normal text-slate-500">{appearance.base_font_size}px</span>
+              <input type="range" min="12" max="18" step="1" value={appearance.base_font_size} onChange={(e) => setAppearance((a) => ({ ...a, base_font_size: Number(e.target.value) }))} className="mt-3 w-full accent-blue-600" />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">Heading weight
+              <select value={appearance.heading_weight} onChange={(e) => setAppearance((a) => ({ ...a, heading_weight: Number(e.target.value) }))} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
+                <option value="600">Semibold</option><option value="700">Bold</option><option value="800">Extra bold</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Line spacing <span className="font-normal text-slate-500">{appearance.line_height.toFixed(1)}</span>
+              <input type="range" min="1.3" max="1.8" step="0.1" value={appearance.line_height} onChange={(e) => setAppearance((a) => ({ ...a, line_height: Number(e.target.value) }))} className="mt-3 w-full accent-blue-600" />
+            </label>
+          </div>
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-5" style={{ fontFamily: appearance.body_font === 'system-ui' ? 'system-ui' : `'${appearance.body_font}', system-ui, sans-serif`, fontSize: `${appearance.base_font_size}px`, lineHeight: appearance.line_height }}>
+            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-blue-600">Live preview · {platformName || 'TaleemERP'}</p>
+            <h3 className="mt-2 text-xl text-slate-900" style={{ fontFamily: appearance.heading_font === 'system-ui' ? 'system-ui' : `'${appearance.heading_font}', system-ui, sans-serif`, fontWeight: appearance.heading_weight }}>A clearer day at school.</h3>
+            <p className="mt-1 text-sm text-slate-600">Attendance, fee records, and student updates in a type style that feels right to your team.</p>
+          </div>
+        </section>
 
         <button
           type="submit"

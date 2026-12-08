@@ -9,6 +9,23 @@
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
 }
 
+html {
+  font-size: var(--app-base-font-size, 14px);
+}
+
+body {
+  font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
+  line-height: var(--app-line-height, 1.5);
+}
+
+.font-display {
+  font-family: var(--font-display, 'Inter', system-ui, sans-serif);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: var(--app-heading-weight, 700);
+}
+
 .font-urdu {
   font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
   line-height: 2.1;

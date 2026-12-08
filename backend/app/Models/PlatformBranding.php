@@ -17,5 +17,11 @@ class PlatformBranding extends Model
         'favicon_version',
         'primary_color',
         'secondary_color',
+        'appearance_settings',
     ];
+
+    protected function casts(): array
+    {
+        return ['appearance_settings' => 'array'];
+    }
 }

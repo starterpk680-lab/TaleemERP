@@ -25,6 +25,7 @@ class BrandingService
                     'favicon_version' => 1,
                     'primary_color' => '#2563EB',
                     'secondary_color' => '#6D28D9',
+                    'appearance_settings' => self::defaultAppearance(),
                 ];
             }
 
@@ -41,8 +42,20 @@ class BrandingService
                 'favicon_version' => $branding->favicon_version,
                 'primary_color' => $branding->primary_color,
                 'secondary_color' => $branding->secondary_color,
+                'appearance_settings' => $branding->appearance_settings ?: self::defaultAppearance(),
             ];
         });
+    }
+
+    public static function defaultAppearance(): array
+    {
+        return [
+            'body_font' => 'Inter',
+            'heading_font' => 'Inter',
+            'base_font_size' => 14,
+            'heading_weight' => 700,
+            'line_height' => 1.5,
+        ];
     }
 
     public function updateBranding(array $data): array
