@@ -10,8 +10,8 @@ const port = Number(process.env.PORT || 3000);
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
   port: Number(process.env.DB_PORT || 3306),
-  database: process.env.DB_NAME || '',
-  user: process.env.DB_USER || '',
+  database: process.env.DB_NAME || process.env.DB_DATABASE || '',
+  user: process.env.DB_USER || process.env.DB_USERNAME || '',
   password: process.env.DB_PASSWORD || '',
   waitForConnections: true,
   connectionLimit: 10,
