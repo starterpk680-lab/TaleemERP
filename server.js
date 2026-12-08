@@ -124,7 +124,24 @@ const schema = [
 ];
 async function ensureSchema() {
   if (!pool) return;
-  for (const statement of schema) await pool.query(statement);
+  for (let statement of schema) {
+    const references = [...statement.matchAll(/FOREIGN KEY\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*REFERENCES\s+([A-Za-z0-9_]+)\s*\(\s*([A-Za-z0-9_]+)\s*\)/gi)];
+    for (const [, childColumn, parentTable, parentColumn] of references) {
+      const [parent] = await pool.execute(
+        'SELECT c.COLUMN_TYPE AS column_type, t.ENGINE AS engine FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME WHERE c.TABLE_SCHEMA=DATABASE() AND c.TABLE_NAME=? AND c.COLUMN_NAME=?',
+        [parentTable, parentColumn],
+      );
+      if (!parent.length) continue;
+      if (String(parent[0].engine).toLowerCase() !== 'innodb') {
+        throw new Error(`The referenced table ${parentTable} must use the InnoDB engine before TaleemERP can create related tables.`);
+      }
+      const columnType = String(parent[0].column_type);
+      if (!/^(?:tinyint|smallint|mediumint|int|integer|bigint)(?:\(\d+\))?(?: unsigned)?$/i.test(columnType)) continue;
+      const childColumnPattern = new RegExp(`(\\b${childColumn}\\s+)(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)(?:\\s*\\(\\d+\\))?(?:\\s+UNSIGNED)?(?=\\s+(?:NULL|NOT\\s+NULL))`, 'i');
+      statement = statement.replace(childColumnPattern, `$1${columnType}`);
+    }
+    await pool.query(statement);
+  }
   const [count] = await pool.execute('SELECT COUNT(*) AS total FROM plans');
   if (!Number(count[0].total)) {
     await pool.query(`INSERT INTO plans (name,description,max_students,max_staff,max_branches,trial_days) VALUES ('Starter','For small schools and tuition centres',150,20,1,7),('Growth','For established schools and academies',500,60,3,7),('Network','For multi-campus education groups',2000,250,15,7)`);
