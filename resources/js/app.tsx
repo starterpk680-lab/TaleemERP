@@ -7,6 +7,7 @@ import { initializeTheme } from '@/hooks/use-appearance';
 import AccountLayout from '@/layouts/account-layout';
 import AdminLayout from '@/layouts/admin-layout';
 import AuthLayout from '@/layouts/auth-layout';
+import PublicLayout from '@/layouts/public-layout';
 import TenantLayout from '@/layouts/tenant-layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'TaleemERP';
@@ -18,6 +19,8 @@ void createInertiaApp({
         switch (true) {
             case name.startsWith('auth/'):
                 return AuthLayout;
+            case name.startsWith('public/'):
+                return PublicLayout;
             case name.startsWith('admin/'):
                 return AdminLayout;
             case name.startsWith('tenant/') || name.startsWith('portal/'):

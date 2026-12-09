@@ -22,6 +22,7 @@ composer install --no-dev --optimize-autoloader --no-interaction --no-progress -
 php artisan package:discover --ansi
 php artisan migrate --force
 php artisan taleem:sync-permissions
+php artisan db:seed --class=PlansSeeder --force   # creates starter plans only if none exist
 
 # Public files (index.php in public_html is the Hostinger version and is kept).
 rm -rf "$WEB/build"

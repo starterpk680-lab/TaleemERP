@@ -1,10 +1,11 @@
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/shell/app-header';
 import { AppSidebar } from '@/components/shell/app-sidebar';
 import type { NavGroup } from '@/components/shell/nav';
 import { PageTransition } from '@/components/shell/page-transition';
+import { SubscriptionBanner } from '@/components/shell/subscription-banner';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { useCurrentBreadcrumbs } from '@/lib/page-meta';
@@ -21,10 +22,16 @@ export function ShellLayout({ groups, subtitle, headerActions, children }: Props
             <AppSidebar groups={groups} subtitle={subtitle} />
             <SidebarInset className="app-surface min-w-0 bg-background">
                 {auth.impersonating && (
-                    <div className="flex items-center justify-center gap-2 bg-warning px-3 py-1.5 text-small font-medium text-warning-foreground">
-                        <ShieldAlert className="size-4" /> You are viewing this institution as a Super Admin. All actions are recorded.
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warning px-3 py-1.5 text-small font-medium text-warning-foreground">
+                        <span className="flex items-center gap-2">
+                            <ShieldAlert className="size-4" /> Viewing as {auth.user?.name} (Super Admin). All actions are recorded.
+                        </span>
+                        <button type="button" onClick={() => router.post('/impersonation/stop')} className="rounded-md bg-black/15 px-2 py-0.5 font-semibold hover:bg-black/25">
+                            Stop viewing
+                        </button>
                     </div>
                 )}
+                <SubscriptionBanner />
                 <AppHeader breadcrumbs={breadcrumbs} actions={headerActions} />
                 <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                     <PageTransition>{children}</PageTransition>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\TenantLoginController;
+use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchSwitchController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\PortalController;
@@ -24,6 +25,11 @@ Route::middleware('tenant')->group(function () {
 
         Route::get('/portal', PortalController::class)
             ->middleware(['module:portal', 'permission:portal.access'])->name('portal');
+
+        // Billing stays reachable in grace / locked / suspended states (see SubscriptionGate).
+        Route::get('/billing', [BillingController::class, 'show'])->middleware('permission:billing.view')->name('billing');
+        Route::post('/billing/payments', [BillingController::class, 'storePayment'])
+            ->middleware(['permission:billing.pay', 'throttle:10,1'])->name('billing.payments.store');
 
         Route::post('/branch', BranchSwitchController::class)
             ->middleware('permission:branches.view|dashboard.view')->name('branch.switch');

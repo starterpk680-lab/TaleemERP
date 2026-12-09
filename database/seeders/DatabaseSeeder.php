@@ -10,6 +10,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             PermissionsSeeder::class,
+            PlansSeeder::class,
             SuperAdminSeeder::class,
         ]);
 

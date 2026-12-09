@@ -23,10 +23,12 @@ class PlatformTest extends TestCase
         $this->actingAs($this->superAdmin())->get('/admin')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('admin/dashboard')
             ->where('stats.institutions', 2)
-            ->where('stats.active', 1)
+            ->where('stats.trial', 1)
+            ->where('stats.active', 0)
             ->where('stats.suspended', 1)
             ->has('growth', 6)
-            ->has('recentInstitutions', 2));
+            ->has('byPlan')
+            ->has('pending', 0));
     }
 
     public function test_tenant_dashboard_shows_only_own_counts(): void
@@ -49,7 +51,14 @@ class PlatformTest extends TestCase
         [$a, $owner] = $this->makeInstitution('School A');
         $a->forceFill(['status' => Institution::STATUS_SUSPENDED, 'suspended_reason' => 'Unpaid'])->save();
 
-        $this->actingAs($owner)->get("/app/{$a->slug}/dashboard")->assertStatus(423)
+        // The owner can renew, so they are sent to the billing page…
+        $this->actingAs($owner)->get("/app/{$a->slug}/dashboard")->assertRedirect("/app/{$a->slug}/billing");
+        $this->actingAs($owner)->get("/app/{$a->slug}/billing")->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('tenant/billing')->where('subscription.status', 'suspended')->where('subscription.suspended_reason', 'Unpaid'));
+
+        // …while staff without billing access see the paused screen.
+        $teacher = $this->makeStaff($a, 'teacher');
+        $this->actingAs($teacher)->get("/app/{$a->slug}/dashboard")->assertStatus(423)
             ->assertInertia(fn (Assert $page) => $page->component('tenant/suspended')->where('reason', 'Unpaid'));
 
         $this->assertNotNull(Institution::query()->find($a->id));
