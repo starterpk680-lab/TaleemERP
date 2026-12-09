@@ -1,14 +1,22 @@
-import { Head, usePage } from '@inertiajs/react';
-import { Building2, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { BookOpen, CalendarDays, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, Users } from 'lucide-react';
 import { ActivityFeed } from '@/components/activity-feed';
-import { PageHeader } from '@/components/page-header';
+import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
 import { StatCard } from '@/components/stat-card';
 import { useBreadcrumbs } from '@/lib/page-meta';
+import { tenantUrl } from '@/lib/urls';
 import type { ActivityItem } from '@/types';
 
 type Props = {
-    stats: { team: number; branches: number; roles: number };
+    stats: Partial<Record<'staff' | 'teachers' | 'classes' | 'sections' | 'subjects' | 'users', number>>;
+    session: { id: number; name: string } | null;
     activeBranch: { id: number; name: string; code: string } | null;
+    branchCount: number;
+    setup: { key: string; label: string; done: boolean; href: string }[] | null;
+    mySchedule: { time: string; subject: string | null; section: string | null; room: string | null }[] | null;
+    today: string;
+    workingToday: boolean;
+    classChart: { class: string; sections: number }[];
     canViewActivity: boolean;
     activity: ActivityItem[];
 };
@@ -18,9 +26,21 @@ function greeting(): string {
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-export default function TenantDashboard({ stats, activeBranch, canViewActivity, activity }: Props) {
+const CARDS = [
+    ['staff', 'Active staff', IdCard, 'primary', 'staff'],
+    ['teachers', 'Teachers', GraduationCap, 'success', 'staff?role=teachers'],
+    ['classes', 'Classes', School, 'secondary', 'academics/classes'],
+    ['sections', 'Sections', Layers, 'info', 'academics/classes'],
+    ['subjects', 'Subjects', BookOpen, 'accent', 'academics/subjects'],
+    ['users', 'User accounts', UserCog, 'warning', 'users'],
+] as const;
+
+export default function TenantDashboard({ stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, canViewActivity, activity }: Props) {
     const { auth, tenant } = usePage().props;
+    const slug = tenant?.slug ?? '';
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
+    const done = setup?.filter((s) => s.done).length ?? 0;
+    const showSetup = setup && done < setup.length;
 
     return (
         <>
@@ -31,50 +51,90 @@ export default function TenantDashboard({ stats, activeBranch, canViewActivity, 
                     <div className="pointer-events-none absolute -top-24 right-0 size-72 rounded-full bg-primary/40 blur-[90px]" />
                     <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div className="space-y-2">
-                            <p className="flex items-center gap-2 text-small font-medium text-accent">
-                                <Sparkles className="size-4" /> {greeting()}
-                            </p>
+                            <p className="flex items-center gap-2 text-small font-medium text-accent"><Sparkles className="size-4" /> {greeting()}</p>
                             <h1 className="text-h2 font-heading text-white">{auth.user?.name}</h1>
                             <p className="max-w-xl text-sidebar-foreground/80">
-                                Welcome to <span className="font-medium text-white">{tenant?.name}</span>
-                                {activeBranch ? (
-                                    <>
-                                        {' '}— working in <span className="font-medium text-white">{activeBranch.name}</span>.
-                                    </>
-                                ) : (
-                                    '.'
-                                )}
+                                {tenant?.name}
+                                {activeBranch && branchCount > 1 ? <> · <span className="font-medium text-white">{activeBranch.name}</span></> : null}
+                                {session ? <> · Session <span className="font-medium text-white">{session.name}</span></> : null}
                             </p>
                         </div>
+                        {showSetup && (
+                            <div className="rounded-xl bg-white/10 px-4 py-3 text-small ring-1 ring-white/10">
+                                <p className="font-medium text-white">Setup {done} of {setup!.length} done</p>
+                                <div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(done / setup!.length) * 100}%` }} /></div>
+                            </div>
+                        )}
                     </div>
                 </section>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <StatCard label="Team members" value={stats.team} icon={Users} hint="Staff and teacher accounts" />
-                    <StatCard label="Branches" value={stats.branches} icon={Building2} tone="secondary" hint="Campuses in your institution" />
-                    <StatCard label="Roles" value={stats.roles} icon={ShieldCheck} tone="info" hint="Permission sets you can assign" />
-                </div>
+                {Object.keys(stats).length > 0 && (
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+                        {CARDS.filter(([k]) => stats[k] !== undefined).map(([k, label, icon, tone, href]) => (
+                            <Link key={k} href={tenantUrl(slug, href)} className="rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">
+                                <StatCard label={label} value={stats[k] ?? 0} icon={icon} tone={tone} className="h-full transition-shadow hover:shadow-md" />
+                            </Link>
+                        ))}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-                    <section className="surface-card p-5 lg:col-span-3">
-                        <PageHeader title="Getting started" description="Student, attendance, fee and exam widgets appear here as each module is switched on for your institution." />
-                        <ol className="mt-5 grid gap-3 sm:grid-cols-2">
-                            {[
-                                ['Academic setup', 'Sessions, classes, sections, subjects'],
-                                ['Students', 'Admissions with individual fee plans'],
-                                ['Attendance', 'Mobile-first daily marking'],
-                                ['Fees', 'Generation, collection and receipts'],
-                            ].map(([title, text], i) => (
-                                <li key={title} className="flex gap-3 rounded-xl border bg-muted/30 p-4">
-                                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-small font-semibold text-primary">{i + 1}</span>
-                                    <span>
-                                        <span className="block font-medium">{title}</span>
-                                        <span className="text-small text-muted-foreground">{text}</span>
-                                    </span>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
+                    <div className="space-y-6 lg:col-span-3">
+                        {showSetup && (
+                            <section className="surface-card p-5">
+                                <h2 className="text-h4 font-heading">Set up your institution</h2>
+                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Student, attendance, fee and exam widgets appear as those modules arrive.</p>
+                                <ol className="mt-4 grid gap-2 sm:grid-cols-2">
+                                    {setup!.map((s) => (
+                                        <li key={s.key}>
+                                            <Link href={tenantUrl(slug, s.href)} className={`flex items-center gap-3 rounded-xl border p-3 text-small transition-colors hover:border-primary/40 hover:bg-primary/5 ${s.done ? 'text-muted-foreground' : ''}`}>
+                                                {s.done ? <CheckCircle2 className="size-5 shrink-0 text-success" /> : <Circle className="size-5 shrink-0 text-muted-foreground/60" />}
+                                                <span className={s.done ? 'line-through decoration-muted-foreground/40' : 'font-medium'}>{s.label}</span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </section>
+                        )}
+
+                        {mySchedule && (
+                            <section className="surface-card p-5">
+                                <h2 className="flex items-center gap-2 text-h4 font-heading"><CalendarDays className="size-5 text-primary" /> My lessons today · {today}</h2>
+                                {!workingToday ? (
+                                    <p className="mt-3 text-small text-muted-foreground">Today is not a working day.</p>
+                                ) : mySchedule.length === 0 ? (
+                                    <p className="mt-3 text-small text-muted-foreground">No lessons in the timetable for you today.</p>
+                                ) : (
+                                    <ul className="mt-3 divide-y">
+                                        {mySchedule.map((l, i) => (
+                                            <li key={i} className="flex items-center gap-4 py-2.5">
+                                                <span className="w-24 shrink-0 font-mono text-small text-muted-foreground">{l.time}</span>
+                                                <span className="flex-1 font-medium">{l.subject ?? '—'}</span>
+                                                <span className="text-small text-muted-foreground">{l.section}{l.room ? ` · ${l.room}` : ''}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
+
+                        {classChart.length > 0 && (
+                            <section className="surface-card p-5">
+                                <div className="mb-3 flex items-baseline justify-between">
+                                    <h2 className="text-h4 font-heading">Sections per class</h2>
+                                    <Link href={tenantUrl(slug, 'academics/classes')} className="text-small text-primary hover:underline">Manage</Link>
+                                </div>
+                                <ResponsiveBarChart data={classChart} xKey="class" series={[{ key: 'sections', label: 'Sections' }]} height={220} />
+                            </section>
+                        )}
+
+                        {!showSetup && !mySchedule && classChart.length === 0 && (
+                            <section className="surface-card flex items-center gap-4 p-6">
+                                <Users className="size-8 text-primary" />
+                                <p className="text-muted-foreground">More widgets — students, attendance, fees and results — appear here as those modules are added.</p>
+                            </section>
+                        )}
+                    </div>
                     <section className="surface-card p-5 lg:col-span-2">
                         <h2 className="mb-3 text-h4 font-heading">Recent activity</h2>
                         {canViewActivity ? <ActivityFeed items={activity} /> : <p className="text-small text-muted-foreground">Your role does not include the activity log.</p>}

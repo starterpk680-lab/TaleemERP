@@ -41,8 +41,8 @@ class PlatformTest extends TestCase
 
         $this->actingAs($owner)->get("/app/{$a->slug}/dashboard")->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('tenant/dashboard')
-            ->where('stats.team', 2)
-            ->where('stats.branches', 1)
+            ->where('stats.users', 2)
+            ->where('branchCount', 1)
             ->where('tenant.slug', $a->slug));
     }
 

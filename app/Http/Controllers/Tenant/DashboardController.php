@@ -2,45 +2,92 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Models\Academics\AcademicSession;
+use App\Models\Academics\ClassSubject;
+use App\Models\Academics\Period;
+use App\Models\Academics\SchoolClass;
+use App\Models\Academics\Section;
+use App\Models\Academics\Subject;
+use App\Models\Academics\TimetableEntry;
 use App\Models\AuditLog;
 use App\Models\Branch;
-use App\Models\Role;
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Institution dashboard. Widgets only appear for modules the plan includes and
+ * the user may see; more widgets light up as later phases ship (students,
+ * attendance, fees, exams).
+ */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, TenantContext $tenant, BranchContext $branch): Response
+    public function __invoke(Request $request, TenantContext $tenant, BranchContext $branch, InstitutionSettings $settings): Response
     {
         $institution = $tenant->require();
+        $user = $request->user();
+        $can = fn (string ...$p) => $user->hasAnyPermission($p);
+        $session = AcademicSession::current();
+        $classIds = SchoolClass::query()->pluck('id');
 
-        $stats = [
-            'team' => User::query()->inCurrentTenant()->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->count(),
-            'branches' => Branch::query()->count(),
-            'roles' => Role::query()->inCurrentTenant()->count(),
-        ];
+        $stats = array_filter([
+            'staff' => $can('employees.view') ? Employee::query()->active()->count() : null,
+            'teachers' => $can('employees.view') ? Employee::query()->active()->teachers()->count() : null,
+            'classes' => $can('classes.view') ? $classIds->count() : null,
+            'sections' => $can('sections.view', 'classes.view') ? Section::query()->whereIn('class_id', $classIds)->count() : null,
+            'subjects' => $can('subjects.view') ? Subject::query()->count() : null,
+            'users' => $can('users.view') ? User::query()->inCurrentTenant()->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->where('status', 'active')->count() : null,
+        ], fn ($v) => $v !== null);
 
-        $activity = $request->user()->hasPermission('audit.view')
-            ? AuditLog::query()->forInstitution($institution->id)->latest('id')->limit(8)->get()
-            : collect();
+        // Teachers' own schedule for today (from the timetable).
+        $today = (int) now(config('taleem.timezone'))->isoWeekday();
+        $employee = $user->employee;
+        $mySchedule = $employee && $session
+            ? TimetableEntry::query()->where('session_id', $session->id)->where('teacher_id', $employee->id)->where('day_of_week', $today)
+                ->with(['period', 'subject:id,name', 'section.schoolClass:id,name'])->get()->sortBy(fn ($e) => $e->period?->sort_order)->values()
+                ->map(fn ($e) => ['time' => substr((string) $e->period?->starts_at, 0, 5).'–'.substr((string) $e->period?->ends_at, 0, 5), 'subject' => $e->subject?->name, 'section' => $e->section?->label(), 'room' => $e->room])
+            : null;
+
+        // Setup checklist for owners/admins until the basics are in place.
+        $setup = $can('settings.edit') ? [
+            ['key' => 'profile', 'label' => 'Complete your institution profile', 'done' => filled($institution->phone) && filled($institution->address), 'href' => 'settings'],
+            ['key' => 'logo', 'label' => 'Upload your logo', 'done' => filled($institution->logo_path), 'href' => 'settings/branding'],
+            ['key' => 'session', 'label' => 'Create the academic session', 'done' => $session !== null, 'href' => 'academics/sessions'],
+            ['key' => 'classes', 'label' => 'Add classes and sections', 'done' => $classIds->isNotEmpty(), 'href' => 'academics/classes'],
+            ['key' => 'subjects', 'label' => 'Add subjects', 'done' => Subject::query()->exists(), 'href' => 'academics/subjects'],
+            ['key' => 'staff', 'label' => 'Add teachers and staff', 'done' => Employee::query()->exists(), 'href' => 'staff'],
+            ['key' => 'class_subjects', 'label' => 'Assign subjects and teachers to classes', 'done' => $session && ClassSubject::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/class-subjects'],
+            ['key' => 'periods', 'label' => 'Set the school day (periods)', 'done' => Period::query()->exists(), 'href' => 'academics/periods'],
+            ['key' => 'timetable', 'label' => 'Build the timetable', 'done' => $session && TimetableEntry::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/timetable'],
+            ['key' => 'users', 'label' => 'Give your staff their own accounts', 'done' => User::query()->inCurrentTenant()->where('is_owner', false)->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->exists(), 'href' => 'users'],
+        ] : null;
+
+        $classChart = $can('classes.view') ? SchoolClass::query()->ordered()->withCount('sections')->get()->map(fn ($c) => ['class' => $c->name, 'sections' => $c->sections_count])->values() : [];
+
+        $activity = $can('audit.view') ? AuditLog::query()->forInstitution($institution->id)->latest('id')->limit(8)->get() : collect();
         $names = User::query()->inCurrentTenant()->whereIn('id', $activity->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 
         return Inertia::render('tenant/dashboard', [
             'stats' => $stats,
+            'session' => $session?->only(['id', 'name']),
             'activeBranch' => $branch->get()?->only(['id', 'name', 'code']),
-            'canViewActivity' => $request->user()->hasPermission('audit.view'),
+            'branchCount' => Branch::query()->count(),
+            'setup' => $setup,
+            'mySchedule' => $mySchedule,
+            'today' => now(config('taleem.timezone'))->format('l'),
+            'workingToday' => in_array($today, $settings->get($institution, 'academic.working_days', []), true),
+            'classChart' => $classChart,
+            'canViewActivity' => $can('audit.view'),
             'activity' => $activity->map(fn (AuditLog $log) => [
-                'id' => $log->id,
-                'action' => $log->action,
-                'description' => $log->description,
+                'id' => $log->id, 'action' => $log->action, 'description' => $log->description,
                 'subject' => $log->auditable_type ? class_basename($log->auditable_type) : null,
-                'user' => $names[$log->user_id] ?? null,
-                'created_at' => $log->created_at?->toIso8601String(),
+                'user' => $names[$log->user_id] ?? null, 'created_at' => $log->created_at?->toIso8601String(),
             ]),
         ]);
     }

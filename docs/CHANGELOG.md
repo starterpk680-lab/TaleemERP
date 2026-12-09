@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 4 — Institution setup, academics & users (9 Dec 2026)
+
+- **Institution dashboard**: real counts (staff, teachers, classes, sections, subjects, user accounts) shown only to users allowed to see them, a 10-step setup checklist for administrators, "My lessons today" for teachers linked to a staff record, sections-per-class chart, recent activity.
+- **Settings**: profile, school day (working days, timings, week start), receipt settings (prefix, footer, paper size, balance), fee rules (due day, late fee: none / fixed / per day with cap), default grading scale and pass mark, attendance rules, notification switches (SMS; WhatsApp marked "coming later").
+- **Branches**: view and edit details; switching branch keeps working everywhere. Branch-level records (classes, periods, staff) belong to the active branch; records of another branch can't be opened.
+- **Academics**: sessions (exactly one current), classes with promotion level and sections (room, seats, class teacher), subjects (with quick-add of common Pakistani subjects), class subjects per session with subject teachers, total marks and periods per week (copy from another session), periods with one-click "quick setup", **timetable builder** with teacher-clash prevention, break protection, teacher view, mobile day view and printable A4 timetable.
+- **Staff directory** (core): staff number generated automatically, CNIC/phone validation, teacher flag, status with leaving date. Salaries and documents come with HR & Payroll.
+- **User accounts**: create sub-users with email, username or mobile sign-in, temporary password shown once (copy or share on WhatsApp) and forced change at first sign-in, roles, branch access, link to staff record, deactivate/reactivate, reset password; plan staff limit enforced.
+- **Permissions**: per-user grid (add or block any permission on top of roles) and editable roles, including custom roles. Users can never hand out permissions they don't have; the owner can't be restricted by others.
+- Fixed: the active branch is now resolved before route-model binding.
+- 134 automated tests (17 new).
+
 ## Phase 3 — Public website CMS, appearance & branding (9 Dec 2026)
 
 - **All 14 public pages**: Home, Features, Solutions, For Schools, For Academies, How It Works, Pricing / Request a Quote, About Us, Contact Us, FAQ, Privacy Policy, Terms and Conditions, plus Sign in and Registration. Every page is built from CMS sections — nothing is hard-coded.

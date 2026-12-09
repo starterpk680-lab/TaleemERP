@@ -2,9 +2,12 @@ import { usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 
-/** Shows server flash messages (session('toast')) as toasts. */
+/** Error keys that describe the whole action (not one form field); shown as toasts. */
+const GENERAL_ERRORS = ['session', 'class', 'section', 'subject', 'period', 'employee', 'user', 'role', 'staff', 'page', 'font', 'payment'];
+
+/** Shows server flash messages (session('toast')) and action-level errors as toasts. */
 export function useFlashToast(): void {
-    const flash = usePage().props.flash;
+    const { flash, errors } = usePage().props;
 
     useEffect(() => {
         const t = flash?.toast;
@@ -12,4 +15,8 @@ export function useFlashToast(): void {
         const fn = { success: toast.success, error: toast.error, warning: toast.warning, info: toast.info }[t.type] ?? toast;
         fn(t.message);
     }, [flash]);
+
+    useEffect(() => {
+        GENERAL_ERRORS.forEach((key) => errors?.[key] && toast.error(errors[key]));
+    }, [errors]);
 }

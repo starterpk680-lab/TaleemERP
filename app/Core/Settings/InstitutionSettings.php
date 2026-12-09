@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Core\Settings;
+
+use App\Models\Institution;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
+
+/**
+ * Institution-level settings stored in institutions.settings (JSON).
+ * Every group has defaults and validation rules; unknown keys are dropped.
+ */
+class InstitutionSettings
+{
+    public const DAYS = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
+
+    /** @return array<string, array<string, mixed>> */
+    public static function defaults(): array
+    {
+        return [
+            'academic' => [
+                'working_days' => [1, 2, 3, 4, 5, 6],
+                'school_starts' => '08:00',
+                'school_ends' => '13:30',
+                'week_starts' => 1,
+            ],
+            'receipts' => [
+                'prefix' => 'RCP-',
+                'footer' => 'Thank you. Fees once paid are not refundable.',
+                'paper_size' => 'a5',
+                'show_balance' => true,
+            ],
+            'fees' => [
+                'due_day' => 10,
+                'late_fee_type' => 'none', // none | fixed | per_day
+                'late_fee_amount' => 0,
+                'late_fee_max' => 0,
+            ],
+            'grading' => [
+                'pass_percentage' => 40,
+                'scale' => [
+                    ['grade' => 'A+', 'min' => 90], ['grade' => 'A', 'min' => 80], ['grade' => 'B', 'min' => 70],
+                    ['grade' => 'C', 'min' => 60], ['grade' => 'D', 'min' => 50], ['grade' => 'E', 'min' => 40], ['grade' => 'F', 'min' => 0],
+                ],
+            ],
+            'attendance' => [
+                'lock_after_submit' => true,
+                'allow_late' => true,
+                'notify_absent' => false,
+            ],
+            'notifications' => [
+                'sms_enabled' => false,
+                'whatsapp_enabled' => false,
+                'fee_reminders' => true,
+            ],
+        ];
+    }
+
+    /** @return array<string, list<mixed>> validation rules keyed by "group.field" */
+    public static function rules(string $group): array
+    {
+        return match ($group) {
+            'academic' => [
+                'working_days' => ['required', 'array', 'min:1'],
+                'working_days.*' => ['integer', 'between:1,7'],
+                'school_starts' => ['required', 'date_format:H:i'],
+                'school_ends' => ['required', 'date_format:H:i', 'after:school_starts'],
+                'week_starts' => ['required', Rule::in([1, 6, 7])],
+            ],
+            'receipts' => [
+                'prefix' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+                'footer' => ['nullable', 'string', 'max:300'],
+                'paper_size' => ['required', Rule::in(['a4', 'a5', 'thermal'])],
+                'show_balance' => ['boolean'],
+            ],
+            'fees' => [
+                'due_day' => ['required', 'integer', 'between:1,28'],
+                'late_fee_type' => ['required', Rule::in(['none', 'fixed', 'per_day'])],
+                'late_fee_amount' => ['required', 'numeric', 'min:0', 'max:100000'],
+                'late_fee_max' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            ],
+            'grading' => [
+                'pass_percentage' => ['required', 'integer', 'between:1,100'],
+                'scale' => ['required', 'array', 'min:2', 'max:15'],
+                'scale.*.grade' => ['required', 'string', 'max:5', 'distinct'],
+                'scale.*.min' => ['required', 'integer', 'between:0,100', 'distinct'],
+            ],
+            'attendance' => [
+                'lock_after_submit' => ['boolean'],
+                'allow_late' => ['boolean'],
+                'notify_absent' => ['boolean'],
+            ],
+            'notifications' => [
+                'sms_enabled' => ['boolean'],
+                'whatsapp_enabled' => ['boolean'],
+                'fee_reminders' => ['boolean'],
+            ],
+            default => [],
+        };
+    }
+
+    /** All groups with defaults filled in. @return array<string, array<string, mixed>> */
+    public function all(Institution $institution): array
+    {
+        $stored = $institution->settings ?? [];
+        $out = [];
+        foreach (self::defaults() as $group => $defaults) {
+            $out[$group] = array_replace($defaults, Arr::only((array) ($stored[$group] ?? []), array_keys($defaults)));
+        }
+
+        return $out;
+    }
+
+    public function get(Institution $institution, string $key, mixed $default = null): mixed
+    {
+        return Arr::get($this->all($institution), $key, $default);
+    }
+
+    /** @param array<string, mixed> $values already validated */
+    public function save(Institution $institution, string $group, array $values): void
+    {
+        $defaults = self::defaults()[$group];
+        $clean = Arr::only($values, array_keys($defaults));
+
+        if ($group === 'academic') {
+            $clean['working_days'] = array_values(array_unique(array_map('intval', $clean['working_days'])));
+            sort($clean['working_days']);
+        }
+        if ($group === 'grading') {
+            $clean['scale'] = collect($clean['scale'])->map(fn ($r) => ['grade' => trim($r['grade']), 'min' => (int) $r['min']])->sortByDesc('min')->values()->all();
+        }
+        if ($group === 'notifications') {
+            $clean['whatsapp_enabled'] = false; // WhatsApp sending arrives in a later phase
+        }
+
+        $settings = $institution->settings ?? [];
+        $settings[$group] = array_replace($defaults, $clean);
+        $institution->forceFill(['settings' => $settings])->save();
+    }
+}
