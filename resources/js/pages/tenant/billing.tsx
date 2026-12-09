@@ -1,3 +1,4 @@
+import { localToday } from '@/lib/dates';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Building, CalendarClock, Copy, FileUp, ShieldAlert, Smartphone } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -29,7 +30,7 @@ type Props = {
     payments: { uuid: string; amount: number; method: string; transaction_ref: string; duration_days: number; paid_on: string; status: string; verification_notes: string | null; created_at: string }[];
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 
 function CopyValue({ value }: { value: string }) {
     return (

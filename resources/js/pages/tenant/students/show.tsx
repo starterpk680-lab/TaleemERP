@@ -1,3 +1,4 @@
+import { localToday } from '@/lib/dates';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowRightLeft, CalendarCheck, Download, FileText, IdCard, KeyRound, Link2, MoreHorizontal, Pencil, Phone, Plus, Star, Trash2, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -19,6 +20,7 @@ import { CredentialsCard } from '@/components/users/credentials-card';
 import { formatDate, formatMoney, humanize } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
 import { fmtCnic, GENDERS, relationLabel, STUDENT_STATUSES, type ClassOption, type Family, type FamilyChild, type FamilyGuardian, type FeeHeadOption } from '@/types/students';
 
 type Student = {
@@ -35,12 +37,14 @@ type Props = {
     student: Student; current: { id: number; session: string; class: string; section: string; class_id: number; section_id: number; roll_no: number | null } | null;
     enrollments: { id: number; session: string; class: string; roll_no: number | null; status: string; enrolled_on: string | null; left_on: string | null }[];
     guardians: G[]; siblings: FamilyChild[]; documents: Doc[]; documentTypes: Record<string, string>; fees: Fee[] | null; feeHistory: FeeHist[]; feeHeads: FeeHeadOption[]; history: Hist[];
+    attendance: { session: string | null; totals: AttTotals; months: (AttTotals & { month: string })[]; recent: { date: string; status: string; remark: string | null }[] } | null;
     classes: ClassOption[]; transferBranches: { id: number; name: string; classes: ClassOption[] }[];
     can: { edit: boolean; delete: boolean; documents: boolean; withdraw: boolean; transfer: boolean; fees: boolean; idCard: boolean; logins: boolean; create: boolean };
 };
+type AttTotals = { present: number; absent: number; late: number; leave: number; total: number; percent: number | null };
 type StatusAction = 'inactive' | 'reactivate' | 'withdraw' | 'transfer_out' | 'transfer_branch';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 const ACTION_TEXT: Record<StatusAction, { title: string; button: string; help: string }> = {
     inactive: { title: 'Mark inactive', button: 'Mark inactive', help: 'For long absence or unpaid fees. The student keeps their seat, roll number and fee profile, and still counts on your plan.' },
     reactivate: { title: 'Make active again', button: 'Reactivate', help: 'The student returns to their class list.' },
@@ -171,7 +175,7 @@ export default function StudentShow(props: Props) {
                     )}
 
                     <TabsContent value="attendance" className="mt-4">
-                        <EmptyState icon={CalendarCheck} title="Attendance is not recorded yet" description="Daily attendance for this student will show here once the Attendance module is set up for your institution." />
+                        <AttendanceTab data={props.attendance} />
                     </TabsContent>
 
                     <TabsContent value="documents" className="mt-4">
@@ -201,6 +205,40 @@ export default function StudentShow(props: Props) {
             {current && <ChangeClassDialog open={changeClass} onClose={() => setChangeClass(false)} url={url} base={base} classes={props.classes} current={current} />}
             <DeleteDialog open={deleting} onClose={() => setDeleting(false)} url={url} student={student} />
         </>
+    );
+}
+
+// ---------------------------------------------------------------- Attendance
+
+function AttendanceTab({ data }: { data: Props['attendance'] }) {
+    if (!data) return <EmptyState icon={CalendarCheck} title="Attendance is not available" description="Your plan or permissions do not include student attendance." />;
+    const t = data.totals;
+    if (t.total === 0) return <EmptyState icon={CalendarCheck} title="No attendance recorded yet" description={`Nothing has been marked for this student${data.session ? ` in session ${data.session}` : ''}.`} />;
+    const STAT: Record<string, string> = { absent: 'Absent', leave: 'Leave', late: 'Late' };
+    return (
+        <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {[['Attendance', t.percent !== null ? `${t.percent}%` : '—'], ['Present', t.present], ['Absent', t.absent], ['Late', t.late], ['Leave', t.leave]].map(([l, v]) => (
+                    <div key={l} className="rounded-xl border bg-card p-3"><p className="text-small text-muted-foreground">{l}</p><p className={cn('text-h3 font-semibold tabular-nums', l === 'Attendance' && t.percent !== null && t.percent < 75 && 'text-destructive', l === 'Absent' && t.absent > 0 && 'text-destructive')}>{v}</p></div>
+                ))}
+            </div>
+            <SectionCard title={`By month${data.session ? ` · ${data.session}` : ''}`} description="Present and late count as attended.">
+                <ul className="divide-y">
+                    {data.months.map((m) => (
+                        <li key={m.month} className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 py-2 text-small">
+                            <span className="font-medium">{new Date(`${m.month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</span>
+                            <span className="flex h-2 overflow-hidden rounded-full bg-muted">{(['present', 'late', 'leave', 'absent'] as const).map((k) => m[k] > 0 && <span key={k} className={{ present: 'bg-success', late: 'bg-warning', leave: 'bg-info', absent: 'bg-destructive' }[k]} style={{ width: `${(m[k] * 100) / m.total}%` }} />)}</span>
+                            <span className="text-right tabular-nums"><b className={cn(m.percent !== null && m.percent < 75 && 'text-destructive')}>{m.percent ?? 0}%</b> <span className="text-muted-foreground">· {m.absent} A of {m.total}</span></span>
+                        </li>
+                    ))}
+                </ul>
+            </SectionCard>
+            {data.recent.length > 0 && (
+                <SectionCard title="Recent absences, leave and late">
+                    <ul className="divide-y text-small">{data.recent.map((r) => <li key={r.date} className="flex justify-between gap-3 py-2"><span>{formatDate(r.date)}{r.remark ? <span className="text-muted-foreground"> · {r.remark}</span> : null}</span><span className={cn(r.status === 'absent' && 'font-medium text-destructive')}>{STAT[r.status]}</span></li>)}</ul>
+                </SectionCard>
+            )}
+        </div>
     );
 }
 

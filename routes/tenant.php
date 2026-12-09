@@ -8,6 +8,9 @@ use App\Http\Controllers\Tenant\Academics\SectionController;
 use App\Http\Controllers\Tenant\Academics\SessionController;
 use App\Http\Controllers\Tenant\Academics\SubjectController;
 use App\Http\Controllers\Tenant\Academics\TimetableController;
+use App\Http\Controllers\Tenant\Attendance\AttendanceController;
+use App\Http\Controllers\Tenant\Attendance\AttendanceReportController;
+use App\Http\Controllers\Tenant\Attendance\StaffAttendanceController;
 use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchController;
 use App\Http\Controllers\Tenant\BranchSwitchController;
@@ -167,6 +170,17 @@ Route::middleware('tenant')->group(function () {
         Route::put('/fees/heads/{head}', [FeeStructureController::class, 'updateHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.update');
         Route::delete('/fees/heads/{head}', [FeeStructureController::class, 'destroyHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.destroy');
         Route::put('/fees/class-defaults', [FeeStructureController::class, 'saveDefaults'])->middleware(['module:fees', 'permission:fees.structure.edit'])->name('fees.defaults');
+
+        // ---- Phase 6: attendance
+        Route::prefix('attendance')->name('attendance.')->middleware('module:attendance')->group(function () {
+            Route::get('/', [AttendanceController::class, 'index'])->middleware('permission:attendance.view|attendance.mark|attendance.mark_all')->name('index');
+            Route::get('/sections/{section}', [AttendanceController::class, 'take'])->middleware('permission:attendance.mark|attendance.mark_all|attendance.reports')->whereNumber('section')->name('take');
+            Route::post('/sections/{section}', [AttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'throttle:60,1'])->whereNumber('section')->name('store');
+            Route::get('/staff', [StaffAttendanceController::class, 'index'])->middleware('permission:staff_attendance.view|staff_attendance.mark')->name('staff');
+            Route::post('/staff', [StaffAttendanceController::class, 'store'])->middleware(['permission:staff_attendance.mark', 'throttle:60,1'])->name('staff.store');
+            Route::get('/reports', [AttendanceReportController::class, 'index'])->middleware('permission:attendance.reports|staff_attendance.view')->name('reports');
+            Route::get('/reports/print', [AttendanceReportController::class, 'print'])->middleware('permission:attendance.reports|staff_attendance.view')->name('reports.print');
+        });
 
         Route::post('/branch', BranchSwitchController::class)
             ->middleware('permission:branches.view|dashboard.view')->name('branch.switch');

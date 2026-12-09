@@ -8,8 +8,10 @@ use App\Models\Academics\AcademicSession;
 use App\Models\Academics\ClassSubject;
 use App\Models\Academics\Period;
 use App\Models\Academics\SchoolClass;
+use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
+use App\Models\Attendance\StaffAttendance;
 use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\Fees\ClassFeeDefault;
@@ -17,8 +19,10 @@ use App\Models\Fees\FeeHead;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Attendance\AttendanceService;
 use App\Modules\Platform\Services\InstitutionProvisioner;
 use App\Modules\Students\AdmissionService;
+use App\Support\LocalDate;
 use Illuminate\Database\Seeder;
 
 /**
@@ -77,6 +81,7 @@ class DemoSeeder extends Seeder
 
                 $this->academics($main, $users);
                 $this->students($institution);
+                $this->attendance();
             });
         }
 
@@ -173,6 +178,44 @@ class DemoSeeder extends Seeder
                     'fees' => [['fee_head_id' => $heads['TUITION'], 'amount' => 2500 + $level * 250, 'discount_type' => count($children) > 1 && $level < 3 ? 'percent' : 'none', 'discount_value' => 10, 'discount_reason' => 'Sibling discount']],
                 ], $owner);
             }
+        }
+    }
+
+    /** Local demo only: the last 12 school days of attendance (today left for you to mark). */
+    private function attendance(): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        $service = app(AttendanceService::class);
+        $sections = Section::query()->whereIn('class_id', SchoolClass::query()->pluck('id'))->get();
+        $day = LocalDate::today();
+        $done = 0;
+        mt_srand(42);
+        while ($done < 12) {
+            $day = $day->subDay();
+            if (! $service->isWorkingDay($day)) {
+                continue;
+            }
+            foreach ($sections as $section) {
+                $roster = $service->roster($section, $session, $day);
+                if ($roster->isEmpty()) {
+                    continue;
+                }
+                $marks = [];
+                foreach ($roster as $e) {
+                    $r = mt_rand(1, 100);
+                    $marks[$e->student_id] = ['status' => $r <= 84 ? 'present' : ($r <= 92 ? 'absent' : ($r <= 96 ? 'late' : 'leave'))];
+                }
+                $service->save($section, $session, $day, $marks, $owner);
+            }
+            foreach (Employee::query()->where('status', 'active')->get() as $e) {
+                $r = mt_rand(1, 100);
+                StaffAttendance::query()->create(['employee_id' => $e->id, 'date' => $day->toDateString(), 'status' => $r <= 88 ? 'present' : ($r <= 94 ? 'late' : 'leave'), 'check_in' => $r <= 88 ? '07:50' : '08:20', 'check_out' => '13:40', 'marked_by' => $owner->id]);
+            }
+            $done++;
         }
     }
 }

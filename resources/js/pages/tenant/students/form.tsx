@@ -1,3 +1,4 @@
+import { localToday } from '@/lib/dates';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, Link2, Search, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -34,7 +35,7 @@ type Props = {
 
 const blankPerson: Person = { name: '', phone: '', cnic: '', occupation: '', not_available: false };
 const blankGuardian: GuardianP = { name: '', relation_detail: '', phone: '', cnic: '', occupation: '' };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 const net = (r: FeeRow) => {
     const a = Number(r.amount) || 0;
     const v = Number(r.discount_value) || 0;

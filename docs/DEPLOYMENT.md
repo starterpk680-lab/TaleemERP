@@ -135,3 +135,8 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 2. A new PHP package (`openspout/openspout`, Excel import/export) is installed by the `composer install` step in `update.sh`. It needs the PHP `zip`, `xmlreader` and `dom` extensions (enabled by default on Hostinger; check hPanel → PHP configuration if Excel import shows an error).
 3. Nothing else to configure. Default fee heads (Tuition, Admission, Examination, Annual) are created the first time the Fee structure page or the admission form is opened.
 
+## Phase 6 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` — it creates the attendance tables, adds the "Mark attendance for any section" permission and gives it to every institution's Principal and Vice Principal roles.
+2. For teachers to mark attendance, make them class teacher of a section (Academics → Classes) or assign them a subject (Academics → Class subjects), and link their user account to their staff record.
+

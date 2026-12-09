@@ -15,6 +15,7 @@ use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Notifications\PaymentSubmitted;
 use App\Rules\PakistaniMobile;
+use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -67,7 +68,7 @@ class BillingController extends Controller
             'amount' => ['required', 'numeric', 'min:1', 'max:10000000'],
             'method' => ['required', Rule::in(array_keys(SubscriptionPayment::METHODS))],
             'transaction_ref' => ['required', 'string', 'max:100'],
-            'paid_on' => ['required', 'date', 'before_or_equal:today', 'after:-1 year'],
+            'paid_on' => ['required', 'date', 'before_or_equal:'.LocalDate::today()->toDateString(), 'after:-1 year'],
             'payer_name' => ['nullable', 'string', 'max:120'],
             'payer_phone' => ['nullable', 'string', 'max:30', new PakistaniMobile],
             'notes' => ['nullable', 'string', 'max:1000'],
