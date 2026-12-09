@@ -44,7 +44,13 @@ jobs:
           SRC=$(git rev-parse --short HEAD)
           git checkout --orphan release-tmp
           sed -i '\#^/public/build$#d' .gitignore
-          git rm -r -q --cached . && git add -A
+          git rm -r -q -f --cached .
+          git add -A
           git reset -q -- node_modules
+          # Compiled assets are ignored on main; force-add them for the server.
+          git add -f public/build
+          # Never publish a release without the asset manifest (the site would 500).
+          git ls-files --error-unmatch public/build/manifest.json > /dev/null
+          echo "Including $(git ls-files public/build | wc -l) compiled asset files"
           git commit -q -m "release: build of ${SRC}"
           git push -f origin HEAD:release
