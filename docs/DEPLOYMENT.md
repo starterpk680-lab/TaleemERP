@@ -22,10 +22,13 @@ Connect with SSH (on Windows use PowerShell: `ssh -p 65002 u123456789@HOST`), th
 
 ```bash
 cd ~/domains/yourdomain.store
-git clone https://github.com/starterpk680-lab/TaleemERP.git taleemerp
+git clone -b release git@github.com:starterpk680-lab/TaleemERP.git ~/taleemerp
 cd taleemerp
-composer install --no-dev --optimize-autoloader
+composer install --no-dev --optimize-autoloader --no-scripts
+php artisan package:discover
 ```
+
+Hostinger disables PHP's `proc_open`, so Composer cannot run its own post-install step; `--no-scripts` plus `package:discover` does the same job.
 
 If `git clone` asks for a password, create a GitHub **fine-grained token** with read access to this repo and use it as the password, or use the GitHub Actions deploy in step 6 instead.
 
