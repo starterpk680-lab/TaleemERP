@@ -1,5 +1,13 @@
 # Changelog
 
+## Public homepage redesign (9 Dec 2026)
+
+- Content-rich marketing homepage: sticky navigation with Features/Solutions dropdowns and animated mobile menu, hero with product preview, problems & value proposition, 12 feature cards, 5 detailed feature showcases, solutions tabs (schools, academies, coaching, tuition), 4-step process, benefits, dashboard preview with Recharts, why-choose section, 12-question FAQ accordion, closing call to action and full footer.
+- Server-rendered Blade for SEO and speed; ~2 KB of page script, with charts and the animated wordmark lazy-loaded.
+- Copy lives in `App\Support\Marketing\HomeContent` (ready to move to the CMS in Phase 3).
+- Contact details and social links come from `.env` (`CONTACT_*`, `SOCIAL_*`) and are hidden when empty — nothing is invented.
+- All previews are labelled "Sample data". Respects reduced-motion; works in light and dark mode.
+
 ## Phase 1 — Foundation (9 Dec 2026)
 
 - Laravel 13 + Inertia 3 + React 19 + TypeScript + Tailwind 4 application scaffold.

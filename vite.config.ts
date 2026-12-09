@@ -7,7 +7,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.tsx', 'resources/js/islands/home.tsx'],
+            input: ['resources/css/app.css', 'resources/css/marketing.css', 'resources/js/app.tsx', 'resources/js/public/home.ts'],
             refresh: true,
         }),
         inertia(),

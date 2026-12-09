@@ -21,6 +21,24 @@ return [
         'system', 'portal', 'pricing', 'features', 'about', 'contact', 'terms', 'privacy',
     ],
 
+    /*
+    | Public contact details shown on the website. Leave empty to hide them;
+    | the site never shows invented contact information.
+    */
+    'contact' => [
+        'email' => env('CONTACT_EMAIL'),
+        'phone' => env('CONTACT_PHONE'),         // e.g. 0300-1234567
+        'whatsapp' => env('CONTACT_WHATSAPP'),   // e.g. 03001234567
+        'address' => env('CONTACT_ADDRESS'),
+    ],
+
+    'social' => [
+        'facebook' => env('SOCIAL_FACEBOOK'),
+        'instagram' => env('SOCIAL_INSTAGRAM'),
+        'linkedin' => env('SOCIAL_LINKEDIN'),
+        'youtube' => env('SOCIAL_YOUTUBE'),
+    ],
+
     'subscription' => [
         'trial_days' => (int) env('TALEEM_TRIAL_DAYS', 7),
         'grace_days' => (int) env('TALEEM_GRACE_DAYS', 3),

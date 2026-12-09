@@ -46,7 +46,9 @@ Step-by-step Hostinger guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 app/Core/           tenancy, permissions, audit, appearance tokens, files, numbering, phone
 app/Http/           controllers & middleware (Admin, Tenant, Auth, Account)
 app/Modules/        domain modules (grow phase by phase)
-resources/js/       React pages, layouts and the UI kit
+resources/js/       React pages, layouts and the UI kit (public/ = homepage scripts)
+resources/views/public/  marketing homepage (sections/, mocks/, partials/)
+app/Support/Marketing/   homepage copy (HomeContent)
 routes/             web.php (public/auth), admin.php (/admin), tenant.php (/app/{slug})
 docs/               architecture, schema, roadmap, security, testing, deployment
 ```
