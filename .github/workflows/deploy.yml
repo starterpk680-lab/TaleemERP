@@ -1,0 +1,94 @@
+name: Deploy to Hostinger
+
+# Runs when CI passes on main, or manually from the Actions tab.
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   HOSTINGER_SSH_HOST   e.g. 123.45.67.89
+#   HOSTINGER_SSH_PORT   usually 65002 on Hostinger
+#   HOSTINGER_SSH_USER   e.g. u123456789
+#   HOSTINGER_SSH_KEY    private key whose public key is added in hPanel → SSH Access
+#   HOSTINGER_APP_PATH   e.g. /home/u123456789/domains/yourdomain.store/taleemerp
+#   HOSTINGER_WEB_PATH   e.g. /home/u123456789/domains/yourdomain.store/public_html
+# The server keeps its own .env and storage/ — they are never overwritten.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check secrets
+        id: secrets
+        env:
+          HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then
+            echo "::warning::Hostinger secrets are not configured yet — skipping deploy. See docs/DEPLOYMENT.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, pdo_mysql, fileinfo, exif
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build release
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -rf node_modules tests .github
+
+      - name: Upload & activate
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          APP_PATH: ${{ secrets.HOSTINGER_APP_PATH }}
+          WEB_PATH: ${{ secrets.HOSTINGER_WEB_PATH }}
+        run: |
+          mkdir -p ~/.ssh && echo "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          SSH="ssh -i ~/.ssh/id_deploy -p ${PORT:-65002} -o StrictHostKeyChecking=accept-new"
+
+          # 1. Application code (outside the web root). .env and storage/ stay untouched.
+          rsync -az --delete -e "$SSH" \
+            --exclude='.env' --exclude='storage/' --exclude='public/' --exclude='.git/' \
+            ./ "$USER@$HOST:$APP_PATH/"
+
+          # 2. Public files into public_html (keeps any files the host placed there, e.g. .well-known).
+          rsync -az -e "$SSH" --exclude='index.php' --exclude='storage' public/ "$USER@$HOST:$WEB_PATH/"
+
+          # 3. Migrate and cache on the server.
+          $SSH "$USER@$HOST" "cd $APP_PATH && mkdir -p storage/app/private storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache \
+            && php artisan migrate --force && php artisan taleem:sync-permissions && php artisan optimize && php artisan queue:restart"
+
+      - name: Health check
+        if: steps.secrets.outputs.ready == 'true'
+        run: curl -fsS --retry 5 --retry-delay 5 "${{ vars.APP_URL }}/up"

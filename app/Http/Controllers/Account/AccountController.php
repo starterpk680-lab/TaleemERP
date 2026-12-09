@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers\Account;
+
+use App\Core\Audit\AuditLogger;
+use App\Core\Phone\PhoneNumber;
+use App\Http\Controllers\Controller;
+use App\Rules\PakistaniMobile;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** "My account" for every signed-in user: profile, password, other sessions. */
+class AccountController extends Controller
+{
+    public function show(Request $request): Response
+    {
+        $user = $request->user();
+
+        return Inertia::render('account/settings', [
+            // Lets the shared /account page show the right school's navigation.
+            'account_context' => $user->institution ? ['slug' => $user->institution->slug, 'name' => $user->institution->name] : null,
+            'profile' => [
+                'name' => $user->name,
+                'email' => $user->email,
+                'username' => $user->username,
+                'phone' => PhoneNumber::display($user->phone),
+                'last_login_at' => $user->last_login_at?->toIso8601String(),
+                'password_changed_at' => $user->password_changed_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function updateProfile(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'email' => [
+                $user->isPortalUser() ? 'nullable' : 'required', 'email', 'max:150',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+            'phone' => ['nullable', 'string', 'max:30', new PakistaniMobile],
+        ]);
+
+        $emailChanged = strtolower((string) ($data['email'] ?? '')) !== strtolower((string) $user->email);
+
+        $user->fill([
+            'name' => $data['name'],
+            'email' => isset($data['email']) ? strtolower($data['email']) : null,
+            'phone' => PhoneNumber::normalize($data['phone'] ?? null),
+        ]);
+
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+        $this->toast('Profile updated.');
+
+        return back();
+    }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ]);
+
+        $user = $request->user();
+        $user->forceFill([
+            'password' => $request->string('password')->value(),
+            'password_changed_at' => now(),
+            'must_change_password' => false,
+        ])->save();
+
+        app(AuditLogger::class)->log('password_changed', $user, 'Password changed', institutionId: $user->institution_id);
+        $this->toast('Password changed.');
+
+        return back();
+    }
+
+    public function logoutOtherDevices(Request $request): RedirectResponse
+    {
+        $request->validate(['password' => ['required', 'string']]);
+
+        if (! Hash::check((string) $request->input('password'), $request->user()->password)) {
+            throw ValidationException::withMessages(['password' => 'The password is incorrect.']);
+        }
+
+        Auth::logoutOtherDevices((string) $request->input('password'));
+        app(AuditLogger::class)->log('logout_other_devices', $request->user(), 'Signed out other devices', institutionId: $request->user()->institution_id);
+        $this->toast('All other devices have been signed out.');
+
+        return back();
+    }
+}

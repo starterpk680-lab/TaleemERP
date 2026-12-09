@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Providers;
+
+use App\Core\Audit\AuditLogger;
+use App\Core\Tenancy\BranchContext;
+use App\Core\Tenancy\TenantContext;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // One tenant/branch context per request (scoped = reset between requests & jobs).
+        $this->app->scoped(TenantContext::class);
+        $this->app->scoped(BranchContext::class);
+    }
+
+    public function boot(): void
+    {
+        Date::use(CarbonImmutable::class);
+
+        DB::prohibitDestructiveCommands($this->app->isProduction());
+
+        Model::preventLazyLoading(! $this->app->isProduction());
+        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+
+        Password::defaults(fn () => $this->app->isProduction()
+            ? Password::min(8)->letters()->numbers()->uncompromised()
+            : Password::min(8));
+
+        // Permission names (e.g. "students.view") work with Gate/can()/@can.
+        Gate::before(function (User $user, string $ability) {
+            return str_contains($ability, '.') && $user->hasPermission($ability) ? true : null;
+        });
+
+        // Queued jobs never inherit a tenant from a previous job.
+        Queue::before(fn () => app(TenantContext::class)->reset());
+
+        $this->configureRateLimiting();
+        $this->configureAuthEvents();
+
+        ResetPassword::createUrlUsing(fn (User $user, string $token) => route('password.reset', [
+            'token' => $token,
+            'email' => $user->getEmailForPasswordReset(),
+        ]));
+    }
+
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('public-forms', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+        RateLimiter::for('password-email', fn (Request $request) => [
+            Limit::perMinute(3)->by($request->ip()),
+            Limit::perHour(10)->by(strtolower((string) $request->input('email'))),
+        ]);
+    }
+
+    private function configureAuthEvents(): void
+    {
+        Event::listen(Login::class, function (Login $event) {
+            /** @var User $user */
+            $user = $event->user;
+            $user->forceFill(['last_login_at' => now(), 'last_login_ip' => request()->ip()])->saveQuietly();
+            app(AuditLogger::class)->log('login', $user, 'Signed in', institutionId: $user->institution_id, userId: $user->id);
+        });
+
+        Event::listen(Logout::class, function (Logout $event) {
+            if ($event->user instanceof User) {
+                app(AuditLogger::class)->log('logout', $event->user, 'Signed out', institutionId: $event->user->institution_id, userId: $event->user->id);
+            }
+        });
+
+        Event::listen(Failed::class, function (Failed $event) {
+            $user = $event->user instanceof User ? $event->user : null;
+            app(AuditLogger::class)->log('login_failed', $user, 'Failed sign-in attempt', institutionId: $user?->institution_id, userId: $user?->id);
+        });
+
+        Event::listen(Lockout::class, function () {
+            app(AuditLogger::class)->log('login_lockout', null, 'Too many sign-in attempts from '.request()->ip());
+        });
+
+        Event::listen(PasswordReset::class, function (PasswordReset $event) {
+            if ($event->user instanceof User) {
+                app(AuditLogger::class)->log('password_reset', $event->user, 'Password reset by email link', institutionId: $event->user->institution_id, userId: $event->user->id);
+            }
+        });
+    }
+}

@@ -1,0 +1,267 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/plus-jakarta-sans/index.css';
+
+@source '../views';
+@source '../js';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * TaleemERP design tokens.
+ * Defaults live here; Super Admin → Appearance overrides them at runtime via
+ * <style id="taleem-tokens"> in <head>. Components must only use these
+ * tokens (bg-primary, text-muted-foreground, rounded-lg, font-heading...).
+ */
+@theme {
+    --font-sans: var(--font-body);
+    --font-body: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-dashboard: var(--font-body);
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-info: var(--info);
+    --color-info-foreground: var(--info-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-header: var(--header);
+    --color-header-foreground: var(--header-foreground);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+
+    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    --animate-fade-up: fade-up 0.32s var(--ease-out-soft) both;
+    --animate-shimmer: shimmer 1.6s linear infinite;
+
+    @keyframes fade-up {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shimmer {
+        from { background-position: -400px 0; }
+        to { background-position: 400px 0; }
+    }
+}
+
+/* Fallback defaults (identical to AppearanceService::defaults()). */
+:root {
+    --text-base-size: 0.9375rem;
+    --text-small-size: 0.8125rem;
+    --text-table-size: 0.875rem;
+    --text-button-size: 0.875rem;
+    --heading-scale: 1.2;
+    --font-weight-body: 400;
+    --font-weight-heading: 650;
+    --line-height-body: 1.55;
+    --letter-spacing-body: 0em;
+    --radius: 0.75rem;
+
+    --background: #f6f8fa;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --popover: #ffffff;
+    --popover-foreground: #0f172a;
+    --primary: #0b7a5c;
+    --primary-foreground: #ffffff;
+    --secondary: #4f46e5;
+    --secondary-foreground: #ffffff;
+    --accent: #f59e0b;
+    --accent-foreground: #0b1220;
+    --muted: #eef2f6;
+    --muted-foreground: #5b6b80;
+    --border: #e3e8ef;
+    --input: #e3e8ef;
+    --ring: #0b7a5c;
+    --header: #ffffff;
+    --header-foreground: #0f172a;
+    --sidebar: #0b1324;
+    --sidebar-foreground: #c9d3e1;
+    --sidebar-primary: #0b7a5c;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #232b3a;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #232b3a;
+    --sidebar-ring: #0b7a5c;
+    --success: #15803d;
+    --success-foreground: #ffffff;
+    --warning: #d97706;
+    --warning-foreground: #0b1220;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --info: #0284c7;
+    --info-foreground: #ffffff;
+    --chart-1: #0b7a5c;
+    --chart-2: #4f46e5;
+    --chart-3: #f59e0b;
+    --chart-4: #0284c7;
+    --chart-5: #dc2626;
+}
+
+.dark {
+    --background: #0a101d;
+    --foreground: #e5eaf2;
+    --card: #111a2b;
+    --card-foreground: #e5eaf2;
+    --popover: #111a2b;
+    --popover-foreground: #e5eaf2;
+    --primary: #22c58b;
+    --primary-foreground: #0b1220;
+    --secondary: #818cf8;
+    --secondary-foreground: #0b1220;
+    --accent: #fbbf24;
+    --accent-foreground: #0b1220;
+    --muted: #18233a;
+    --muted-foreground: #93a1b6;
+    --border: #1f2b44;
+    --input: #1f2b44;
+    --ring: #22c58b;
+    --header: #0d1526;
+    --header-foreground: #e5eaf2;
+    --sidebar: #070c17;
+    --sidebar-foreground: #b4c0d3;
+    --sidebar-primary: #22c58b;
+    --sidebar-primary-foreground: #0b1220;
+    --sidebar-accent: #1b202a;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #1b202a;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --destructive: #f05252;
+    --info: #38bdf8;
+}
+
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-border, currentColor);
+    }
+
+    html {
+        font-size: 100%;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+        font-family: var(--font-body);
+        font-size: var(--text-base-size);
+        font-weight: var(--font-weight-body);
+        line-height: var(--line-height-body);
+        letter-spacing: var(--letter-spacing-body);
+        text-rendering: optimizeLegibility;
+    }
+
+    .app-surface {
+        font-family: var(--font-dashboard);
+    }
+
+    h1, h2, h3, h4, h5, h6, .font-heading {
+        font-family: var(--font-heading);
+        font-weight: var(--font-weight-heading);
+        letter-spacing: -0.015em;
+        line-height: 1.2;
+    }
+
+    /* Modular heading scale driven by --heading-scale. */
+    .text-h1 { font-size: calc(var(--text-base-size) * var(--heading-scale) * var(--heading-scale) * var(--heading-scale) * var(--heading-scale)); }
+    .text-h2 { font-size: calc(var(--text-base-size) * var(--heading-scale) * var(--heading-scale) * var(--heading-scale)); }
+    .text-h3 { font-size: calc(var(--text-base-size) * var(--heading-scale) * var(--heading-scale)); }
+    .text-h4 { font-size: calc(var(--text-base-size) * var(--heading-scale)); }
+    .text-small { font-size: var(--text-small-size); }
+    .text-table { font-size: var(--text-table-size); }
+    .text-button { font-size: var(--text-button-size); }
+
+    :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+
+    [dir='rtl'], .font-urdu {
+        font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
+        line-height: 2.1;
+    }
+
+    ::selection {
+        background: color-mix(in oklab, var(--primary) 22%, transparent);
+    }
+}
+
+/* ---- Component style variants (Super Admin → Appearance → Components) ---- */
+@layer components {
+    .surface-card {
+        @apply bg-card text-card-foreground rounded-xl border min-w-0;
+        box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 6px 24px -8px rgb(15 23 42 / 0.08);
+    }
+    [data-card='bordered'] .surface-card { box-shadow: none; }
+    [data-card='flat'] .surface-card { box-shadow: none; border-color: transparent; background: color-mix(in oklab, var(--card) 70%, var(--muted)); }
+    .dark .surface-card { box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 10px 30px -12px rgb(0 0 0 / 0.6); }
+
+    [data-input='filled'] .field-input {
+        background: var(--muted);
+        border-color: transparent;
+    }
+
+    .skeleton {
+        background: linear-gradient(90deg, var(--muted) 0px, color-mix(in oklab, var(--muted) 60%, var(--card)) 120px, var(--muted) 240px);
+        background-size: 800px 100%;
+        animation: var(--animate-shimmer);
+    }
+
+    .bg-grid {
+        background-image:
+            linear-gradient(to right, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px),
+            linear-gradient(to bottom, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px);
+        background-size: 32px 32px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
