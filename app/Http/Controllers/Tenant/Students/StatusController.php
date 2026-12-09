@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Academics\Section;
 use App\Models\Students\Student;
 use App\Modules\Students\StudentLifecycle;
+use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,7 +23,7 @@ class StatusController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(['inactive', 'reactivate', 'withdraw', 'transfer_out', 'transfer_branch'])],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
-            'date' => ['required', 'date', 'before_or_equal:today'],
+            'date' => ['required', 'date', 'before_or_equal:'.LocalDate::today()->toDateString()],
             'school' => ['required_if:action,transfer_out', 'nullable', 'string', 'max:150'],
             'section_id' => ['required_if:action,transfer_branch', 'nullable', 'integer'],
         ]);

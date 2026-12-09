@@ -213,7 +213,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                             <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
                                 <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
                                 <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
-                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Needs SMS to be enabled and configured." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
+                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Messages are not sent yet — the SMS/WhatsApp sender is added with the Communication module. Your choice is saved and will apply then." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
                                 <Save processing={attendance.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>

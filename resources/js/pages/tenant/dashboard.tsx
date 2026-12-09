@@ -7,7 +7,9 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import type { ActivityItem } from '@/types';
 
+type AttendanceToday = { scope: 'all' | 'mine'; sections: number; taken: number; present: number; absent: number; leave: number; percent: number | null; pending: { id: number; label: string }[]; staff: { present: number; total: number } | null };
 type Props = {
+    attendanceToday: AttendanceToday | null;
     stats: Partial<Record<'students' | 'admissions' | 'staff' | 'teachers' | 'classes' | 'sections' | 'subjects' | 'users', number>>;
     session: { id: number; name: string } | null;
     activeBranch: { id: number; name: string; code: string } | null;
@@ -38,7 +40,7 @@ const CARDS = [
     ['users', 'User accounts', UserCog, 'warning', 'users'],
 ] as const;
 
-export default function TenantDashboard({ stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
+export default function TenantDashboard({ attendanceToday, stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
     const { auth, tenant } = usePage().props;
     const slug = tenant?.slug ?? '';
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
@@ -83,10 +85,30 @@ export default function TenantDashboard({ stats, session, activeBranch, branchCo
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
                     <div className="space-y-6 lg:col-span-3">
+                        {attendanceToday && attendanceToday.sections > 0 && (
+                            <section className="surface-card p-5">
+                                <div className="mb-3 flex items-center justify-between gap-2">
+                                    <h2 className="text-h4 font-heading">{attendanceToday.scope === 'mine' ? 'My sections today' : 'Attendance today'}</h2>
+                                    <Link href={tenantUrl(slug, 'attendance')} className="text-small text-primary hover:underline">Open attendance</Link>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    <div><p className="text-small text-muted-foreground">Sections marked</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.taken} / {attendanceToday.sections}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Students present</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.percent !== null ? `${attendanceToday.percent}%` : '—'}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Absent</p><p className="text-h3 font-semibold tabular-nums text-destructive">{attendanceToday.absent}</p></div>
+                                    {attendanceToday.staff && <div><p className="text-small text-muted-foreground">Staff present</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.staff.present} / {attendanceToday.staff.total}</p></div>}
+                                </div>
+                                {attendanceToday.pending.length > 0 && workingToday && (
+                                    <div className="mt-4">
+                                        <p className="mb-2 text-small text-muted-foreground">Not marked yet:</p>
+                                        <div className="flex flex-wrap gap-2">{attendanceToday.pending.map((p) => <Link key={p.id} href={tenantUrl(slug, `attendance/sections/${p.id}`)} className="rounded-full border px-3 py-1 text-small hover:border-primary/40 hover:bg-primary/5">{p.label}</Link>)}{attendanceToday.sections - attendanceToday.taken > attendanceToday.pending.length && <span className="px-1 py-1 text-small text-muted-foreground">+{attendanceToday.sections - attendanceToday.taken - attendanceToday.pending.length} more</span>}</div>
+                                    </div>
+                                )}
+                            </section>
+                        )}
                         {showSetup && (
                             <section className="surface-card p-5">
                                 <h2 className="text-h4 font-heading">Set up your institution</h2>
-                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Student, attendance, fee and exam widgets appear as those modules arrive.</p>
+                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Fee and exam widgets appear as those modules arrive.</p>
                                 <ol className="mt-4 grid gap-2 sm:grid-cols-2">
                                     {setup!.map((s) => (
                                         <li key={s.key}>
@@ -134,7 +156,7 @@ export default function TenantDashboard({ stats, session, activeBranch, branchCo
                         {!showSetup && !mySchedule && classChart.length === 0 && (
                             <section className="surface-card flex items-center gap-4 p-6">
                                 <Users className="size-8 text-primary" />
-                                <p className="text-muted-foreground">More widgets — attendance, fees and results — appear here as those modules are added.</p>
+                                <p className="text-muted-foreground">More widgets — fees and results — appear here as those modules are added.</p>
                             </section>
                         )}
                     </div>

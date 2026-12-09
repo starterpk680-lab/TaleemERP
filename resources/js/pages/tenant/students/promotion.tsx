@@ -1,3 +1,4 @@
+import { localToday } from '@/lib/dates';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowUpCircle, CheckCircle2 } from 'lucide-react';
 import { useEffect, useMemo, type FormEvent } from 'react';
@@ -37,7 +38,7 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
 
     const form = useForm({
         from_session_id: filters.from, from_class_id: filters.class, to_session_id: suggestedTo.session ?? ('' as number | ''), to_class_id: suggestedTo.class ?? ('' as number | ''), to_section_id: '' as number | '', repeat_section_id: '' as number | '',
-        date: new Date().toISOString().slice(0, 10),
+        date: localToday(),
         decisions: {} as Record<number, { action: Action; section_id?: number | null }>,
     });
     const toClass = classes.find((c) => c.id === form.data.to_class_id);

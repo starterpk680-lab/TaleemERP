@@ -1,5 +1,27 @@
 # Changelog
 
+## Phase 6 — Attendance (9 Dec 2026)
+
+- **Marking on a phone**: choose a date, then a section. Each student has large P / A / L / Lv buttons. "Mark all present" marks the whole list; you then change only the absentees. A note can be added to each student. Every student must be marked before saving.
+- **Previous days while marking**: the last six marked days are shown next to each student, along with "absent N days in a row" and "absent this month" badges.
+- **Locking**: once submitted, a sheet is locked (Settings → Attendance). Teachers can't change a locked sheet. The principal, administrators and anyone with "Edit locked attendance" can, but they must give a reason. Each change (old status, new status, who made it, reason) is kept in an append-only log shown on the sheet.
+- **Who marks what**: teachers mark the sections they are class teacher of, plus sections of classes where they teach a subject. A new permission, "Mark attendance for any section", is given to Principal and Vice Principal; existing institutions get it automatically. Owners can mark everything.
+- **Rules**: no future dates, no dates outside the session, and only students actively enrolled in the section on that date. "Late" can be switched off. A day that isn't a working day shows a warning but can still be marked.
+- **Daily overview**: every section for the day, marked or not, with a present/absent bar, plus totals for the whole school.
+- **Staff attendance**: daily list with present / absent / late / half day / leave. Recording check-in and check-out times is optional, and the record can be corrected later the same way.
+- **Reports**:
+  - Daily summary, with the absentee list, parents' mobiles and absence streaks
+  - Monthly register: on screen, as a printable A4 landscape sheet with signature lines, and as Excel/CSV
+  - Student-wise % with a "below 75%" filter
+  - Section-wise %, showing days marked against working days
+  - Staff monthly register (print and Excel)
+- **Elsewhere in the app**:
+  - Student profile → Attendance tab: session %, a month-by-month breakdown and recent absences.
+  - Dashboard: today's attendance and staff present. Teachers see their own sections not yet marked, as one-tap links.
+- **Absent-message hook**: when "Message guardians when a student is absent" is on, same-day absences raise an event. Nothing is sent yet; the SMS/WhatsApp sender comes with the Communication module, and the setting now says so.
+- Fixed: "today" now follows Pakistan time everywhere (between midnight and 5 am it used to be yesterday's date in UTC). This applies to date checks and date pickers.
+- 161 automated tests (10 new).
+
 ## Phase 5 — Student management (9 Dec 2026)
 
 - **Families / siblings**: brothers and sisters share one family record. Parents (father, mother, guardian) are stored once and linked to every child. On the admission form, “Brother or sister already studying here?” searches by a parent’s mobile, CNIC or name, or by the other child’s name or admission number. Parents are also matched automatically: by CNIC, by mobile number, and the other parent is reused from the siblings when the name matches. “Save & add brother/sister” starts the next admission with the same parents. “Link to existing family” joins children who were admitted separately and replaces the duplicate parent record. Every profile lists the child's siblings. A correction to a parent's details shows on all their children. **One parent login covers all of a parent's children.**
