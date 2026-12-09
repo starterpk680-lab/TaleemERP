@@ -85,17 +85,17 @@ return [
         ],
 
         // Separate connection for high-volume log tables (audit_logs, jobs, ...).
-        // Falls back to the main database when LOG_DB_* variables are not set,
+        // Falls back to the main database when LOG_DB_* variables are empty or unset,
         // so a single Hostinger database works out of the box.
         'logs' => [
-            'driver' => env('LOG_DB_DRIVER', env('DB_CONNECTION', 'mariadb')),
+            'driver' => env('LOG_DB_DRIVER') ?: env('DB_CONNECTION', 'mariadb'),
             'url' => env('LOG_DB_URL'),
-            'host' => env('LOG_DB_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => env('LOG_DB_PORT', env('DB_PORT', '3306')),
-            'database' => env('LOG_DB_DATABASE', env('DB_DATABASE', 'laravel')),
-            'username' => env('LOG_DB_USERNAME', env('DB_USERNAME', 'root')),
-            'password' => env('LOG_DB_PASSWORD', env('DB_PASSWORD', '')),
-            'unix_socket' => env('LOG_DB_SOCKET', env('DB_SOCKET', '')),
+            'host' => env('LOG_DB_HOST') ?: env('DB_HOST', '127.0.0.1'),
+            'port' => env('LOG_DB_PORT') ?: env('DB_PORT', '3306'),
+            'database' => env('LOG_DB_DATABASE') ?: env('DB_DATABASE', 'laravel'),
+            'username' => env('LOG_DB_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('LOG_DB_PASSWORD') ?: env('DB_PASSWORD', ''),
+            'unix_socket' => env('LOG_DB_SOCKET') ?: env('DB_SOCKET', ''),
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
             'prefix' => '',
