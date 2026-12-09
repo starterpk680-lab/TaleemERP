@@ -1,0 +1,100 @@
+# Deploying TaleemERP to Hostinger
+
+This guide takes the app from GitHub to your Hostinger **Unlimited (Business)** plan. You do it once; after that every merge to `main` deploys automatically (if you set up the optional GitHub secrets in step 6).
+
+> Keep all passwords inside Hostinger and GitHub secrets. Never paste them into chat, code or commits.
+
+## 1. Switch the website from Node.js to PHP
+
+The domain was previously set up as a **Node.js app** (that is where the "Environment variables" panel lives). TaleemERP is a PHP (Laravel) app, which is what Hostinger recommended.
+
+1. hPanel → **Websites** → your domain → if it shows as a Node.js app, open its settings and **remove/stop the Node.js app** (your database is not affected).
+2. Make sure the domain is a normal website with the folder `public_html`.
+3. hPanel → **Advanced → PHP Configuration** → choose **PHP 8.3**. Check that `intl`, `gd`, `zip`, `fileinfo`, `exif`, `pdo_mysql` and `mbstring` are enabled.
+
+## 2. Turn on SSH
+
+hPanel → **Advanced → SSH Access** → enable it. Note the host, port (usually `65002`) and username (`u123456789`).
+
+## 3. Put the code on the server
+
+Connect with SSH (on Windows use PowerShell: `ssh -p 65002 u123456789@HOST`), then:
+
+```bash
+cd ~/domains/yourdomain.store
+git clone https://github.com/starterpk680-lab/TaleemERP.git taleemerp
+cd taleemerp
+composer install --no-dev --optimize-autoloader
+```
+
+If `git clone` asks for a password, create a GitHub **fine-grained token** with read access to this repo and use it as the password, or use the GitHub Actions deploy in step 6 instead.
+
+The compiled frontend (`public/build`) is not stored in Git. Build it on your own computer (`npm ci && npm run build`) and upload `public/build`, or let GitHub Actions do it (step 6).
+
+## 4. Create `.env` on the server
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+Fill in the same values you entered in the Node.js panel:
+
+```
+APP_URL=https://yourdomain.store
+DB_HOST=...        DB_PORT=3306
+DB_DATABASE=...    DB_USERNAME=...    DB_PASSWORD=...
+MAIL_USERNAME=no-reply@yourdomain.store   MAIL_PASSWORD=...
+SUPER_ADMIN_EMAIL=you@example.com         SUPER_ADMIN_PASSWORD=a-strong-password
+```
+
+Then:
+
+```bash
+chmod 600 .env
+php artisan key:generate --force
+php artisan migrate --force
+php artisan db:seed --force        # creates permissions + your Super Admin from .env
+php artisan optimize
+```
+
+After the first seed, remove `SUPER_ADMIN_PASSWORD` from `.env` (it is no longer needed). You can always reset it with `php artisan taleem:create-super-admin you@example.com`.
+
+## 5. Connect `public_html`
+
+Hostinger always serves `public_html`, so only the public files go there:
+
+```bash
+cd ~/domains/yourdomain.store
+cp -r taleemerp/public/. public_html/
+cp taleemerp/deploy/public_html-index.php public_html/index.php
+```
+
+Open `https://yourdomain.store` — you should see the TaleemERP home page, and `https://yourdomain.store/up` should say the application is up.
+
+## 6. (Optional) Automatic deploys from GitHub
+
+Add these in GitHub → repository **Settings → Secrets and variables → Actions**:
+
+| Secret | Example |
+|---|---|
+| `HOSTINGER_SSH_HOST` | `123.45.67.89` |
+| `HOSTINGER_SSH_PORT` | `65002` |
+| `HOSTINGER_SSH_USER` | `u123456789` |
+| `HOSTINGER_SSH_KEY` | a private key; add its public key in hPanel → SSH Access |
+| `HOSTINGER_APP_PATH` | `/home/u123456789/domains/yourdomain.store/taleemerp` |
+| `HOSTINGER_WEB_PATH` | `/home/u123456789/domains/yourdomain.store/public_html` |
+
+and a repository **variable** `APP_URL` = `https://yourdomain.store`. From then on, every push to `main` that passes CI builds the assets, uploads them, runs migrations and checks `/up`. Your `.env` and uploaded files are never touched.
+
+## 7. Cron (background jobs)
+
+hPanel → **Advanced → Cron Jobs** → every minute:
+
+```
+/usr/bin/php /home/u123456789/domains/yourdomain.store/taleemerp/artisan schedule:run
+```
+
+## 8. Optional second database for logs
+
+To keep the 3,072 MB database cap for school data, create a second MariaDB database in hPanel and set `LOG_DB_DATABASE`, `LOG_DB_USERNAME`, `LOG_DB_PASSWORD` in `.env` **before** the first `migrate`. If you leave them empty, logs use the main database.
