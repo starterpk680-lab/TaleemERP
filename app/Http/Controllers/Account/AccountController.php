@@ -70,6 +70,8 @@ class AccountController extends Controller
 
     public function updatePassword(Request $request): RedirectResponse
     {
+        abort_if($request->session()->has('impersonator_id'), 403, 'Passwords cannot be changed while viewing as another user.');
+
         $request->validate([
             'current_password' => ['required', 'current_password'],
             'password' => ['required', 'confirmed', Password::defaults()],
@@ -90,6 +92,8 @@ class AccountController extends Controller
 
     public function logoutOtherDevices(Request $request): RedirectResponse
     {
+        abort_if($request->session()->has('impersonator_id'), 403);
+
         $request->validate(['password' => ['required', 'string']]);
 
         if (! Hash::check((string) $request->input('password'), $request->user()->password)) {

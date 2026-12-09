@@ -21,6 +21,8 @@ Schedule::call(fn () => Artisan::call('queue:work', ['--stop-when-empty' => true
 
 Schedule::call(fn () => Artisan::call('queue:prune-failed', ['--hours' => 720]))->name('prune-failed-jobs')->daily();
 Schedule::call(fn () => Artisan::call('auth:clear-resets'))->name('clear-password-resets')->everyFifteenMinutes();
+Schedule::call(fn () => Artisan::call('taleem:sync-subscriptions'))->name('sync-subscriptions')->hourly()->withoutOverlapping(30);
+Schedule::call(fn () => Artisan::call('taleem:subscription-notices'))->name('subscription-notices')->dailyAt('04:00'); // 09:00 Pakistan time
 
 Artisan::command('taleem:sync-permissions', function () {
     $count = app(PermissionSynchronizer::class)->sync();

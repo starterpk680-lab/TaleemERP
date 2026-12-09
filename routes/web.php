@@ -2,13 +2,17 @@
 
 use App\Http\Controllers\Account\AccountController;
 use App\Http\Controllers\Account\ForcedPasswordChangeController;
+use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\WelcomeController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Public\QuotationController;
+use App\Http\Controllers\Public\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -17,7 +21,19 @@ Route::get('/media/institutions/{institution}/logo', [BrandingController::class,
     ->where('institution', '[a-z0-9-]+')
     ->name('branding.institution-logo');
 
+// Public forms (Phase 2)
+Route::get('/register', [RegistrationController::class, 'create'])->name('register');
+Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:public-forms')->name('register.store');
+Route::get('/register/done', [RegistrationController::class, 'done'])->name('register.done');
+Route::get('/register/slug-check', [RegistrationController::class, 'slugCheck'])->middleware('throttle:60,1')->name('register.slug-check');
+Route::get('/request-quote', [QuotationController::class, 'create'])->name('quote');
+Route::post('/request-quote', [QuotationController::class, 'store'])->middleware('throttle:public-forms')->name('quote.store');
+Route::get('/request-quote/done', [QuotationController::class, 'done'])->name('quote.done');
+
 Route::middleware('guest')->group(function () {
+    Route::get('/welcome/{token}', [WelcomeController::class, 'show'])->name('welcome.show');
+    Route::post('/welcome', [WelcomeController::class, 'store'])->middleware('throttle:public-forms')->name('welcome.store');
+
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 
@@ -31,6 +47,7 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+    Route::post('/impersonation/stop', [ImpersonationController::class, 'stop'])->name('impersonation.stop');
 
     Route::get('/password/change', [ForcedPasswordChangeController::class, 'show'])->name('password.change');
     Route::put('/password/change', [ForcedPasswordChangeController::class, 'update'])->name('password.change.update');

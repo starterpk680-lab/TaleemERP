@@ -107,3 +107,12 @@ hPanel → **Advanced → Cron Jobs** → every minute:
 ## 8. Optional second database for logs
 
 To keep the 3,072 MB database cap for school data, create a second MariaDB database in hPanel and set `LOG_DB_DATABASE`, `LOG_DB_USERNAME`, `LOG_DB_PASSWORD` in `.env` **before** the first `migrate`. If you leave them empty, logs use the main database.
+
+## Phase 2 upgrade notes
+
+1. Deploy as usual: `bash ~/taleemerp/deploy/update.sh` (runs the new migrations).
+2. `update.sh` now also creates the starter plans if none exist. To run it by hand:
+   `php ~/taleemerp/artisan db:seed --class=PlansSeeder --force`
+3. Make sure the hPanel cron job runs `schedule:run` every minute — subscription status and expiry emails depend on it.
+4. In Super Admin → Settings, enter your JazzCash / Easypaisa / bank details so institutions see how to pay.
+5. Set up SMTP (`MAIL_MAILER=smtp` and `MAIL_*`) so approval links and expiry notices are emailed. Until then, the set-password link is shown to the Super Admin after approval for sharing by WhatsApp.

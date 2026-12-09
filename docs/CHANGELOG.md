@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 2 — SaaS platform core (9 Dec 2026)
+
+- **Registration**: public `/register` application form (live address check, phone in `03…` or `+92…` format, consent, honeypot, rate limit) and `/request-quote`. No prices anywhere.
+- **Approval workflow**: Super Admin reviews applications (duplicate warnings, call/WhatsApp/email shortcuts), approves (creates the institution, main branch, default roles, owner account and a 7-day trial that starts **on approval**) or rejects with a reason. The owner gets a 7-day set-password link by email, also shown once to the Super Admin for WhatsApp sharing.
+- **Subscription lifecycle** computed from dated periods: trial → active (red countdown from 7 days before expiry) → 3-day read-only grace with red alert → locked (billing page only). Suspension by Super Admin. Data is never deleted.
+- **Plans**: limits (students, staff, branches, storage), modules per plan, features, trial length; deactivated instead of deleted when in use.
+- **Manual payments**: institutions submit JazzCash / Easypaisa / bank transfer payments with receipt upload; Super Admin verifies and approves (period stacks on remaining days, never lost) or rejects with a reason. Duplicate transaction IDs blocked.
+- **Super Admin**: dashboard with action tiles and charts, institutions list and management (edit, extend by days or date, change plan, add branch — Super Admin only, within plan limit, suspend/reactivate, new owner link, "view as owner" with audit and banner), payments, quotations (private quoted amount and notes), platform settings (payment accounts, email verification switch, test email).
+- **Emails** (queued, failures never undo actions): application received/approved/rejected, new application alert, payment submitted/reviewed, expiry notices (7, 3, 1 days, expired, locked — each sent once per period).
+- Scheduler: `taleem:sync-subscriptions` hourly, `taleem:subscription-notices` daily 09:00 PKT.
+- 94 automated tests (19 new for Phase 2).
+
 ## Public homepage redesign (9 Dec 2026)
 
 - Content-rich marketing homepage: sticky navigation with Features/Solutions dropdowns and animated mobile menu, hero with product preview, problems & value proposition, 12 feature cards, 5 detailed feature showcases, solutions tabs (schools, academies, coaching, tuition), 4-step process, benefits, dashboard preview with Recharts, why-choose section, 12-question FAQ accordion, closing call to action and full footer.

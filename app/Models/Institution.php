@@ -32,16 +32,25 @@ class Institution extends Model
 
     public const TYPES = ['school', 'academy', 'coaching', 'tuition', 'institute'];
 
+    public const TYPE_LABELS = ['school' => 'School', 'academy' => 'Academy', 'coaching' => 'Coaching centre', 'tuition' => 'Tuition centre', 'institute' => 'Institute'];
+
+    /** @var list<string>|null */
+    private ?array $enabledModulesCache = null;
+
     protected $fillable = [
         'slug', 'name', 'type', 'email', 'phone', 'city', 'address', 'logo_path', 'settings', 'status',
         'suspended_reason', 'suspended_at', 'owner_user_id',
     ];
+
+    /** Columns maintained by the system only. */
+    protected $guarded = ['plan_id', 'application_id', 'subscription_status', 'subscription_ends_at'];
 
     protected function casts(): array
     {
         return [
             'settings' => 'array',
             'suspended_at' => 'datetime',
+            'subscription_ends_at' => 'datetime',
         ];
     }
 
@@ -60,6 +69,26 @@ class Institution extends Model
         return $this->hasMany(Role::class);
     }
 
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SubscriptionPayment::class);
+    }
+
+    public function application(): BelongsTo
+    {
+        return $this->belongsTo(InstitutionApplication::class, 'application_id');
+    }
+
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
@@ -71,19 +100,27 @@ class Institution extends Model
     }
 
     /**
-     * Modules enabled for this institution. Until subscription plans arrive
-     * (Phase 2), an explicit list in settings.modules is honoured, otherwise
-     * all modules are enabled. Core modules are always enabled.
+     * Modules enabled for this institution: the modules of its plan, plus
+     * core modules which are always on. An explicit settings.modules list
+     * (Super Admin override) further restricts the plan's modules.
      *
      * @return list<string>
      */
     public function enabledModules(): array
     {
-        $all = array_keys(PermissionRegistry::modules());
-        $configured = $this->settings['modules'] ?? null;
-        $list = is_array($configured) ? array_values(array_intersect($all, $configured)) : $all;
+        if ($this->enabledModulesCache !== null) {
+            return $this->enabledModulesCache;
+        }
 
-        return array_values(array_unique([...PermissionRegistry::coreModuleKeys(), ...$list]));
+        $all = array_keys(PermissionRegistry::modules());
+        $list = $this->plan_id && $this->plan ? array_values(array_intersect($all, $this->plan->moduleKeys())) : $all;
+
+        $override = $this->settings['modules'] ?? null;
+        if (is_array($override)) {
+            $list = array_values(array_intersect($list, $override));
+        }
+
+        return $this->enabledModulesCache = array_values(array_unique([...PermissionRegistry::coreModuleKeys(), ...$list]));
     }
 
     public function hasModule(string $module): bool

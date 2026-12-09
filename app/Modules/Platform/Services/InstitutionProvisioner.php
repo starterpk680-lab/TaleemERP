@@ -5,11 +5,14 @@ namespace App\Modules\Platform\Services;
 use App\Core\Audit\AuditLogger;
 use App\Core\Permissions\RoleTemplates;
 use App\Core\Phone\PhoneNumber;
+use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Branch;
 use App\Models\Institution;
 use App\Models\Permission;
+use App\Models\Plan;
 use App\Models\Role;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -20,16 +23,18 @@ use Illuminate\Support\Str;
  */
 class InstitutionProvisioner
 {
-    public function __construct(private TenantContext $tenant, private AuditLogger $audit) {}
+    public function __construct(private TenantContext $tenant, private AuditLogger $audit, private SubscriptionService $subscriptions) {}
 
     /**
      * @param  array{name: string, slug: string, type?: string, email?: ?string, phone?: ?string, city?: ?string, address?: ?string}  $institutionData
      * @param  array{name: string, email: string, phone?: ?string, password?: ?string}  $ownerData
      * @return array{institution: Institution, owner: User, password: ?string}
      */
-    public function provision(array $institutionData, array $ownerData): array
+    public function provision(array $institutionData, array $ownerData, ?Plan $plan = null, ?int $trialDays = null, ?User $by = null): array
     {
-        return DB::transaction(function () use ($institutionData, $ownerData) {
+        $plan ??= Plan::query()->active()->orderByDesc('is_featured')->orderBy('sort_order')->first();
+
+        return DB::transaction(function () use ($institutionData, $ownerData, $plan, $trialDays, $by) {
             $institution = Institution::query()->create([
                 'name' => $institutionData['name'],
                 'slug' => $institutionData['slug'],
@@ -75,7 +80,12 @@ class InstitutionProvisioner
                 return $owner;
             });
 
-            $institution->forceFill(['owner_user_id' => $owner->id])->save();
+            $institution->forceFill(['owner_user_id' => $owner->id, 'plan_id' => $plan?->id])->save();
+
+            // Access starts with a free trial — only ever created on approval.
+            $plan
+                ? $this->subscriptions->startTrial($institution, $plan, $trialDays, $by)
+                : $this->subscriptions->extend($institution, $trialDays ?? (int) config('taleem.subscription.trial_days', 7), null, Subscription::TRIAL, 'Free trial started on approval', $by);
 
             $this->audit->log('provisioned', $institution, "Institution {$institution->name} created", institutionId: $institution->id);
 

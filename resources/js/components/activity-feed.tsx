@@ -26,7 +26,7 @@ export function ActivityFeed({ items, showInstitution = false }: { items: Activi
         <ol className="relative space-y-1">
             {items.map((item) => {
                 const [Icon, tone] = icons[item.action] ?? [Activity, 'bg-muted text-muted-foreground'];
-                const text = item.description ?? `${humanize(item.action)}${item.subject ? ` ${item.subject.toLowerCase()}` : ''}`;
+                const text = item.description ?? `${humanize(item.action)}${item.subject ? ` ${item.subject.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}` : ''}`;
                 return (
                     <li key={item.id} className="flex items-start gap-3 rounded-lg p-2 transition-colors hover:bg-muted/50">
                         <span className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg', tone)}>
