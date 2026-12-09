@@ -29,7 +29,7 @@ composer install --no-dev --optimize-autoloader
 
 If `git clone` asks for a password, create a GitHub **fine-grained token** with read access to this repo and use it as the password, or use the GitHub Actions deploy in step 6 instead.
 
-The compiled frontend (`public/build`) is not stored in Git. Build it on your own computer (`npm ci && npm run build`) and upload `public/build`, or let GitHub Actions do it (step 6).
+Hostinger shared hosting has no Node.js, so GitHub Actions builds the frontend and publishes the ready-to-run code to the **`release`** branch. The server always uses that branch. App location on Hostinger: `~/taleemerp` (your home folder), because Hostinger marks the domain folder `DO_NOT_UPLOAD_HERE`.
 
 ## 4. Create `.env` on the server
 
@@ -86,6 +86,12 @@ Add these in GitHub → repository **Settings → Secrets and variables → Acti
 | `HOSTINGER_WEB_PATH` | `/home/u123456789/domains/yourdomain.store/public_html` |
 
 and a repository **variable** `APP_URL` = `https://yourdomain.store`. From then on, every push to `main` that passes CI builds the assets, uploads them, runs migrations and checks `/up`. Your `.env` and uploaded files are never touched.
+
+## Updating later
+
+```bash
+bash ~/taleemerp/deploy/update.sh
+```
 
 ## 7. Cron (background jobs)
 
