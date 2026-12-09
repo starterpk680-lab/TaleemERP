@@ -1,0 +1,251 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Cms\CmsFaq;
+use App\Models\Cms\CmsMenuItem;
+use App\Models\Cms\CmsPage;
+use App\Models\Cms\CmsSection;
+use App\Models\Cms\CmsTestimonial;
+use App\Models\ContactMessage;
+use App\Models\Plan;
+use App\Models\QuotationRequest;
+use App\Models\StoredFile;
+use App\Modules\Cms\CmsCache;
+use App\Modules\Cms\CmsIcons;
+use App\Modules\Cms\SectionTypes;
+use App\Notifications\ContactMessageReceived;
+use Database\Seeders\PlansSeeder;
+use Database\Seeders\WebsiteSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class WebsiteCmsTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Notification::fake();
+        $this->seed(PlansSeeder::class);
+        $this->seed(WebsiteSeeder::class);
+    }
+
+    private function section(string $slug, string $type): CmsSection
+    {
+        return CmsPage::query()->where('slug', $slug)->firstOrFail()->sections()->where('type', $type)->firstOrFail();
+    }
+
+    // ── Public pages ──────────────────────────────────────────────────
+
+    public function test_all_required_public_pages_render(): void
+    {
+        $pages = ['/' => 'Everything your school needs.', '/features' => 'Every module', '/solutions' => 'One system', '/for-schools' => 'School management',
+            '/for-academies' => 'subject-based', '/how-it-works' => 'From registration', '/pricing' => 'Request a quote', '/about' => 'Why we built TaleemERP',
+            '/contact' => 'Send us a message', '/faq' => 'Frequently asked questions', '/privacy' => 'Privacy Policy', '/terms' => 'Terms and Conditions'];
+
+        foreach ($pages as $url => $text) {
+            $this->get($url)->assertOk()->assertSee($text, false);
+        }
+        $this->get('/login')->assertOk();
+        $this->get('/register')->assertOk();
+        $this->get('/home')->assertRedirect('/');
+        $this->get('/no-such-page')->assertNotFound();
+    }
+
+    public function test_pages_have_seo_meta_sitemap_and_robots(): void
+    {
+        $this->get('/pricing')->assertSee('<title>Plans &amp; Request a Quote · TaleemERP</title>', false)
+            ->assertSee('<meta name="description"', false)->assertSee('og:title', false)->assertSee('rel="canonical"', false);
+
+        $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
+            ->assertSee(url('/pricing'), false)->assertSee(url('/privacy'), false);
+
+        $this->get('/robots.txt')->assertOk()->assertSee('Sitemap: '.route('sitemap'), false);
+    }
+
+    public function test_plans_show_contact_for_quote_and_never_prices(): void
+    {
+        $this->get('/pricing')->assertOk()->assertSee('Contact for quote')->assertSee('Starter')->assertSee('data-quote-open', false)
+            ->assertDontSee('Rs ', false)->assertDontSee('PKR');
+    }
+
+    public function test_quote_dialog_submits_with_selected_plan(): void
+    {
+        $plan = Plan::query()->where('slug', 'growth')->firstOrFail();
+        $this->from('/pricing')->post('/request-quote', ['_form' => 'quote', 'plan_id' => $plan->id, 'institution_name' => 'Iqra School', 'contact_person' => 'Ali', 'phone' => '0300-1234567'])
+            ->assertRedirect(route('quote.done'));
+        $this->assertDatabaseHas('quotation_requests', ['plan_id' => $plan->id, 'phone' => '+923001234567']);
+
+        // Validation errors bring the visitor back with the dialog re-opened
+        $this->from('/pricing')->post('/request-quote', ['_form' => 'quote', 'institution_name' => 'X'])->assertRedirect('/pricing');
+        $this->followingRedirects()->from('/pricing')->post('/request-quote', ['_form' => 'quote'])->assertSee('data-open-on-load', false);
+        $this->assertSame(1, QuotationRequest::query()->count());
+    }
+
+    public function test_drafts_and_hidden_sections_are_not_public_but_can_be_previewed(): void
+    {
+        $page = CmsPage::query()->where('slug', 'about')->firstOrFail();
+        $page->update(['status' => 'draft']);
+        $this->get('/about')->assertNotFound();
+        $this->actingAs($this->superAdmin())->get('/about?preview=1')->assertOk()->assertSee('Preview');
+
+        $page->update(['status' => 'published']);
+        $this->section('about', 'rich_text')->update(['is_visible' => false]);
+        $this->get('/about')->assertOk()->assertDontSee('Why we built TaleemERP');
+    }
+
+    public function test_contact_form_saves_message_and_alerts_super_admins(): void
+    {
+        $admin = $this->superAdmin();
+
+        $this->from('/contact')->post('/contact', ['_form' => 'contact', 'name' => 'Sana', 'message' => 'Too short'])->assertSessionHasErrors(['phone', 'message']);
+
+        $this->from('/contact')->post('/contact', ['name' => 'Sana', 'phone' => '+92 333 1234567', 'institution' => 'Bright School', 'message' => 'Please call me about TaleemERP for our school.'])
+            ->assertRedirect()->assertSessionHas('contact_sent');
+        $this->assertDatabaseHas('contact_messages', ['name' => 'Sana', 'phone' => '+923331234567', 'status' => 'new']);
+        Notification::assertSentTo($admin, ContactMessageReceived::class);
+
+        // Honeypot: silently ignored
+        $this->post('/contact', ['name' => 'Bot', 'email' => 'b@b.test', 'message' => 'Buy cheap things now!!', 'website' => 'spam.example']);
+        $this->assertSame(1, ContactMessage::query()->count());
+    }
+
+    // ── Content safety ────────────────────────────────────────────────
+
+    public function test_section_content_is_sanitised(): void
+    {
+        $clean = SectionTypes::sanitize('page_header', [
+            'title' => '<script>alert(1)</script>Hello', 'primary' => ['label' => 'Go', 'url' => 'javascript:alert(1)'],
+            'secondary' => ['label' => 'Ok', 'url' => '/pricing'], 'unknown' => 'dropped',
+        ]);
+        $this->assertSame('', $clean['primary']['url']);
+        $this->assertSame('/pricing', $clean['secondary']['url']);
+        $this->assertArrayNotHasKey('unknown', $clean);
+
+        $s = $this->section('privacy', 'rich_text');
+        $s->update(['content' => ['body' => "## Hi\n\n<script>alert('x')</script> [bad](javascript:alert(1)) <img src=x onerror=alert(1)>"]]);
+        $html = $this->get('/privacy')->getContent();
+        $this->assertStringNotContainsString('<script>alert', $html);
+        $this->assertStringNotContainsString('<img src=x', $html);
+        $this->assertStringNotContainsString('href="javascript:', $html);
+        $this->assertStringContainsString('<h2>Hi</h2>', $html);
+
+        // Blade escapes plain text fields too
+        $this->section('about', 'page_header')->update(['content' => ['title' => '<b>bold</b>']]);
+        $this->get('/about')->assertSee('&lt;b&gt;bold&lt;/b&gt;', false);
+    }
+
+    public function test_icon_list_is_the_one_blade_ships(): void
+    {
+        $blade = file_get_contents(resource_path('views/components/icon.blade.php'));
+        foreach (CmsIcons::names() as $name) {
+            $this->assertStringContainsString('"'.$name.'" =>', $blade, "Icon {$name} missing from <x-icon>");
+        }
+    }
+
+    // ── Admin CMS ─────────────────────────────────────────────────────
+
+    public function test_only_super_admin_can_manage_the_website(): void
+    {
+        [, $owner] = $this->makeInstitution();
+        $this->actingAs($owner)->get('/admin/website/pages')->assertNotFound();
+        $this->actingAs($owner)->put('/admin/website/sections/'.$this->section('home', 'hero')->id, ['content' => []])->assertNotFound();
+    }
+
+    public function test_editing_a_section_updates_the_live_site_immediately(): void
+    {
+        $admin = $this->superAdmin();
+        $this->get('/'); // warm the cache
+        $hero = $this->section('home', 'hero');
+        $this->actingAs($admin)->get('/admin/website/pages/'.$hero->page_id)->assertOk();
+
+        $this->actingAs($admin)->put("/admin/website/sections/{$hero->id}", ['content' => [...$hero->content, 'title' => 'A brand new headline']])->assertRedirect();
+        $this->get('/')->assertSee('A brand new headline');
+    }
+
+    public function test_sections_can_be_added_reordered_hidden_duplicated_and_deleted(): void
+    {
+        $admin = $this->superAdmin();
+        $page = CmsPage::query()->where('slug', 'contact')->firstOrFail();
+
+        $this->actingAs($admin)->post("/admin/website/pages/{$page->id}/sections", ['type' => 'stats'])->assertRedirect();
+        $ids = $page->sections()->pluck('id')->all();
+        $this->assertCount(3, $ids);
+        $new = $page->sections()->where('type', 'stats')->firstOrFail();
+
+        $this->actingAs($admin)->put("/admin/website/pages/{$page->id}/sections/order", ['ids' => array_reverse($ids)])->assertRedirect();
+        $this->assertSame($new->id, $page->sections()->first()->id);
+        $this->actingAs($admin)->put("/admin/website/pages/{$page->id}/sections/order", ['ids' => [$ids[0]]])->assertStatus(422);
+
+        $this->actingAs($admin)->post("/admin/website/sections/{$new->id}/toggle");
+        $this->assertFalse($new->fresh()->is_visible);
+        $this->actingAs($admin)->post("/admin/website/sections/{$new->id}/duplicate");
+        $this->assertSame(2, $page->sections()->where('type', 'stats')->count());
+        $this->actingAs($admin)->delete("/admin/website/sections/{$new->id}");
+        $this->assertSame(1, $page->sections()->where('type', 'stats')->count());
+    }
+
+    public function test_pages_can_be_created_published_and_core_pages_are_protected(): void
+    {
+        $admin = $this->superAdmin();
+        $this->actingAs($admin)->post('/admin/website/pages', ['title' => 'Careers', 'slug' => 'admin'])->assertSessionHasErrors('slug');
+        $this->actingAs($admin)->post('/admin/website/pages', ['title' => 'Careers', 'slug' => 'pricing'])->assertSessionHasErrors('slug');
+        $this->actingAs($admin)->post('/admin/website/pages', ['title' => 'Careers', 'slug' => 'careers'])->assertRedirect();
+
+        $page = CmsPage::query()->where('slug', 'careers')->firstOrFail();
+        $this->get('/careers')->assertNotFound(); // draft
+        $this->actingAs($admin)->put("/admin/website/pages/{$page->id}", ['title' => 'Careers', 'slug' => 'careers', 'status' => 'published', 'in_sitemap' => true, 'meta_description' => 'Work with us'])->assertSessionHasNoErrors();
+        $this->get('/careers')->assertOk()->assertSee('Work with us', false);
+
+        $home = CmsPage::query()->where('slug', 'home')->firstOrFail();
+        $this->actingAs($admin)->put("/admin/website/pages/{$home->id}", ['title' => 'Home', 'status' => 'draft'])->assertSessionHasErrors('status');
+        $this->actingAs($admin)->delete('/admin/website/pages/'.CmsPage::query()->where('slug', 'terms')->value('id'))->assertSessionHasErrors('page');
+        $this->actingAs($admin)->delete("/admin/website/pages/{$page->id}")->assertRedirect('/admin/website/pages');
+        $this->assertNull(CmsPage::query()->find($page->id));
+    }
+
+    public function test_testimonials_section_appears_only_with_real_testimonials(): void
+    {
+        $admin = $this->superAdmin();
+        $this->get('/')->assertDontSee('What institutions say');
+
+        $this->actingAs($admin)->post('/admin/website/testimonials', ['name' => 'Mrs Rehman', 'quote' => 'Fees are finally easy to follow.'])->assertSessionHasErrors('confirm');
+        $this->actingAs($admin)->post('/admin/website/testimonials', ['name' => 'Mrs Rehman', 'role' => 'Principal', 'quote' => 'Fees are finally easy to follow.', 'rating' => 5, 'is_visible' => true, 'confirm' => true])->assertSessionHasNoErrors();
+
+        $this->get('/')->assertSee('What institutions say')->assertSee('Fees are finally easy to follow.');
+        CmsTestimonial::query()->update(['is_visible' => false]);
+        CmsCache::flush();
+        $this->get('/')->assertDontSee('What institutions say');
+    }
+
+    public function test_faqs_and_menus_drive_the_site(): void
+    {
+        $admin = $this->superAdmin();
+        $this->actingAs($admin)->post('/admin/website/faqs', ['question' => 'Do you offer training?', 'answer' => 'Yes, online.', 'category' => 'General', 'on_home' => false, 'is_visible' => true]);
+        $this->get('/faq')->assertSee('Do you offer training?');
+        $this->get('/')->assertDontSee('Do you offer training?');
+        CmsFaq::query()->where('question', 'Do you offer training?')->first()->update(['on_home' => true]);
+        $this->get('/')->assertSee('Do you offer training?');
+
+        $this->actingAs($admin)->post('/admin/website/menus', ['location' => 'header', 'label' => 'Blog', 'url' => 'javascript:alert(1)'])->assertSessionHasErrors('url');
+        $this->actingAs($admin)->post('/admin/website/menus', ['location' => 'header', 'label' => 'Blog', 'url' => 'https://blog.example.com', 'new_tab' => true, 'is_visible' => true])->assertSessionHasNoErrors();
+        $this->get('/')->assertSee('https://blog.example.com', false);
+        $this->assertSame(1, CmsMenuItem::query()->where('label', 'Blog')->count());
+    }
+
+    public function test_media_upload_is_public_but_institution_files_are_not(): void
+    {
+        Storage::fake('local');
+        $admin = $this->superAdmin();
+        $res = $this->actingAs($admin)->postJson('/admin/website/media', ['file' => UploadedFile::fake()->image('hero.png', 800, 500)])->assertCreated();
+        $this->get('/media/'.$res->json('uuid'))->assertOk()->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+
+        [$a] = $this->makeInstitution();
+        $private = StoredFile::query()->create(['institution_id' => $a->id, 'purpose' => 'document', 'disk' => 'local', 'path' => 'x.pdf', 'original_name' => 'x.pdf', 'mime' => 'application/pdf', 'size_bytes' => 1, 'sha256' => str_repeat('0', 64)]);
+        $this->get('/media/'.$private->uuid)->assertNotFound();
+
+        $this->actingAs($admin)->postJson('/admin/website/media', ['file' => UploadedFile::fake()->create('evil.php', 10, 'text/x-php')])->assertStatus(422);
+    }
+}

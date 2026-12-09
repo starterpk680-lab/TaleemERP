@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Core\Audit\Auditable;
+use App\Modules\Cms\FlushesWebsiteCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Plan extends Model
 {
-    use Auditable, HasFactory;
+    use Auditable, FlushesWebsiteCache, HasFactory;
 
     protected $fillable = [
         'name', 'slug', 'description', 'features', 'max_students', 'max_staff', 'max_branches',

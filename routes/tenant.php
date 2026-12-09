@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\TenantLoginController;
 use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchSwitchController;
+use App\Http\Controllers\Tenant\BrandingController as TenantBrandingController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\PortalController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,9 @@ Route::middleware('tenant')->group(function () {
         Route::post('/billing/payments', [BillingController::class, 'storePayment'])
             ->middleware(['permission:billing.pay', 'throttle:10,1'])->name('billing.payments.store');
 
+        Route::get('/settings/branding', [TenantBrandingController::class, 'show'])->middleware('permission:settings.view|settings.edit')->name('branding');
+        Route::post('/settings/branding', [TenantBrandingController::class, 'update'])->middleware('permission:settings.edit')->name('branding.update');
+        Route::delete('/settings/branding', [TenantBrandingController::class, 'destroy'])->middleware('permission:settings.edit')->name('branding.destroy');
         Route::post('/branch', BranchSwitchController::class)
             ->middleware('permission:branches.view|dashboard.view')->name('branch.switch');
     });

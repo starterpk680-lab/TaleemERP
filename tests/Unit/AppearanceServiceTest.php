@@ -11,9 +11,9 @@ class AppearanceServiceTest extends TestCase
     {
         $css = AppearanceService::toCss(AppearanceService::normalize([]));
 
-        $this->assertStringContainsString(':root{', $css);
+        $this->assertStringContainsString(':root:root{', $css);
         $this->assertStringContainsString('--primary:#0b7a5c;', $css);
-        $this->assertStringContainsString('.dark{', $css);
+        $this->assertStringContainsString(':root.dark{', $css);
     }
 
     public function test_malicious_values_are_replaced_by_defaults(): void

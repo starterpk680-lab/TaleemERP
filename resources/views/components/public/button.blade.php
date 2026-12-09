@@ -10,7 +10,7 @@
         'outline-light' => 'border border-white/25 text-white hover:bg-white/10 hover:-translate-y-px',
     ];
 @endphp
-<a href="{{ $href }}" {{ $attributes->class([$base, $sizes[$size], $variants[$variant]]) }}>
+<a href="{{ $href }}" data-variant="{{ $variant }}" {{ $attributes->class([$base, $sizes[$size], $variants[$variant]]) }}>
     {{ $slot }}
     @if ($icon)
         <x-icon :name="$icon" class="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />

@@ -42,6 +42,7 @@ function Button({ className, variant, size, asChild = false, loading = false, di
     return (
         <Comp
             data-slot="button"
+            data-variant={variant ?? 'default'}
             className={cn(buttonVariants({ variant, size, className }))}
             disabled={asChild ? undefined : disabled || loading}
             aria-busy={loading || undefined}

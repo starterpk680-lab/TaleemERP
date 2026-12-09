@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/shell/app-header';
@@ -13,7 +13,7 @@ import { useCurrentBreadcrumbs } from '@/lib/page-meta';
 type Props = { groups: NavGroup[]; subtitle?: string; headerActions?: ReactNode; children: ReactNode };
 
 export function ShellLayout({ groups, subtitle, headerActions, children }: Props) {
-    const { sidebarOpen, auth } = usePage().props;
+    const { sidebarOpen, auth, branding } = usePage().props;
     const breadcrumbs = useCurrentBreadcrumbs();
     useFlashToast();
 
@@ -28,6 +28,15 @@ export function ShellLayout({ groups, subtitle, headerActions, children }: Props
                         </span>
                         <button type="button" onClick={() => router.post('/impersonation/stop')} className="rounded-md bg-black/15 px-2 py-0.5 font-semibold hover:bg-black/25">
                             Stop viewing
+                        </button>
+                    </div>
+                )}
+                {branding?.preview && (
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-info px-3 py-1.5 text-small font-medium text-info-foreground">
+                        <span>Appearance preview — only you see these unsaved changes.</span>
+                        <Link href="/admin/appearance" className="rounded-md bg-black/15 px-2 py-0.5 font-semibold hover:bg-black/25">Back to Appearance</Link>
+                        <button type="button" onClick={() => router.delete('/admin/appearance/preview', { preserveScroll: true })} className="rounded-md bg-black/15 px-2 py-0.5 font-semibold hover:bg-black/25">
+                            End preview
                         </button>
                     </div>
                 )}

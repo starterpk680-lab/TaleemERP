@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import BrandWordmark from '@/components/brand/brand-wordmark';
 
 export function mountWordmark(): void {
-    const el = document.getElementById('brand-wordmark');
+    const el = document.querySelector<HTMLElement>('[data-wordmark]');
     if (!el) return;
     createRoot(el).render(
         <StrictMode>

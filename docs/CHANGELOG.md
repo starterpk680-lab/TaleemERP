@@ -1,5 +1,18 @@
 # Changelog
 
+## Phase 3 — Public website CMS, appearance & branding (9 Dec 2026)
+
+- **All 14 public pages**: Home, Features, Solutions, For Schools, For Academies, How It Works, Pricing / Request a Quote, About Us, Contact Us, FAQ, Privacy Policy, Terms and Conditions, plus Sign in and Registration. Every page is built from CMS sections — nothing is hard-coded.
+- **18 section types** (hero, page header, problems, feature cards, showcases, solutions tabs, steps, benefits, dashboard preview, reasons, statistics, plans & quote, testimonials, FAQ, contact form, call to action, image & text, Markdown article). Content is validated against each type's schema; URLs are limited to safe schemes and Markdown is escaped.
+- **Plans** on the website come from Super Admin → Plans with "Contact for quote" and a Request a Quote dialog with the plan pre-selected. Prices are never shown.
+- **Contact form** saves to a new Inbox and emails Super Admins (honeypot + rate limit).
+- **SEO**: per-page title, description and share image, canonical URLs, Open Graph, `sitemap.xml`, `robots.txt` (search engines blocked outside production), JSON-LD.
+- **Super Admin → Website**: pages (create, draft/publish, settings with Google preview), section editor (add, edit in a side panel, reorder, show/hide, duplicate, delete, image upload, icon picker), FAQs, testimonials (real quotes only — publishing needs a confirmation), header/footer menus with dropdowns, contact inbox.
+- **Super Admin → Appearance**: typography (global/body/heading/dashboard fonts, 10 bundled fonts + up to 5 uploaded WOFF2 fonts, sizes, weights, line height, letter spacing), light & dark colours with WCAG contrast check, corner radius, button/card/input styles, default theme. Live preview of the dashboard and website in light/dark and desktop/mobile; Preview (own session only), Save (new version), Reset to defaults, version history with restore.
+- **Branding**: main, light-background and dark-background logos and favicon, used on the website, sign-in pages and dashboards. Each upload gets a new URL so browsers never show an old logo. Institutions can upload their own logo (Settings → Logo & branding) without changing the platform branding.
+- Fixed: saved appearance colours were being overridden by the stylesheet defaults; button and input style options now take effect.
+- 117 automated tests (23 new).
+
 ## Phase 2 — SaaS platform core (9 Dec 2026)
 
 - **Registration**: public `/register` application form (live address check, phone in `03…` or `+92…` format, consent, honeypot, rate limit) and `/request-quote`. No prices anywhere.

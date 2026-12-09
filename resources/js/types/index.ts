@@ -28,6 +28,7 @@ export type SharedProps = {
     app: { name: string; timezone: string; currency: string };
     auth: { user: AuthUser | null; can: string[]; impersonating: boolean };
     theme: { allow_toggle: boolean; default: 'light' | 'dark' | 'system' };
+    branding: { on_light: string | null; on_dark: string | null; sidebar_dark: boolean; institution_logo: string | null; preview: boolean };
     flash: { toast: FlashToast | null };
     sidebarOpen: boolean;
     tenant?: Tenant;

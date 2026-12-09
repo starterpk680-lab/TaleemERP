@@ -139,6 +139,7 @@ document.addEventListener('click', (e) => {
     }
 });
 if (location.hash) openSolutionFromHash(location.hash);
+window.addEventListener('hashchange', () => openSolutionFromHash(location.hash));
 
 /* ---------- Reveal on scroll ---------- */
 const revealAll = () => $$('.reveal').forEach((el) => el.classList.add('in'));
@@ -160,23 +161,30 @@ if (reduceMotion || !('IntersectionObserver' in window)) {
     window.addEventListener('beforeprint', revealAll);
 }
 
-/* ---------- Active section in the navigation ---------- */
-const navLinks = $$('[data-nav]');
-const sectionIds = ['top', 'features', 'solutions', 'how-it-works', 'about', 'get-started'];
-if ('IntersectionObserver' in window) {
-    const spy = new IntersectionObserver(
-        (entries) =>
-            entries.forEach((entry) => {
-                if (!entry.isIntersecting) return;
-                navLinks.forEach((l) => l.classList.toggle('is-active', l.dataset.nav === entry.target.id));
-            }),
-        { rootMargin: '-45% 0px -50% 0px' },
-    );
-    sectionIds.forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) spy.observe(el);
-    });
+/* ---------- Request-a-quote dialog (plan pre-selected) ---------- */
+const quote = $<HTMLDialogElement>('#quote-dialog');
+if (quote) {
+    const planInput = $<HTMLInputElement>('[data-quote-plan]', quote);
+    const planLabel = $('[data-quote-plan-label]', quote);
+    let opener: HTMLElement | null = null;
+    const openQuote = (btn?: HTMLElement) => {
+        opener = btn ?? null;
+        if (btn && planInput) {
+            planInput.value = btn.dataset.plan ?? '';
+            if (planLabel) planLabel.textContent = btn.dataset.planName ? `Plan: ${btn.dataset.planName}.` : 'Tell us about your institution.';
+        }
+        quote.showModal();
+        $<HTMLInputElement>('input:not([type=hidden]):not([tabindex="-1"])', quote)?.focus();
+    };
+    $$('[data-quote-open]').forEach((btn) => btn.addEventListener('click', () => openQuote(btn)));
+    $$('[data-quote-close]', quote).forEach((btn) => btn.addEventListener('click', () => quote.close()));
+    quote.addEventListener('click', (e) => e.target === quote && quote.close()); // click on backdrop
+    quote.addEventListener('close', () => opener?.focus());
+    if (quote.hasAttribute('data-open-on-load')) openQuote();
 }
+
+/* ---------- Contact form: scroll to it after sending / on errors ---------- */
+if (location.hash === '#contact') document.getElementById('contact')?.scrollIntoView();
 
 /* ---------- Lazy islands: charts + wordmark (React, loaded on demand) ---------- */
 const lazyMount = (selector: string, load: () => Promise<unknown>) => {
@@ -193,5 +201,5 @@ const lazyMount = (selector: string, load: () => Promise<unknown>) => {
     );
     io.observe(el);
 };
-lazyMount('#dashboard-preview', () => import('./home-charts').then((m) => m.mountCharts()));
-lazyMount('#brand-wordmark', () => import('./home-wordmark').then((m) => m.mountWordmark()));
+lazyMount('[data-chart]', () => import('./home-charts').then((m) => m.mountCharts()));
+lazyMount('[data-wordmark]', () => import('./home-wordmark').then((m) => m.mountWordmark()));

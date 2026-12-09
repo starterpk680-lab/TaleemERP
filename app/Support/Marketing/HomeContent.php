@@ -3,10 +3,8 @@
 namespace App\Support\Marketing;
 
 /**
- * Copy for the public homepage.
- *
- * Kept separate from the Blade layout so the Phase 3 CMS can replace this
- * class with database content without touching the design. Do not add
+ * Starting copy for the public website, used once by WebsiteSeeder to fill the
+ * CMS. After that, all content is edited in Super Admin → Website. Do not add
  * customer counts, testimonials, awards or other claims that are not true.
  */
 class HomeContent

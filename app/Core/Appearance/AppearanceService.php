@@ -2,7 +2,9 @@
 
 namespace App\Core\Appearance;
 
+use App\Core\Settings\PlatformSettings;
 use App\Models\AppearanceSetting;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -22,9 +24,70 @@ class AppearanceService
     public const FONTS = [
         'inter' => "'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
         'jakarta' => "'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
+        'poppins' => "'Poppins', ui-sans-serif, system-ui, sans-serif",
+        'nunito' => "'Nunito Variable', 'Nunito', ui-sans-serif, system-ui, sans-serif",
+        'dm-sans' => "'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, sans-serif",
+        'manrope' => "'Manrope Variable', 'Manrope', ui-sans-serif, system-ui, sans-serif",
+        'roboto' => "'Roboto Variable', 'Roboto', ui-sans-serif, system-ui, sans-serif",
+        'source-serif' => "'Source Serif 4 Variable', 'Source Serif 4', ui-serif, Georgia, serif",
         'system' => "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
         'serif' => "ui-serif, Georgia, Cambria, 'Times New Roman', serif",
     ];
+
+    public const FONT_LABELS = [
+        'inter' => 'Inter', 'jakarta' => 'Plus Jakarta Sans', 'poppins' => 'Poppins', 'nunito' => 'Nunito', 'dm-sans' => 'DM Sans',
+        'manrope' => 'Manrope', 'roboto' => 'Roboto', 'source-serif' => 'Source Serif', 'system' => 'Device default (system UI)', 'serif' => 'Classic serif (Georgia)',
+    ];
+
+    /** Settings key holding uploaded fonts: list of {key, name, uuid}. */
+    public const CUSTOM_FONTS_KEY = 'appearance.custom_fonts';
+
+    /** @var array<string, array{name: string, uuid: string}>|null */
+    private static ?array $customFonts = null;
+
+    /** @return array<string, array{name: string, uuid: string}> key => font */
+    public static function customFonts(): array
+    {
+        if (self::$customFonts !== null) {
+            return self::$customFonts;
+        }
+
+        try {
+            $list = app(PlatformSettings::class)->get(self::CUSTOM_FONTS_KEY) ?? [];
+        } catch (Throwable) {
+            $list = [];
+        }
+        $out = [];
+        foreach (is_array($list) ? $list : [] as $f) {
+            if (isset($f['key'], $f['name'], $f['uuid']) && preg_match('/^custom-[a-z0-9]{1,30}$/', $f['key']) && preg_match('/^[0-9a-z]{26}$/', (string) $f['uuid'])) {
+                $out[$f['key']] = ['name' => (string) $f['name'], 'uuid' => (string) $f['uuid']];
+            }
+        }
+
+        return self::$customFonts = $out;
+    }
+
+    public static function forgetCustomFonts(): void
+    {
+        self::$customFonts = null;
+    }
+
+    /** CSS stack for any font key (bundled or uploaded). */
+    public static function fontStack(string $key): string
+    {
+        if (isset(self::FONTS[$key])) {
+            return self::FONTS[$key];
+        }
+        $custom = self::customFonts()[$key] ?? null;
+
+        return $custom ? "'".self::fontFamily($key)."', ui-sans-serif, system-ui, sans-serif" : self::FONTS['inter'];
+    }
+
+    /** Internal family name for an uploaded font (never user text, so it can't break CSS). */
+    private static function fontFamily(string $key): string
+    {
+        return 'TaleemCustom-'.substr($key, 7);
+    }
 
     private const COLOR_KEYS = [
         'primary', 'secondary', 'accent', 'background', 'foreground', 'card', 'muted', 'muted_foreground',
@@ -114,6 +177,12 @@ class AppearanceService
         return self::normalize($stored['tokens']) + ['_version' => $stored['version']];
     }
 
+    /** Versions, newest first. @return \Illuminate\Support\Collection<int, AppearanceSetting> */
+    public function history(int $limit = 20): Collection
+    {
+        return AppearanceSetting::query()->latest('version')->limit($limit)->get();
+    }
+
     /** Save a new version and make it active. @param array<string, mixed> $tokens */
     public function save(array $tokens, ?int $userId): AppearanceSetting
     {
@@ -144,7 +213,7 @@ class AppearanceService
         $d = self::defaults();
         $t = $input['typography'] ?? [];
         $num = fn ($v, float $min, float $max, $fallback) => is_numeric($v) && $v >= $min && $v <= $max ? $v + 0 : $fallback;
-        $font = fn ($v, string $fallback) => is_string($v) && array_key_exists($v, self::FONTS) ? $v : $fallback;
+        $font = fn ($v, string $fallback) => is_string($v) && (array_key_exists($v, self::FONTS) || array_key_exists($v, self::customFonts())) ? $v : $fallback;
         $enum = fn ($v, array $allowed, string $fallback) => in_array($v, $allowed, true) ? $v : $fallback;
 
         $out = [
@@ -195,9 +264,9 @@ class AppearanceService
         $s = $tokens['shape'];
 
         $root = [
-            '--font-body' => self::FONTS[$t['font_body']],
-            '--font-heading' => self::FONTS[$t['font_heading']],
-            '--font-dashboard' => self::FONTS[$t['font_dashboard']],
+            '--font-body' => self::fontStack($t['font_body']),
+            '--font-heading' => self::fontStack($t['font_heading']),
+            '--font-dashboard' => self::fontStack($t['font_dashboard']),
             '--text-base-size' => ($t['base_size'] / 16).'rem',
             '--text-small-size' => ($t['small_size'] / 16).'rem',
             '--text-table-size' => ($t['table_size'] / 16).'rem',
@@ -210,8 +279,17 @@ class AppearanceService
             '--radius' => $s['radius'].'rem',
         ];
 
-        $css = ':root{'.self::declarations($root).self::declarations(self::colorVars($tokens['light'])).'}';
-        $css .= '.dark{'.self::declarations(self::colorVars($tokens['dark'])).'}';
+        $css = '';
+        foreach (array_unique([$t['font_body'], $t['font_heading'], $t['font_dashboard']]) as $key) {
+            if (isset(self::customFonts()[$key])) {
+                $url = route('media.show', ['uuid' => self::customFonts()[$key]['uuid']]);
+                $css .= "@font-face{font-family:'".self::fontFamily($key)."';src:url('{$url}') format('woff2');font-weight:100 900;font-display:swap}";
+            }
+        }
+
+        // Doubled selectors outrank the defaults in app.css, wherever the stylesheet loads.
+        $css .= ':root:root{'.self::declarations($root).self::declarations(self::colorVars($tokens['light'])).'}';
+        $css .= ':root.dark{'.self::declarations(self::colorVars($tokens['dark'])).'}';
 
         return $css;
     }

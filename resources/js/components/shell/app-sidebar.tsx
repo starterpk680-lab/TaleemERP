@@ -16,9 +16,11 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useCan } from '@/hooks/use-can';
+import type { SharedProps } from '@/types';
 
 export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?: string }) {
-    const { url } = usePage();
+    const { url, props } = usePage<SharedProps>();
+    const branding = props.branding;
     const can = useCan();
     const { setOpenMobile } = useSidebar();
     const path = url.split('?')[0];
@@ -31,10 +33,22 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
         <Sidebar collapsible="icon" variant="sidebar" className="border-r-0">
             <SidebarHeader className="px-3 pt-4 pb-2">
                 <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-1 py-1 text-sidebar-accent-foreground" prefetch>
-                    <span className="group-data-[collapsible=icon]:hidden">
-                        <Logo subtitle={subtitle} className="[&_.text-muted-foreground]:text-sidebar-foreground/70" />
-                    </span>
-                    <LogoMark className="hidden size-8 group-data-[collapsible=icon]:block" />
+                    {branding?.institution_logo ? (
+                        <>
+                            <img src={branding.institution_logo} alt="" className="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 group-data-[collapsible=icon]:size-8" />
+                            <span className="grid min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
+                                <span className="truncate font-heading text-[0.95rem] font-semibold">{subtitle}</span>
+                                <span className="text-[11px] text-sidebar-foreground/70">TaleemERP</span>
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <span className="group-data-[collapsible=icon]:hidden">
+                                <Logo subtitle={subtitle} onDark={branding?.sidebar_dark ?? true} className="[&_.text-muted-foreground]:text-sidebar-foreground/70" />
+                            </span>
+                            <LogoMark className="hidden size-8 group-data-[collapsible=icon]:block" />
+                        </>
+                    )}
                 </Link>
             </SidebarHeader>
 

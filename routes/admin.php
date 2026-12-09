@@ -1,6 +1,14 @@
 <?php
 
+use App\Http\Controllers\Admin\AppearanceController;
 use App\Http\Controllers\Admin\ApplicationController;
+use App\Http\Controllers\Admin\Cms\FaqController as CmsFaqController;
+use App\Http\Controllers\Admin\Cms\MediaController as CmsMediaController;
+use App\Http\Controllers\Admin\Cms\MenuController as CmsMenuController;
+use App\Http\Controllers\Admin\Cms\MessageController as CmsMessageController;
+use App\Http\Controllers\Admin\Cms\PageController as CmsPageController;
+use App\Http\Controllers\Admin\Cms\SectionController as CmsSectionController;
+use App\Http\Controllers\Admin\Cms\TestimonialController as CmsTestimonialController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -62,4 +70,56 @@ Route::middleware('permission:platform.settings.edit')->group(function () {
     Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::post('/settings/test-mail', [SettingsController::class, 'testMail'])->middleware('throttle:3,1')->name('settings.test-mail');
+});
+
+Route::middleware('permission:platform.cms.manage')->prefix('website')->name('cms.')->group(function () {
+    Route::get('/pages', [CmsPageController::class, 'index'])->name('pages.index');
+    Route::post('/pages', [CmsPageController::class, 'store'])->name('pages.store');
+    Route::get('/pages/{page}', [CmsPageController::class, 'edit'])->name('pages.edit');
+    Route::put('/pages/{page}', [CmsPageController::class, 'update'])->name('pages.update');
+    Route::delete('/pages/{page}', [CmsPageController::class, 'destroy'])->name('pages.destroy');
+
+    Route::post('/pages/{page}/sections', [CmsSectionController::class, 'store'])->name('sections.store');
+    Route::put('/pages/{page}/sections/order', [CmsSectionController::class, 'reorder'])->name('sections.reorder');
+    Route::put('/sections/{section}', [CmsSectionController::class, 'update'])->name('sections.update');
+    Route::post('/sections/{section}/toggle', [CmsSectionController::class, 'toggle'])->name('sections.toggle');
+    Route::post('/sections/{section}/duplicate', [CmsSectionController::class, 'duplicate'])->name('sections.duplicate');
+    Route::delete('/sections/{section}', [CmsSectionController::class, 'destroy'])->name('sections.destroy');
+
+    Route::post('/media', [CmsMediaController::class, 'store'])->middleware('throttle:30,1')->name('media.store');
+
+    Route::get('/testimonials', [CmsTestimonialController::class, 'index'])->name('testimonials.index');
+    Route::post('/testimonials', [CmsTestimonialController::class, 'store'])->name('testimonials.store');
+    Route::put('/testimonials/{testimonial}', [CmsTestimonialController::class, 'update'])->name('testimonials.update');
+    Route::delete('/testimonials/{testimonial}', [CmsTestimonialController::class, 'destroy'])->name('testimonials.destroy');
+
+    Route::get('/faqs', [CmsFaqController::class, 'index'])->name('faqs.index');
+    Route::post('/faqs', [CmsFaqController::class, 'store'])->name('faqs.store');
+    Route::put('/faqs/order', [CmsFaqController::class, 'reorder'])->name('faqs.reorder');
+    Route::put('/faqs/{faq}', [CmsFaqController::class, 'update'])->name('faqs.update');
+    Route::delete('/faqs/{faq}', [CmsFaqController::class, 'destroy'])->name('faqs.destroy');
+
+    Route::get('/menus', [CmsMenuController::class, 'index'])->name('menus.index');
+    Route::post('/menus', [CmsMenuController::class, 'store'])->name('menus.store');
+    Route::put('/menus/order', [CmsMenuController::class, 'reorder'])->name('menus.reorder');
+    Route::put('/menus/{menuItem}', [CmsMenuController::class, 'update'])->name('menus.update');
+    Route::delete('/menus/{menuItem}', [CmsMenuController::class, 'destroy'])->name('menus.destroy');
+
+    Route::get('/messages', [CmsMessageController::class, 'index'])->name('messages.index');
+    Route::put('/messages/{message}', [CmsMessageController::class, 'update'])->name('messages.update');
+});
+
+Route::middleware('permission:platform.appearance.edit')->prefix('appearance')->name('appearance.')->group(function () {
+    Route::get('/', [AppearanceController::class, 'show'])->name('show');
+    Route::get('/frame', [AppearanceController::class, 'frame'])->name('frame');
+    Route::post('/css', [AppearanceController::class, 'css'])->middleware('throttle:240,1')->name('css');
+    Route::put('/', [AppearanceController::class, 'update'])->name('update');
+    Route::post('/preview', [AppearanceController::class, 'preview'])->name('preview');
+    Route::delete('/preview', [AppearanceController::class, 'stopPreview'])->name('preview.stop');
+    Route::post('/reset', [AppearanceController::class, 'reset'])->name('reset');
+    Route::post('/versions/{version}/restore', [AppearanceController::class, 'restore'])->name('restore');
+    Route::post('/branding/{kind}', [AppearanceController::class, 'uploadBrand'])->name('branding.upload');
+    Route::delete('/branding/{kind}', [AppearanceController::class, 'removeBrand'])->name('branding.remove');
+    Route::post('/fonts', [AppearanceController::class, 'uploadFont'])->name('fonts.store');
+    Route::delete('/fonts/{key}', [AppearanceController::class, 'removeFont'])->name('fonts.destroy');
 });
