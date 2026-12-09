@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Tenant\Students;
+
+use App\Core\Tenancy\TenantContext;
+use App\Core\Tenancy\TenantRules;
+use App\Http\Controllers\Controller;
+use App\Models\Academics\AcademicSession;
+use App\Models\Academics\SchoolClass;
+use App\Models\Students\StudentEnrollment;
+use App\Modules\Students\StudentLifecycle;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** End-of-session promotion wizard: choose class, mark repeaters/leavers, promote. */
+class PromotionController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $sessions = AcademicSession::query()->ordered()->get(['id', 'name', 'is_current', 'starts_on']);
+        $from = (int) ($request->query('from') ?: $sessions->firstWhere('is_current', true)?->id);
+        $classes = SchoolClass::query()->ordered()->where('status', 'active')->with('sections:id,class_id,name')->get();
+        $classId = (int) ($request->query('class') ?: $classes->first()?->id);
+
+        $students = $from && $classId ? StudentEnrollment::query()->where('session_id', $from)->where('class_id', $classId)->where('status', 'active')
+            ->whereHas('student', fn ($q) => $q->whereIn('status', ['active', 'inactive']))
+            ->with(['student:id,name,admission_no,father_name,status', 'section:id,name'])->orderBy('section_id')->orderBy('roll_no')->get()
+            ->map(fn ($e) => ['student_id' => $e->student_id, 'name' => $e->student?->name, 'admission_no' => $e->student?->admission_no, 'father_name' => $e->student?->father_name, 'section' => $e->section?->name, 'section_id' => $e->section_id, 'roll_no' => $e->roll_no, 'status' => $e->student?->status,
+                'placed' => StudentEnrollment::query()->where('student_id', $e->student_id)->where('session_id', '!=', $from)->whereHas('session', fn ($s) => $s->where('starts_on', '>', $sessions->firstWhere('id', $from)?->starts_on))->exists()])
+            : collect();
+
+        $current = $classes->firstWhere('id', $classId);
+        $next = $current ? $classes->first(fn ($c) => $c->numeric_level > $current->numeric_level) : null;
+
+        return Inertia::render('tenant/students/promotion', [
+            'sessions' => $sessions->map->only(['id', 'name', 'is_current']),
+            'classes' => $classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'level' => $c->numeric_level, 'sections' => $c->sections->map->only(['id', 'name'])->values()]),
+            'filters' => ['from' => $from ?: null, 'class' => $classId ?: null],
+            'suggestedTo' => ['session' => $sessions->filter(fn ($s) => $s->starts_on > ($sessions->firstWhere('id', $from)?->starts_on))->sortBy('starts_on')->first()?->id, 'class' => $next?->id],
+            'students' => $students,
+        ]);
+    }
+
+    public function store(Request $request, StudentLifecycle $lifecycle, TenantContext $tenant): RedirectResponse
+    {
+        $data = $request->validate([
+            'from_session_id' => ['required', TenantRules::exists('academic_sessions')],
+            'to_session_id' => ['required', 'different:from_session_id', TenantRules::exists('academic_sessions')],
+            'to_class_id' => ['nullable', 'integer'],
+            'to_section_id' => ['nullable', 'integer'],
+            'repeat_section_id' => ['nullable', 'integer'],
+            'date' => ['required', 'date'],
+            'decisions' => ['required', 'array', 'min:1'],
+            'decisions.*.action' => ['required', Rule::in(['promote', 'repeat', 'leave', 'graduate'])],
+            'decisions.*.section_id' => ['nullable', 'integer'],
+        ], ['to_session_id.different' => 'Promote into a different (new) session.']);
+
+        $from = AcademicSession::query()->findOrFail($data['from_session_id']);
+        $to = AcademicSession::query()->findOrFail($data['to_session_id']);
+        if ($to->starts_on <= $from->starts_on) {
+            throw ValidationException::withMessages(['to_session_id' => 'The new session must start after the current one.']);
+        }
+        $promoting = collect($data['decisions'])->contains(fn ($d) => $d['action'] === 'promote');
+        if ($promoting) {
+            $class = SchoolClass::query()->find($data['to_class_id']) ?? throw ValidationException::withMessages(['to_class_id' => 'Choose the class students move up to.']);
+            if (! $class->sections()->whereKey($data['to_section_id'])->exists()) {
+                throw ValidationException::withMessages(['to_section_id' => 'Choose a section of '.$class->name.'.']);
+            }
+        }
+
+        $counts = $lifecycle->promote($from->id, $to->id, (int) ($data['to_class_id'] ?? 0), $data['decisions'], $data['to_section_id'] ?? null, $data['repeat_section_id'] ?? null, $request->user(), $data['date']);
+        $this->toast("Done: {$counts['promoted']} promoted, {$counts['repeated']} repeating, {$counts['graduated']} graduated, {$counts['left']} left. New roll numbers were assigned.");
+
+        return redirect()->route('tenant.students.promotion', ['institution' => $tenant->require()->slug, 'from' => $from->id, 'class' => $request->input('from_class_id')]);
+    }
+}

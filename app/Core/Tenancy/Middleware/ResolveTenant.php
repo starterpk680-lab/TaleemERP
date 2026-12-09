@@ -54,6 +54,7 @@ class ResolveTenant
             'type' => $institution->type,
             'logo_url' => $institution->logoUrl(),
             'status' => $institution->status,
+            'modules' => $institution->enabledModules(),
         ]);
 
         return $next($request);

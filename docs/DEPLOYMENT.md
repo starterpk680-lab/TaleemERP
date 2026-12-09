@@ -128,3 +128,10 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 
 1. Run `bash ~/taleemerp/deploy/update.sh` — it runs the new academics migration and re-syncs permissions (staff records moved into the core module so every plan can add teachers).
 2. Nothing else to configure. Institution administrators start from the setup checklist on their dashboard.
+
+## Phase 5 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` — it runs the students/fees migration and re-syncs permissions.
+2. A new PHP package (`openspout/openspout`, Excel import/export) is installed by the `composer install` step in `update.sh`. It needs the PHP `zip`, `xmlreader` and `dom` extensions (enabled by default on Hostinger; check hPanel → PHP configuration if Excel import shows an error).
+3. Nothing else to configure. Default fee heads (Tuition, Admission, Examination, Annual) are created the first time the Fee structure page or the admission form is opened.
+

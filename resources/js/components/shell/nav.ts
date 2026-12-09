@@ -1,4 +1,4 @@
-import { BookCopy, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -9,6 +9,8 @@ export type NavItem = {
     can?: string[];
     /** Match nested URLs as active. */
     prefix?: boolean;
+    /** Only shown when the institution has this module. */
+    module?: string;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -67,6 +69,16 @@ export function tenantNav(slug: string): NavGroup[] {
                 { title: 'Class subjects', href: t('academics/class-subjects'), icon: BookCopy, can: ['subjects.view'] },
                 { title: 'Periods', href: t('academics/periods'), icon: Clock, can: ['timetable.view'] },
                 { title: 'Timetable', href: t('academics/timetable'), icon: CalendarDays, can: ['timetable.view'] },
+            ],
+        },
+        {
+            label: 'Students',
+            items: [
+                { title: 'All students', href: t('students'), icon: GraduationCap, can: ['students.view'], prefix: true },
+                { title: 'New admission', href: t('students/create'), icon: UserPlus, can: ['students.create'] },
+                { title: 'Promotion', href: t('students/promotion'), icon: ArrowUpCircle, can: ['students.promote'] },
+                { title: 'Import students', href: t('students/import'), icon: FileSpreadsheet, can: ['students.import'] },
+                { title: 'Fee structure', href: t('fees/structure'), icon: Receipt, can: ['fees.view', 'fees.structure.edit'], module: 'fees' },
             ],
         },
         {

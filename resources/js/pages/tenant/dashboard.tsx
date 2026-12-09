@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { BookOpen, CalendarDays, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, UserPlus, Users } from 'lucide-react';
 import { ActivityFeed } from '@/components/activity-feed';
 import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
 import { StatCard } from '@/components/stat-card';
@@ -8,7 +8,7 @@ import { tenantUrl } from '@/lib/urls';
 import type { ActivityItem } from '@/types';
 
 type Props = {
-    stats: Partial<Record<'staff' | 'teachers' | 'classes' | 'sections' | 'subjects' | 'users', number>>;
+    stats: Partial<Record<'students' | 'admissions' | 'staff' | 'teachers' | 'classes' | 'sections' | 'subjects' | 'users', number>>;
     session: { id: number; name: string } | null;
     activeBranch: { id: number; name: string; code: string } | null;
     branchCount: number;
@@ -16,7 +16,8 @@ type Props = {
     mySchedule: { time: string; subject: string | null; section: string | null; room: string | null }[] | null;
     today: string;
     workingToday: boolean;
-    classChart: { class: string; sections: number }[];
+    classChart: { class: string; sections?: number; boys?: number; girls?: number }[];
+    chartKind: 'students' | 'sections';
     canViewActivity: boolean;
     activity: ActivityItem[];
 };
@@ -27,6 +28,8 @@ function greeting(): string {
 }
 
 const CARDS = [
+    ['students', 'Active students', Users, 'primary', 'students'],
+    ['admissions', 'Admissions this month', UserPlus, 'success', 'students?status=all'],
     ['staff', 'Active staff', IdCard, 'primary', 'staff'],
     ['teachers', 'Teachers', GraduationCap, 'success', 'staff?role=teachers'],
     ['classes', 'Classes', School, 'secondary', 'academics/classes'],
@@ -35,7 +38,7 @@ const CARDS = [
     ['users', 'User accounts', UserCog, 'warning', 'users'],
 ] as const;
 
-export default function TenantDashboard({ stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, canViewActivity, activity }: Props) {
+export default function TenantDashboard({ stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
     const { auth, tenant } = usePage().props;
     const slug = tenant?.slug ?? '';
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
@@ -121,17 +124,17 @@ export default function TenantDashboard({ stats, session, activeBranch, branchCo
                         {classChart.length > 0 && (
                             <section className="surface-card p-5">
                                 <div className="mb-3 flex items-baseline justify-between">
-                                    <h2 className="text-h4 font-heading">Sections per class</h2>
-                                    <Link href={tenantUrl(slug, 'academics/classes')} className="text-small text-primary hover:underline">Manage</Link>
+                                    <h2 className="text-h4 font-heading">{chartKind === 'students' ? `Students per class${session ? ` · ${session.name}` : ''}` : 'Sections per class'}</h2>
+                                    <Link href={tenantUrl(slug, chartKind === 'students' ? 'students' : 'academics/classes')} className="text-small text-primary hover:underline">{chartKind === 'students' ? 'All students' : 'Manage'}</Link>
                                 </div>
-                                <ResponsiveBarChart data={classChart} xKey="class" series={[{ key: 'sections', label: 'Sections' }]} height={220} />
+                                <ResponsiveBarChart data={classChart} xKey="class" series={chartKind === 'students' ? [{ key: 'boys', label: 'Boys' }, { key: 'girls', label: 'Girls' }] : [{ key: 'sections', label: 'Sections' }]} height={220} />
                             </section>
                         )}
 
                         {!showSetup && !mySchedule && classChart.length === 0 && (
                             <section className="surface-card flex items-center gap-4 p-6">
                                 <Users className="size-8 text-primary" />
-                                <p className="text-muted-foreground">More widgets — students, attendance, fees and results — appear here as those modules are added.</p>
+                                <p className="text-muted-foreground">More widgets — attendance, fees and results — appear here as those modules are added.</p>
                             </section>
                         )}
                     </div>

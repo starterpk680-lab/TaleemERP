@@ -32,6 +32,10 @@ const map: Record<string, [string, keyof typeof tones]> = {
     paid: ['Paid', 'success'],
     manual: ['Manual', 'neutral'],
     inactive: ['Inactive', 'neutral'],
+    // students
+    withdrawn: ['Withdrawn', 'danger'],
+    transferred: ['Transferred', 'info'],
+    graduated: ['Graduated', 'primary'],
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

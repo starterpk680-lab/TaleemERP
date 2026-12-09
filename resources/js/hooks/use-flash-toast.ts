@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 
 /** Error keys that describe the whole action (not one form field); shown as toasts. */
-const GENERAL_ERRORS = ['session', 'class', 'section', 'subject', 'period', 'employee', 'user', 'role', 'staff', 'page', 'font', 'payment'];
+const GENERAL_ERRORS = ['session', 'class', 'section', 'subject', 'period', 'employee', 'user', 'role', 'staff', 'page', 'font', 'payment', 'guardian', 'student', 'students', 'action', 'head'];
 
 /** Shows server flash messages (session('toast')) and action-level errors as toasts. */
 export function useFlashToast(): void {

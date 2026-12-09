@@ -9,6 +9,7 @@ use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Employee;
+use App\Models\Students\StudentEnrollment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,9 @@ class ClassController extends Controller
         if (TimetableEntry::query()->whereIn('section_id', $class->sections()->pluck('id'))->exists()) {
             return back()->withErrors(['class' => 'This class has timetable entries. Clear its timetable first, or mark it inactive instead.']);
         }
-        // Students arrive in Phase 5; their check is added there.
+        if (StudentEnrollment::query()->where('class_id', $class->id)->exists()) {
+            return back()->withErrors(['class' => 'Students are (or were) enrolled in this class. Mark it inactive instead of deleting it.']);
+        }
         $class->delete();
         $this->toast('Class deleted.');
 

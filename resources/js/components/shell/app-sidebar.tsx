@@ -26,8 +26,10 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
     const path = url.split('?')[0];
 
     const visible = groups
-        .map((g) => ({ ...g, items: g.items.filter((i) => !i.can || can(i.can)) }))
+        .map((g) => ({ ...g, items: g.items.filter((i) => (!i.can || can(i.can)) && (!i.module || (props.tenant?.modules ?? []).includes(i.module))) }))
         .filter((g) => g.items.length > 0);
+    // A more specific item (e.g. “New admission”) wins over a prefix match (“All students”).
+    const exact = visible.some((g) => g.items.some((i) => i.href === path));
 
     return (
         <Sidebar collapsible="icon" variant="sidebar" className="border-r-0">
@@ -58,7 +60,7 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
                         <SidebarGroupLabel className="text-[11px] tracking-wider text-sidebar-foreground/50 uppercase">{group.label}</SidebarGroupLabel>
                         <SidebarMenu>
                             {group.items.map((item) => {
-                                const active = path === item.href || (item.prefix === true && path.startsWith(item.href + '/'));
+                                const active = path === item.href || (item.prefix === true && path.startsWith(item.href + '/') && !exact);
                                 return (
                                     <SidebarMenuItem key={item.href}>
                                         <SidebarMenuButton

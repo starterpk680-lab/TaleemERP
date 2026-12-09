@@ -17,6 +17,15 @@ use App\Http\Controllers\Tenant\EmployeeController;
 use App\Http\Controllers\Tenant\PortalController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
+use App\Http\Controllers\Tenant\Students\DocumentController as StudentDocumentController;
+use App\Http\Controllers\Tenant\Students\FeeProfileController;
+use App\Http\Controllers\Tenant\Students\FeeStructureController;
+use App\Http\Controllers\Tenant\Students\GuardianController;
+use App\Http\Controllers\Tenant\Students\IdCardController;
+use App\Http\Controllers\Tenant\Students\ImportExportController;
+use App\Http\Controllers\Tenant\Students\PromotionController;
+use App\Http\Controllers\Tenant\Students\StatusController as StudentStatusController;
+use App\Http\Controllers\Tenant\Students\StudentController;
 use App\Http\Controllers\Tenant\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -110,6 +119,54 @@ Route::middleware('tenant')->group(function () {
         Route::post('/roles', [RoleController::class, 'store'])->middleware('permission:roles.create')->name('roles.store');
         Route::put('/roles/{role}', [RoleController::class, 'update'])->middleware('permission:roles.edit')->whereNumber('role')->name('roles.update');
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->middleware('permission:roles.delete')->whereNumber('role')->name('roles.destroy');
+
+        // ---- Phase 5: students, families (siblings share guardians), fee profiles
+        Route::prefix('students')->name('students.')->group(function () {
+            Route::get('/', [StudentController::class, 'index'])->middleware('permission:students.view')->name('index');
+            Route::get('/create', [StudentController::class, 'create'])->middleware('permission:students.create')->name('create');
+            Route::post('/', [StudentController::class, 'store'])->middleware(['permission:students.create', 'throttle:60,1'])->name('store');
+            Route::get('/family-search', [StudentController::class, 'familySearch'])->middleware('permission:students.create|students.edit')->name('family-search');
+            Route::get('/next-roll', [StudentController::class, 'nextRoll'])->middleware('permission:students.create|students.edit')->name('next-roll');
+
+            Route::get('/import', [ImportExportController::class, 'page'])->middleware('permission:students.import')->name('import');
+            Route::get('/import/template', [ImportExportController::class, 'template'])->middleware('permission:students.import')->name('import.template');
+            Route::post('/import', [ImportExportController::class, 'upload'])->middleware(['permission:students.import', 'throttle:10,1'])->name('import.upload');
+            Route::post('/import/confirm', [ImportExportController::class, 'confirm'])->middleware(['permission:students.import', 'throttle:10,1'])->name('import.confirm');
+            Route::get('/export', [ImportExportController::class, 'export'])->middleware('permission:students.export')->name('export');
+            Route::get('/id-cards', IdCardController::class)->middleware('permission:students.id_cards')->name('id-cards');
+
+            Route::get('/promotion', [PromotionController::class, 'index'])->middleware('permission:students.promote')->name('promotion');
+            Route::post('/promotion', [PromotionController::class, 'store'])->middleware('permission:students.promote')->name('promotion.store');
+
+            Route::whereNumber('student')->group(function () {
+                Route::get('/{student}', [StudentController::class, 'show'])->middleware('permission:students.view')->name('show');
+                Route::get('/{student}/edit', [StudentController::class, 'edit'])->middleware('permission:students.edit')->name('edit');
+                Route::put('/{student}', [StudentController::class, 'update'])->middleware('permission:students.edit')->name('update');
+                Route::delete('/{student}', [StudentController::class, 'destroy'])->middleware('permission:students.delete')->name('destroy');
+                Route::post('/{student}/photo', [StudentController::class, 'photo'])->middleware('permission:students.edit')->name('photo');
+                Route::post('/{student}/class', [StudentController::class, 'changeClass'])->middleware('permission:students.edit')->name('class');
+                Route::post('/{student}/status', [StudentStatusController::class, 'update'])->middleware('permission:students.withdraw|students.transfer')->name('status');
+
+                Route::post('/{student}/documents', [StudentDocumentController::class, 'store'])->middleware('permission:students.documents')->name('documents.store');
+                Route::delete('/{student}/documents/{document}', [StudentDocumentController::class, 'destroy'])->middleware('permission:students.documents')->whereNumber('document')->name('documents.destroy');
+
+                Route::put('/{student}/fees', [FeeProfileController::class, 'update'])->middleware('permission:students.fee_profile.edit')->name('fees.update');
+                Route::delete('/{student}/fees/{profile}', [FeeProfileController::class, 'destroy'])->middleware('permission:students.fee_profile.edit')->whereNumber('profile')->name('fees.destroy');
+
+                Route::post('/{student}/family/link', [GuardianController::class, 'link'])->middleware('permission:students.edit')->name('family.link');
+                Route::put('/{student}/guardians/{guardian}', [GuardianController::class, 'update'])->middleware('permission:students.edit')->whereNumber('guardian')->name('guardians.update');
+                Route::post('/{student}/guardians/{guardian}/primary', [GuardianController::class, 'primary'])->middleware('permission:students.edit')->whereNumber('guardian')->name('guardians.primary');
+                Route::delete('/{student}/guardians/{guardian}', [GuardianController::class, 'unlink'])->middleware('permission:students.edit')->whereNumber('guardian')->name('guardians.unlink');
+                Route::post('/{student}/guardians/{guardian}/login', [GuardianController::class, 'createParentLogin'])->middleware(['module:portal', 'permission:users.create', 'throttle:10,1'])->whereNumber('guardian')->name('guardians.login');
+                Route::post('/{student}/login', [GuardianController::class, 'createStudentLogin'])->middleware(['module:portal', 'permission:users.create', 'throttle:10,1'])->name('login');
+            });
+        });
+
+        Route::get('/fees/structure', [FeeStructureController::class, 'index'])->middleware(['module:fees', 'permission:fees.view|fees.structure.edit'])->name('fees.structure');
+        Route::post('/fees/heads', [FeeStructureController::class, 'storeHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->name('fees.heads.store');
+        Route::put('/fees/heads/{head}', [FeeStructureController::class, 'updateHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.update');
+        Route::delete('/fees/heads/{head}', [FeeStructureController::class, 'destroyHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.destroy');
+        Route::put('/fees/class-defaults', [FeeStructureController::class, 'saveDefaults'])->middleware(['module:fees', 'permission:fees.structure.edit'])->name('fees.defaults');
 
         Route::post('/branch', BranchSwitchController::class)
             ->middleware('permission:branches.view|dashboard.view')->name('branch.switch');

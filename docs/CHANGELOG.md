@@ -1,5 +1,21 @@
 # Changelog
 
+## Phase 5 — Student management (9 Dec 2026)
+
+- **Families / siblings**: brothers and sisters share one family record. Parents (father, mother, guardian) are stored once and linked to every child. On the admission form, “Brother or sister already studying here?” searches by a parent’s mobile, CNIC or name, or by the other child’s name or admission number. Parents are also matched automatically: by CNIC, by mobile number, and the other parent is reused from the siblings when the name matches. “Save & add brother/sister” starts the next admission with the same parents. “Link to existing family” joins children who were admitted separately and replaces the duplicate parent record. Every profile lists the child's siblings. A correction to a parent's details shows on all their children. **One parent login covers all of a parent's children.**
+- **Admission form**: student details, passport photo (crop + compress in the browser to a 480×600 JPEG), father / mother with “not available” → guardian required, main contact, address & emergency contact, medical notes (permission-protected). The admission number is generated automatically from the Settings → Students prefix. The roll number is the next free number in the section, and the section's strength/capacity is shown. Fees are pre-filled from the class fee structure, with a per-student discount.
+- **Student list**: search (name, admission no., father, B-Form, parent mobile, roll no.), status tabs with counts, class / section / gender filters, plan usage meter, mobile cards, select students for ID cards.
+- **Profile** with tabs: Overview, Family (parents, siblings, parent logins), Academics (class history), Fees (own fee profile, change dialog with a required reason, add/stop fee, append-only fee history), Attendance (clear “not recorded yet” note until that module ships), Documents (upload/download/delete, storage limit checked) and History.
+- **Lifecycle**: mark inactive, reactivate, withdraw, transfer to another school, move to another branch, and change class/section/roll. Every action needs a reason and a date and is kept in the history. Deleting a student (only for mistakes) requires typing the admission number.
+- **Promotion wizard**: pick a session and class. Each student is promoted / repeats / passes out / left, with bulk “All:” buttons. The target session and class are suggested, new roll numbers are assigned, and students already placed in the new session are skipped.
+- **ID cards**: CR-80 size, 8 per A4, for one student, the selected students or a whole class/section.
+- **Import / export**: Excel/CSV template, an upload that checks every row (class/section, phones, CNIC/B-Form, duplicates, dates, roll numbers) with a row-by-row problem report, a preview that marks rows joining an existing family, then confirm (plan limit checked first). Export the filtered list to Excel or CSV.
+- **Fee structure** (Fees module): fee heads and class default fees per session. Changing a class fee never changes existing students' own fees.
+- **Settings → Students**: admission number prefix, require B-Form, require photo.
+- **Plan limit**: active + inactive students count; withdrawn/transferred/graduated don't. Reactivating checks the limit.
+- Dashboard: active students, admissions this month, students per class (boys/girls), and an “Admit students” setup step. Classes, sections and sessions with students can't be deleted.
+- 151 automated tests (17 new).
+
 ## Phase 4 — Institution setup, academics & users (9 Dec 2026)
 
 - **Institution dashboard**: real counts (staff, teachers, classes, sections, subjects, user accounts) shown only to users allowed to see them, a 10-step setup checklist for administrators, "My lessons today" for teachers linked to a staff record, sections-per-class chart, recent activity.

@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantRules;
 use App\Http\Controllers\Controller;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\ClassSubject;
+use App\Models\Students\StudentEnrollment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,8 +62,8 @@ class SessionController extends Controller
         if ($session->is_current) {
             return back()->withErrors(['session' => 'The current session cannot be deleted. Make another session current first.']);
         }
-        if (ClassSubject::query()->where('session_id', $session->id)->exists()) {
-            return back()->withErrors(['session' => 'This session already has subjects and timetables. It cannot be deleted.']);
+        if (ClassSubject::query()->where('session_id', $session->id)->exists() || StudentEnrollment::query()->where('session_id', $session->id)->exists()) {
+            return back()->withErrors(['session' => 'This session already has students, subjects or timetables. It cannot be deleted.']);
         }
         $session->delete();
         $this->toast('Session deleted.');
