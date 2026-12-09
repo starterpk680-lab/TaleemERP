@@ -1,0 +1,50 @@
+name: Build release branch
+
+# Hostinger shared hosting has no Node.js, so compiled assets (public/build)
+# are built here and published to the `release` branch, which the server
+# pulls. Runs after CI succeeds on main, or manually.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-branch
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Publish to release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          SRC=$(git rev-parse --short HEAD)
+          git checkout --orphan release-tmp
+          sed -i '\#^/public/build$#d' .gitignore
+          git rm -r -q --cached . && git add -A
+          git reset -q -- node_modules
+          git commit -q -m "release: build of ${SRC}"
+          git push -f origin HEAD:release
