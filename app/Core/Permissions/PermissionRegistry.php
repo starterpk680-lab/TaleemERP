@@ -55,6 +55,8 @@ class PermissionRegistry
                 ...self::crud('users', 'users'),
                 'users.permissions' => 'Manage individual user permissions',
                 ...self::crud('roles', 'roles'),
+                // Basic staff directory is core (teachers must exist to be assigned); salaries are in HR & Payroll.
+                ...self::crud('employees', 'staff records'),
                 'audit.view' => 'View audit log',
                 'billing.view' => 'View subscription & billing',
                 'billing.pay' => 'Submit subscription payments',
@@ -107,7 +109,6 @@ class PermissionRegistry
                 'accounts.reports' => 'Accounts reports',
             ],
             'payroll' => [
-                ...self::crud('employees', 'employees'),
                 'employees.salary.view' => 'View salaries',
                 'employees.salary.edit' => 'Change salaries',
                 'payroll.view' => 'View payroll',

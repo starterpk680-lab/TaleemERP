@@ -75,6 +75,13 @@ return Application::configure(basePath: dirname(__DIR__))
             prepend: ResolveTenant::class,
         );
 
+        // The active branch must be known before route-model binding too, so
+        // branch-level records from another branch resolve to 404.
+        $middleware->appendToPriorityList(
+            after: AuthenticatesRequests::class,
+            append: ResolveBranch::class,
+        );
+
         $middleware->redirectGuestsTo(function (Request $request) {
             $tenant = app(TenantContext::class)->get();
 

@@ -66,6 +66,8 @@ class HandleInertiaRequests extends Middleware
             })(),
             'flash' => [
                 'toast' => fn () => $request->session()->get('toast'),
+                // One-time display of a new or reset password (never stored in plain text).
+                'credentials' => fn () => $request->session()->get('credentials'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

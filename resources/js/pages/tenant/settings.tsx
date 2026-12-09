@@ -1,0 +1,221 @@
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Plus, Trash2 } from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
+import { FormField } from '@/components/form/form-field';
+import { NativeSelect } from '@/components/form/native-select';
+import { PageHeader } from '@/components/page-header';
+import { SectionCard } from '@/components/section-card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { useBreadcrumbs } from '@/lib/page-meta';
+import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
+
+type Settings = {
+    academic: { working_days: number[]; school_starts: string; school_ends: string; week_starts: number };
+    receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
+    fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number };
+    grading: { pass_percentage: number; scale: { grade: string; min: number }[] };
+    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean };
+    notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean };
+};
+type Props = {
+    profile: { name: string; type: string; email: string | null; phone: string | null; city: string | null; address: string | null; logo: string | null; slug: string };
+    settings: Settings;
+    types: Record<string, string>;
+    days: Record<string, string>;
+    canEdit: boolean;
+};
+
+type GroupForm<T> = { data: T; setData: <F extends keyof T>(key: F, value: T[F]) => void; errors: Record<string, string>; processing: boolean; put: (url: string, options?: object) => void };
+
+function useGroup<K extends keyof Settings>(slug: string, group: K, initial: Settings[K]) {
+    const form = useForm(initial as never) as unknown as GroupForm<Settings[K]>;
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        form.put(tenantUrl(slug, `settings/${group}`), { preserveScroll: true });
+    };
+    return { form, submit };
+}
+
+function Toggle({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+    return (
+        <label className={cn('flex items-center justify-between gap-4 rounded-lg border p-3 text-small', disabled && 'opacity-60')}>
+            <span><span className="font-medium">{label}</span>{hint && <span className="block text-muted-foreground">{hint}</span>}</span>
+            <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
+        </label>
+    );
+}
+
+function Save({ processing, canEdit }: { processing: boolean; canEdit: boolean }): ReactNode {
+    return canEdit ? <div className="flex justify-end pt-2"><Button type="submit" loading={processing}>Save</Button></div> : null;
+}
+
+export default function InstitutionSettings({ profile, settings, types, days, canEdit }: Props) {
+    useBreadcrumbs([{ title: 'Institution' }, { title: 'Settings' }]);
+    const { tenant } = usePage().props;
+    const slug = tenant?.slug ?? profile.slug;
+
+    const prof = useForm({ name: profile.name, type: profile.type, email: profile.email ?? '', phone: profile.phone ?? '', city: profile.city ?? '', address: profile.address ?? '' });
+    const academic = useGroup(slug, 'academic', settings.academic);
+    const receipts = useGroup(slug, 'receipts', settings.receipts);
+    const fees = useGroup(slug, 'fees', settings.fees);
+    const grading = useGroup(slug, 'grading', settings.grading);
+    const attendance = useGroup(slug, 'attendance', settings.attendance);
+    const notifications = useGroup(slug, 'notifications', settings.notifications);
+    const err = (f: { errors: Record<string, string> }, k: string) => f.errors[k];
+
+    return (
+        <>
+            <Head title="Settings" />
+            <div className="space-y-6">
+                <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
+                <Tabs defaultValue="profile">
+                    <TabsList className="h-auto flex-wrap justify-start">
+                        {['profile', 'academic', 'receipts', 'fees', 'grading', 'attendance', 'notifications'].map((t) => (
+                            <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t}</TabsTrigger>
+                        ))}
+                    </TabsList>
+
+                    <TabsContent value="profile">
+                        <SectionCard title="Profile" description="Shown on receipts, report cards, timetables and your sign-in page.">
+                            <form onSubmit={(e) => { e.preventDefault(); prof.put(tenantUrl(slug, 'settings/profile'), { preserveScroll: true }); }} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
+                                    <FormField label="Institution name" htmlFor="s_name" error={prof.errors.name} required><Input id="s_name" value={prof.data.name} onChange={(e) => prof.setData('name', e.target.value)} /></FormField>
+                                    <FormField label="Type" htmlFor="s_type" error={prof.errors.type}>
+                                        <NativeSelect id="s_type" value={prof.data.type} onChange={(e) => prof.setData('type', e.target.value)}>{Object.entries(types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect>
+                                    </FormField>
+                                    <FormField label="Phone" htmlFor="s_phone" error={prof.errors.phone} hint="03XX XXXXXXX or +92 3XX XXXXXXX"><Input id="s_phone" type="tel" value={prof.data.phone} onChange={(e) => prof.setData('phone', e.target.value)} /></FormField>
+                                    <FormField label="Email" htmlFor="s_email" error={prof.errors.email}><Input id="s_email" type="email" value={prof.data.email} onChange={(e) => prof.setData('email', e.target.value)} /></FormField>
+                                    <FormField label="City" htmlFor="s_city" error={prof.errors.city}><Input id="s_city" value={prof.data.city} onChange={(e) => prof.setData('city', e.target.value)} /></FormField>
+                                    <FormField label="Address" htmlFor="s_addr" error={prof.errors.address} className="sm:col-span-2"><Textarea id="s_addr" value={prof.data.address} onChange={(e) => prof.setData('address', e.target.value)} className="min-h-16" /></FormField>
+                                </fieldset>
+                                <div className="flex items-center justify-between gap-3">
+                                    <Link href={tenantUrl(slug, 'settings/branding')} className="flex items-center gap-3 text-small text-primary hover:underline">
+                                        {profile.logo ? <img src={profile.logo} alt="" className="size-9 rounded-lg border bg-white object-contain" /> : null} Change logo
+                                    </Link>
+                                    {canEdit && <Button type="submit" loading={prof.processing}>Save</Button>}
+                                </div>
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="academic">
+                        <SectionCard title="School day" description="Working days are used by the timetable and attendance.">
+                            <form onSubmit={academic.submit} className="grid gap-5" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-5">
+                                    <div>
+                                        <p className="mb-2 text-small font-medium">Working days</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            {Object.entries(days).map(([d, label]) => {
+                                                const on = academic.form.data.working_days.includes(Number(d));
+                                                return (
+                                                    <button key={d} type="button" aria-pressed={on} onClick={() => academic.form.setData('working_days', on ? academic.form.data.working_days.filter((x) => x !== Number(d)) : [...academic.form.data.working_days, Number(d)])} className={cn('h-10 w-14 rounded-lg border text-small font-medium transition-colors', on ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                                                        {label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        {err(academic.form, 'working_days') && <p className="mt-1 text-small text-destructive">{err(academic.form, 'working_days')}</p>}
+                                    </div>
+                                    <div className="grid gap-4 sm:grid-cols-3">
+                                        <FormField label="School starts" htmlFor="a_s" error={err(academic.form, 'school_starts')}><Input id="a_s" type="time" value={academic.form.data.school_starts} onChange={(e) => academic.form.setData('school_starts', e.target.value)} /></FormField>
+                                        <FormField label="School ends" htmlFor="a_e" error={err(academic.form, 'school_ends')}><Input id="a_e" type="time" value={academic.form.data.school_ends} onChange={(e) => academic.form.setData('school_ends', e.target.value)} /></FormField>
+                                        <FormField label="Week starts on" htmlFor="a_w">
+                                            <NativeSelect id="a_w" value={String(academic.form.data.week_starts)} onChange={(e) => academic.form.setData('week_starts', Number(e.target.value))}><option value="1">Monday</option><option value="6">Saturday</option><option value="7">Sunday</option></NativeSelect>
+                                        </FormField>
+                                    </div>
+                                </fieldset>
+                                <Save processing={academic.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="receipts">
+                        <SectionCard title="Fee receipts" description="Used when fee collection starts (Fees module).">
+                            <form onSubmit={receipts.submit} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
+                                    <FormField label="Receipt number prefix" htmlFor="r_p" error={err(receipts.form, 'prefix')} hint={`Receipts will look like ${receipts.form.data.prefix}00001`}><Input id="r_p" value={receipts.form.data.prefix} onChange={(e) => receipts.form.setData('prefix', e.target.value.toUpperCase())} /></FormField>
+                                    <FormField label="Paper size" htmlFor="r_s" error={err(receipts.form, 'paper_size')}>
+                                        <NativeSelect id="r_s" value={receipts.form.data.paper_size} onChange={(e) => receipts.form.setData('paper_size', e.target.value as Settings['receipts']['paper_size'])}><option value="a4">A4</option><option value="a5">A5 (half page)</option><option value="thermal">Thermal (80 mm)</option></NativeSelect>
+                                    </FormField>
+                                    <FormField label="Footer text" htmlFor="r_f" error={err(receipts.form, 'footer')} className="sm:col-span-2"><Textarea id="r_f" value={receipts.form.data.footer} maxLength={300} onChange={(e) => receipts.form.setData('footer', e.target.value)} className="min-h-16" /></FormField>
+                                    <div className="sm:col-span-2"><Toggle label="Show remaining balance on receipts" checked={receipts.form.data.show_balance} onChange={(v) => receipts.form.setData('show_balance', v)} /></div>
+                                </fieldset>
+                                <Save processing={receipts.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="fees">
+                        <SectionCard title="Fee rules" description="Defaults for monthly fees. Each student's own fee is set on their profile.">
+                            <form onSubmit={fees.submit} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
+                                    <FormField label="Monthly due day" htmlFor="f_d" error={err(fees.form, 'due_day')} hint="Fees are due on this day each month (1–28)."><Input id="f_d" type="number" min={1} max={28} value={fees.form.data.due_day} onChange={(e) => fees.form.setData('due_day', Number(e.target.value))} /></FormField>
+                                    <FormField label="Late fee" htmlFor="f_t" error={err(fees.form, 'late_fee_type')}>
+                                        <NativeSelect id="f_t" value={fees.form.data.late_fee_type} onChange={(e) => fees.form.setData('late_fee_type', e.target.value as Settings['fees']['late_fee_type'])}><option value="none">No late fee</option><option value="fixed">Fixed amount once</option><option value="per_day">Amount per day late</option></NativeSelect>
+                                    </FormField>
+                                    {fees.form.data.late_fee_type !== 'none' && (
+                                        <>
+                                            <FormField label={fees.form.data.late_fee_type === 'fixed' ? 'Late fee (PKR)' : 'Per day (PKR)'} htmlFor="f_a" error={err(fees.form, 'late_fee_amount')}><Input id="f_a" type="number" min={0} value={fees.form.data.late_fee_amount} onChange={(e) => fees.form.setData('late_fee_amount', Number(e.target.value))} /></FormField>
+                                            {fees.form.data.late_fee_type === 'per_day' && <FormField label="Maximum late fee (PKR, 0 = no limit)" htmlFor="f_m" error={err(fees.form, 'late_fee_max')}><Input id="f_m" type="number" min={0} value={fees.form.data.late_fee_max} onChange={(e) => fees.form.setData('late_fee_max', Number(e.target.value))} /></FormField>}
+                                        </>
+                                    )}
+                                </fieldset>
+                                <Save processing={fees.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="grading">
+                        <SectionCard title="Default grading" description="Used for results and report cards. Grades are matched from the top: a student gets the first grade whose minimum they reach.">
+                            <form onSubmit={grading.submit} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4">
+                                    <FormField label="Pass percentage" htmlFor="g_p" error={err(grading.form, 'pass_percentage')} className="max-w-48"><Input id="g_p" type="number" min={1} max={100} value={grading.form.data.pass_percentage} onChange={(e) => grading.form.setData('pass_percentage', Number(e.target.value))} /></FormField>
+                                    <div className="overflow-hidden rounded-lg border">
+                                        <div className="grid grid-cols-[1fr_1fr_auto] gap-2 bg-muted/60 px-3 py-2 text-small font-medium"><span>Grade</span><span>Minimum %</span><span className="w-9" /></div>
+                                        {grading.form.data.scale.map((row, i) => (
+                                            <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 border-t px-3 py-2">
+                                                <Input aria-label={`Grade ${i + 1}`} value={row.grade} maxLength={5} onChange={(e) => grading.form.setData('scale', grading.form.data.scale.map((r, j) => (j === i ? { ...r, grade: e.target.value } : r)))} />
+                                                <Input aria-label={`Minimum for grade ${i + 1}`} type="number" min={0} max={100} value={row.min} onChange={(e) => grading.form.setData('scale', grading.form.data.scale.map((r, j) => (j === i ? { ...r, min: Number(e.target.value) } : r)))} />
+                                                <Button type="button" variant="ghost" size="icon" aria-label="Remove grade" disabled={grading.form.data.scale.length <= 2} onClick={() => grading.form.setData('scale', grading.form.data.scale.filter((_, j) => j !== i))}><Trash2 /></Button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {Object.entries(grading.form.errors).filter(([k]) => k.startsWith('scale')).slice(0, 1).map(([k, v]) => <p key={k} className="text-small text-destructive">{v}</p>)}
+                                    {canEdit && grading.form.data.scale.length < 15 && <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => grading.form.setData('scale', [...grading.form.data.scale, { grade: '', min: 0 }])}><Plus /> Add grade</Button>}
+                                </fieldset>
+                                <Save processing={grading.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="attendance">
+                        <SectionCard title="Attendance">
+                            <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
+                                <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
+                                <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
+                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Needs SMS to be enabled and configured." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
+                                <Save processing={attendance.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="notifications">
+                        <SectionCard title="Notifications" description="Messages are only sent once a provider is configured in the Communication module.">
+                            <form onSubmit={notifications.submit} className="grid gap-3" noValidate>
+                                <Toggle disabled={!canEdit} label="SMS messages" hint="Fee reminders, absence alerts and notices by SMS." checked={notifications.form.data.sms_enabled} onChange={(v) => notifications.form.setData('sms_enabled', v)} />
+                                <Toggle disabled label="WhatsApp messages" hint="Coming later." checked={false} onChange={() => undefined} />
+                                <Toggle disabled={!canEdit} label="Monthly fee reminders" checked={notifications.form.data.fee_reminders} onChange={(v) => notifications.form.setData('fee_reminders', v)} />
+                                <Save processing={notifications.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+                </Tabs>
+            </div>
+        </>
+    );
+}

@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { BookCopy, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -55,13 +55,35 @@ export function adminNav(): NavGroup[] {
 }
 
 export function tenantNav(slug: string): NavGroup[] {
+    const t = (path: string) => tenantUrl(slug, path);
     return [
-        { label: 'Overview', items: [{ title: 'Dashboard', href: tenantUrl(slug, 'dashboard'), icon: LayoutDashboard, can: ['dashboard.view'] }] },
+        { label: 'Overview', items: [{ title: 'Dashboard', href: t('dashboard'), icon: LayoutDashboard, can: ['dashboard.view'] }] },
         {
-            label: 'Account',
+            label: 'Academics',
             items: [
-                { title: 'Subscription', href: tenantUrl(slug, 'billing'), icon: CreditCard, can: ['billing.view'] },
-                { title: 'Logo & branding', href: tenantUrl(slug, 'settings/branding'), icon: Paintbrush, can: ['settings.view', 'settings.edit'] },
+                { title: 'Sessions', href: t('academics/sessions'), icon: CalendarRange, can: ['sessions.view'] },
+                { title: 'Classes & sections', href: t('academics/classes'), icon: School, can: ['classes.view'] },
+                { title: 'Subjects', href: t('academics/subjects'), icon: BookOpen, can: ['subjects.view'] },
+                { title: 'Class subjects', href: t('academics/class-subjects'), icon: BookCopy, can: ['subjects.view'] },
+                { title: 'Periods', href: t('academics/periods'), icon: Clock, can: ['timetable.view'] },
+                { title: 'Timetable', href: t('academics/timetable'), icon: CalendarDays, can: ['timetable.view'] },
+            ],
+        },
+        {
+            label: 'People',
+            items: [
+                { title: 'Staff', href: t('staff'), icon: IdCard, can: ['employees.view'] },
+                { title: 'User accounts', href: t('users'), icon: Users, prefix: true, can: ['users.view'] },
+                { title: 'Roles', href: t('roles'), icon: ShieldCheck, can: ['roles.view'] },
+            ],
+        },
+        {
+            label: 'Institution',
+            items: [
+                { title: 'Settings', href: t('settings'), icon: Settings, can: ['settings.view', 'settings.edit'] },
+                { title: 'Branches', href: t('branches'), icon: Building2, can: ['branches.view', 'branches.edit'] },
+                { title: 'Logo & branding', href: t('settings/branding'), icon: Paintbrush, can: ['settings.view', 'settings.edit'] },
+                { title: 'Subscription', href: t('billing'), icon: CreditCard, can: ['billing.view'] },
                 { title: 'My account', href: '/account', icon: UserCog },
             ],
         },
