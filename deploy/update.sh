@@ -11,6 +11,12 @@ php artisan down --retry=15 || true
 git fetch origin release
 git reset --hard origin/release
 
+if [ ! -f public/build/manifest.json ]; then
+  echo "✗ This release has no compiled assets (public/build). Not updating the website."
+  php artisan up
+  exit 1
+fi
+
 # Hostinger disables proc_open, so Composer cannot run its post-install scripts.
 composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts
 php artisan package:discover --ansi
