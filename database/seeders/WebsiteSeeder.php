@@ -1,0 +1,404 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Cms\CmsFaq;
+use App\Models\Cms\CmsMenuItem;
+use App\Models\Cms\CmsPage;
+use App\Modules\Cms\SectionTypes;
+use App\Support\Marketing\HomeContent;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Starting content for the public website. Everything here is editable in
+ * Super Admin → Website. Pages that already exist are never overwritten, so
+ * running this again (it runs on every deploy) only adds what is missing.
+ *
+ * Honesty rules: no customer counts, testimonials, awards or statistics.
+ */
+class WebsiteSeeder extends Seeder
+{
+    public function run(): void
+    {
+        DB::transaction(function () {
+            foreach ($this->pages() as $slug => $page) {
+                if (CmsPage::query()->where('slug', $slug)->exists()) {
+                    continue;
+                }
+                $model = new CmsPage(['slug' => $slug, 'title' => $page['title'], 'meta_title' => $page['meta_title'] ?? null, 'meta_description' => $page['meta_description'], 'status' => CmsPage::PUBLISHED, 'in_sitemap' => true]);
+                $model->is_system = true;
+                $model->save();
+
+                foreach ($page['sections'] as $i => [$type, $content]) {
+                    $model->sections()->create(['type' => $type, 'content' => SectionTypes::sanitize($type, $content), 'sort_order' => $i, 'is_visible' => true]);
+                }
+            }
+
+            if (! CmsFaq::query()->exists()) {
+                foreach ($this->faqs() as $i => [$category, $q, $a, $home]) {
+                    CmsFaq::query()->create(['category' => $category, 'question' => $q, 'answer' => $a, 'on_home' => $home, 'sort_order' => $i]);
+                }
+            }
+
+            if (! CmsMenuItem::query()->exists()) {
+                $this->menus();
+            }
+        });
+    }
+
+    private function cta(string $title = 'Bring your school management into one organised system.', ?string $text = null): array
+    {
+        return ['cta', [
+            'title' => $title,
+            'text' => $text ?? 'Spend less time managing paperwork and more time focusing on education. Discover a simpler way to manage your institution with TaleemERP.',
+            'show_wordmark' => true, 'show_register' => true, 'show_contact' => true, 'show_whatsapp' => true, 'show_login' => true,
+        ]];
+    }
+
+    private function header(string $eyebrow, string $title, string $text, ?array $primary = null, ?array $secondary = null): array
+    {
+        return ['page_header', ['eyebrow' => $eyebrow, 'title' => $title, 'text' => $text, 'primary' => $primary ?? ['label' => 'Get Started', 'url' => '/register'], 'secondary' => $secondary ?? ['label' => 'Request a Quote', 'url' => '/pricing']]];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function pages(): array
+    {
+        $c = HomeContent::all();
+        $features = ['feature_grid', [
+            'eyebrow' => 'Features', 'title' => 'Everything you need to manage your institution',
+            'text' => 'Twelve connected modules cover the work of a school day — from the admission desk to the accounts office and the exam hall. Use the ones you need; they all share the same student and staff records.',
+            'items' => $c['features'], 'button' => ['label' => 'Explore all features in detail', 'url' => '/features'],
+        ]];
+        $showcases = ['showcases', [
+            'eyebrow' => 'A closer look', 'title' => 'Built around the work your staff do every day', 'text' => 'Here is how the most-used modules work in practice, and what they replace.',
+            'items' => array_map(fn ($s) => ['anchor' => $s['id'], 'icon' => $s['icon'], 'eyebrow' => $s['eyebrow'], 'title' => $s['title'], 'text' => $s['text'], 'points' => $s['points'], 'visual' => $s['mock']], $c['showcases']),
+        ]];
+        $solutions = ['solutions', [
+            'eyebrow' => 'Solutions', 'title' => 'Designed for the way educational institutions work',
+            'text' => 'A primary school, a subject academy and a two-room tuition centre all work differently. TaleemERP adapts to each — without turning into a complicated enterprise system.',
+            'items' => array_map(fn ($s) => ['anchor' => $s['id'], ...array_intersect_key($s, array_flip(['icon', 'title', 'lead', 'text', 'points']))], $c['solutions']),
+        ]];
+        $steps = fn (string $style = 'dark') => ['steps', [
+            'eyebrow' => 'How it works', 'title' => 'Get your institution organised in a few simple steps',
+            'text' => 'Every institution is reviewed personally, so you get a properly configured account from the first day.', 'style' => $style, 'items' => $c['steps'],
+        ]];
+        $plans = ['plans', [
+            'eyebrow' => 'Plans', 'title' => 'A plan for every size of institution',
+            'text' => 'Every institution is different, so we prepare a quote that fits your number of students, staff and branches. Choose a plan to request yours — there is no obligation.',
+            'note' => 'Every plan starts with a free trial after your account is approved. Payments are accepted by JazzCash, Easypaisa or bank transfer.',
+            'button_label' => 'Request a Quote',
+        ]];
+        $faqHome = ['faq', ['eyebrow' => 'FAQ', 'title' => 'Frequently asked questions', 'text' => 'Answers to what school owners and administrators usually ask before getting started.', 'source' => 'home', 'show_contact' => true]];
+        $contact = ['contact', [
+            'eyebrow' => 'Contact', 'title' => 'Talk to the TaleemERP team',
+            'text' => 'Tell us about your institution and what you would like to organise. We will get back to you, usually within one working day.',
+            'form_title' => 'Send us a message', 'success' => 'Thank you — your message has been received. We will contact you soon.',
+        ]];
+        $testimonials = ['testimonials', ['eyebrow' => 'Testimonials', 'title' => 'What institutions say', 'text' => '', 'limit' => 6]];
+
+        return [
+            'home' => [
+                'title' => 'Home',
+                'meta_title' => 'TaleemERP · School & Academy Management Software for Pakistan',
+                'meta_description' => 'Manage admissions, students, attendance, examinations, fees, staff and payroll in one simple system. Built for schools, academies, coaching centres and tuition centres in Pakistan.',
+                'sections' => [
+                    ['hero', [
+                        'badge' => 'For schools, academies, coaching & tuition centres',
+                        'title' => 'Everything your school needs.', 'highlight' => 'All in one simple system.',
+                        'text' => 'Manage admissions, students, teachers, attendance, examinations, fee collection, payroll and everyday school operations from one platform. TaleemERP helps schools and academies simplify administration, reduce paperwork and stay organised.',
+                        'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', 'Access your school\'s information from anywhere'],
+                        'primary' => ['label' => 'Get Started', 'url' => '/register'], 'secondary' => ['label' => 'Explore Features', 'url' => '#features'],
+                        'show_signin' => true, 'visual' => 'dashboard',
+                        'modules' => [['icon' => 'graduation-cap', 'label' => 'Students'], ['icon' => 'calendar-check', 'label' => 'Attendance'], ['icon' => 'wallet', 'label' => 'Fees'], ['icon' => 'file-text', 'label' => 'Exams'], ['icon' => 'banknote', 'label' => 'Payroll'], ['icon' => 'house', 'label' => 'Parent portal']],
+                    ]],
+                    ['problems', [
+                        'eyebrow' => 'Why TaleemERP exists', 'title' => 'Less paperwork. Better organisation. Smarter school management.',
+                        'text' => 'Most small schools and academies in Pakistan run on dedicated people, a few registers and a lot of spreadsheets. It works — until the institution grows, a register goes missing, or someone asks how much fee is still outstanding.',
+                        'text2' => 'TaleemERP was built to bring those everyday tasks together. Information is entered once and used everywhere: a student admitted today appears in attendance, fee collection and examinations without being typed again.',
+                        'callout_title' => 'Built for smaller institutions', 'callout_text' => 'No expensive enterprise features you will never use. Start with the essentials and switch on more as you need them.',
+                        'list_title' => 'Challenges we hear about every day', 'items' => $c['problems'],
+                        'solution_title' => 'One organised platform instead', 'solution_text' => 'Students, attendance, fees, exams, staff and payroll live in one connected system — with reports that are always up to date and permissions that keep each person to their own work.',
+                    ]],
+                    $features, $showcases, $solutions, $steps(),
+                    ['benefits', ['eyebrow' => 'Benefits', 'title' => 'What changes when everything is in one place', 'text' => 'The value is not in having more software. It is in the hours your administrator gets back, the fees that no longer slip through, and the answers you can find without opening a single register.', 'show_sample' => true, 'items' => $c['benefits']]],
+                    ['dashboard_preview', ['eyebrow' => 'Reports & analytics', 'title' => 'One dashboard. Complete control.', 'text' => 'Enrolment, attendance and fee collection are calculated from your everyday records, so the figures are always current. Switch any report between a chart and a table, filter it, and export it when you need to share it.', 'items' => [['icon' => 'file-spreadsheet', 'title' => 'Export anywhere', 'text' => 'PDF for printing, Excel and CSV for your own analysis.'], ['icon' => 'search', 'title' => 'Filter what matters', 'text' => 'By date range, class, section or branch.'], ['icon' => 'printer', 'title' => 'Print-ready', 'text' => 'Registers, defaulter lists and summaries formatted for paper.']]]],
+                    ['reasons', ['eyebrow' => 'Why TaleemERP', 'title' => 'A practical choice for growing institutions', 'text' => 'TaleemERP focuses on doing the everyday jobs of a school well, in a way your whole team can learn quickly.', 'items' => $c['reasons']]],
+                    $plans, $testimonials, $faqHome, $contact, $this->cta(),
+                ],
+            ],
+            'features' => [
+                'title' => 'Features', 'meta_title' => 'Features · TaleemERP',
+                'meta_description' => 'Student management, admissions, attendance, fees, examinations, staff, payroll, parent and student portals, reports and communication — all connected in TaleemERP.',
+                'sections' => [
+                    $this->header('Features', 'Every module your institution needs, connected', 'Students, attendance, fees, examinations, staff and payroll share one set of records, so information is entered once and used everywhere.', null, ['label' => 'See how it works', 'url' => '/how-it-works']),
+                    [$features[0], [...$features[1], 'button' => ['label' => 'Request a Quote', 'url' => '/pricing']]],
+                    $showcases, $this->cta('See TaleemERP working for your institution.'),
+                ],
+            ],
+            'solutions' => [
+                'title' => 'Solutions', 'meta_title' => 'Solutions for schools, academies, coaching and tuition centres · TaleemERP',
+                'meta_description' => 'TaleemERP adapts to schools, academies, coaching centres and tuition centres — with individual fees, attendance, exams and portals for each kind of institution.',
+                'sections' => [
+                    $this->header('Solutions', 'One system that fits the way you teach', 'Whether you run a school with classes and sections, or an academy where every student takes different subjects, TaleemERP works the way your institution already works.'),
+                    $solutions,
+                    ['image_text', ['eyebrow' => 'Grows with you', 'title' => 'From one campus to several branches', 'text' => 'Start with a single campus. When you open another branch, the TaleemERP team adds it to your account and you can switch between branches, compare them, and keep staff to the branches they work in.', 'points' => ['Branch-wise students, staff, fees and reports', 'Staff can be limited to their own branch', 'Owner sees every branch from one dashboard'], 'visual' => 'dashboard', 'reverse' => false, 'button' => ['label' => 'Request a Quote', 'url' => '/pricing']]],
+                    $this->cta(),
+                ],
+            ],
+            'for-schools' => [
+                'title' => 'For Schools', 'meta_title' => 'School Management Software · TaleemERP',
+                'meta_description' => 'Admissions, class-wise attendance, individual monthly fees, term examinations, report cards and a parent portal — school management software built for Pakistan.',
+                'sections' => [
+                    $this->header('For schools', 'School management, from admission to report card', 'Run admissions, class-wise attendance, monthly fees and term examinations for every section — with report cards parents can understand and a portal they can check from their phone.'),
+                    ['image_text', ['eyebrow' => 'Students & admissions', 'title' => 'Every student\'s record in one place', 'text' => 'Admission forms capture everything once — B-Form number, parent and guardian details, previous school and documents. Admission and roll numbers are generated automatically, and the student appears in attendance, fees and exams straight away.', 'points' => ['Class and section structure for the whole school', 'Guardian option when a parent is unavailable', 'Promotions at the end of the session, with history kept'], 'visual' => 'students', 'reverse' => false]],
+                    ['image_text', ['eyebrow' => 'Examinations', 'title' => 'Term exams and report cards without the late nights', 'text' => 'Teachers enter marks for their subjects; TaleemERP calculates totals, percentages, grades and positions, and prepares report cards with attendance and remarks. Question papers can include Urdu text.', 'points' => ['Grading rules set once for the school', 'Class positions calculated automatically', 'Printable report cards with your logo'], 'visual' => 'exams', 'reverse' => true]],
+                    ['feature_grid', ['eyebrow' => 'Made for schools', 'title' => 'What schools use most', 'text' => 'The tools that save the most time in a typical school year.', 'items' => [
+                        ['icon' => 'wallet', 'title' => 'Individual monthly fees', 'text' => 'Class fees are only a starting point. Siblings, scholarships and special cases each keep their own fee, with history.', 'points' => ['Partial and advance payments', 'Defaulter lists by class']],
+                        ['icon' => 'calendar-check', 'title' => 'Class attendance from a phone', 'text' => 'Class teachers mark attendance in under a minute, and the office sees the whole school\'s attendance immediately.', 'points' => ['Monthly registers ready to print', 'Long absences noticed early']],
+                        ['icon' => 'house', 'title' => 'Parent portal', 'text' => 'Parents see their own children\'s attendance, fees, results and notices — reducing calls to the office.', 'points' => ['One login for all children', 'Works in any phone browser']],
+                        ['icon' => 'layers', 'title' => 'Timetables', 'text' => 'Build weekly timetables for each section and avoid teacher clashes.', 'points' => ['Class and teacher views', 'Printable']],
+                        ['icon' => 'id-card', 'title' => 'Staff & payroll', 'text' => 'Teacher records, individual salaries, advances, leave and monthly payroll with payslips.', 'points' => ['Salary history with reasons', 'Payslips to print']],
+                        ['icon' => 'shield-check', 'title' => 'Roles & permissions', 'text' => 'Principal, accountant, teachers and receptionist each see only what their role allows.', 'points' => ['Custom permissions per person', 'Important changes are logged']],
+                    ], 'button' => ['label' => 'See all features', 'url' => '/features']]],
+                    $this->cta('Ready to organise your school?'),
+                ],
+            ],
+            'for-academies' => [
+                'title' => 'For Academies', 'meta_title' => 'Academy & Coaching Centre Management Software · TaleemERP',
+                'meta_description' => 'Subject-wise enrolment, individual fees, frequent tests and attendance for academies, coaching and tuition centres in Pakistan.',
+                'sections' => [
+                    $this->header('For academies & coaching centres', 'Built for subject-based teaching and flexible fees', 'Students join at different times, take different subjects and pay different fees. TaleemERP keeps each student\'s own plan, so nothing has to be squeezed into a school-style structure.'),
+                    ['image_text', ['eyebrow' => 'Fees', 'title' => 'Every student on their own fee plan', 'text' => 'Two students in the same batch can pay different amounts for different subjects. Record monthly fees, partial payments and discounts, print receipts and see exactly who still owes — for any month.', 'points' => ['Individual fees with full change history', 'Monthly fee reminders you can send', 'Daily and monthly collection reports'], 'visual' => 'fees', 'reverse' => false]],
+                    ['image_text', ['eyebrow' => 'Tests & attendance', 'title' => 'Frequent tests, quick results', 'text' => 'Create regular tests, enter marks quickly and follow each student\'s progress over time. Mark batch attendance from your phone at the start of each class.', 'points' => ['Result history per student', 'Question papers you can reuse', 'Attendance for each batch'], 'visual' => 'attendance', 'reverse' => true]],
+                    ['feature_grid', ['eyebrow' => 'Made for academies', 'title' => 'Simple tools for small teams', 'text' => 'Use only the modules you need — nothing extra to learn.', 'items' => [
+                        ['icon' => 'user-plus', 'title' => 'Quick enrolment', 'text' => 'Add a student in a minute with the subjects they take and the fee they pay.', 'points' => ['Phone numbers in any format', 'Import from a spreadsheet']],
+                        ['icon' => 'receipt', 'title' => 'Receipts with balances', 'text' => 'Print or share a receipt showing what was paid and what remains.', 'points' => ['Your logo on every receipt', 'Reprints marked as duplicate']],
+                        ['icon' => 'target', 'title' => 'Test series', 'text' => 'Run weekly or monthly tests and keep every result.', 'points' => ['Quick marks entry', 'Progress over time']],
+                        ['icon' => 'users', 'title' => 'Teacher accounts', 'text' => 'Give teachers access to their own batches only.', 'points' => ['Attendance and marks', 'No access to fees unless allowed']],
+                        ['icon' => 'chart-column', 'title' => 'Income at a glance', 'text' => 'Fee collection and expenses in simple charts and tables.', 'points' => ['Export to Excel or PDF', 'Filter by month']],
+                        ['icon' => 'smartphone', 'title' => 'Runs on your phone', 'text' => 'Everything works in a mobile browser — no app to install.', 'points' => ['Mobile-first attendance', 'Fee collection on the go']],
+                    ]]],
+                    $this->cta('Make your academy easier to run.'),
+                ],
+            ],
+            'how-it-works' => [
+                'title' => 'How It Works', 'meta_title' => 'How TaleemERP works · Register, get approved, start your free trial',
+                'meta_description' => 'Register your institution, get approved by the TaleemERP team, start your free trial and set up classes, staff and students.',
+                'sections' => [
+                    $this->header('How it works', 'From registration to your first fee receipt', 'Every institution is reviewed personally, so you get a properly configured account from the first day.'),
+                    $steps('light'),
+                    ['feature_grid', ['eyebrow' => 'After approval', 'title' => 'What to expect', 'text' => 'Clear, simple rules — with your data always kept safe.', 'items' => [
+                        ['icon' => 'timer', 'title' => 'Free trial after approval', 'text' => 'Your trial starts on the day your account is approved, not the day you apply, so you never lose trial days waiting.', 'points' => []],
+                        ['icon' => 'bell', 'title' => 'Reminders before renewal', 'text' => 'You will see a clear countdown and receive reminders before your subscription ends.', 'points' => []],
+                        ['icon' => 'credit-card', 'title' => 'Pay the way you prefer', 'text' => 'Pay by JazzCash, Easypaisa or bank transfer and upload the receipt from your dashboard. Access is extended once it is verified.', 'points' => []],
+                        ['icon' => 'shield-check', 'title' => 'Your data is never deleted', 'text' => 'If a payment is late, your account becomes read-only for a few days and is then paused — but your records are never deleted because of non-payment.', 'points' => []],
+                        ['icon' => 'settings', 'title' => 'Set up at your pace', 'text' => 'Add classes, subjects, staff and students in the order that suits you. Existing records can be imported from a spreadsheet.', 'points' => []],
+                        ['icon' => 'message-circle', 'title' => 'Help when you need it', 'text' => 'Contact the TaleemERP team by phone, WhatsApp or email if you get stuck.', 'points' => []],
+                    ]]],
+                    $this->cta('Start with a free trial after approval.'),
+                ],
+            ],
+            'pricing' => [
+                'title' => 'Pricing', 'meta_title' => 'Plans & Request a Quote · TaleemERP',
+                'meta_description' => 'TaleemERP plans for small, growing and multi-branch institutions. Request a quote for your institution — every plan starts with a free trial after approval.',
+                'sections' => [
+                    $this->header('Pricing', 'Request a quote for your institution', 'We do not use one-size-fits-all prices. Tell us about your institution and we will prepare a quote based on your students, staff and branches.', ['label' => 'Register your institution', 'url' => '/register'], ['label' => 'Contact us', 'url' => '/contact']),
+                    $plans,
+                    ['faq', ['eyebrow' => 'Billing', 'title' => 'Questions about plans and payments', 'text' => '', 'source' => 'all', 'show_contact' => true, 'category' => 'Plans & billing']],
+                    $this->cta('Not sure which plan fits?', 'Tell us about your institution and we will recommend the right plan — there is no obligation.'),
+                ],
+            ],
+            'about' => [
+                'title' => 'About Us', 'meta_title' => 'About TaleemERP',
+                'meta_description' => 'TaleemERP is school and academy management software built for small and medium-sized institutions in Pakistan.',
+                'sections' => [
+                    $this->header('About us', 'Making school administration simpler', 'TaleemERP is school and academy management software built for small and medium-sized institutions in Pakistan.', ['label' => 'Contact us', 'url' => '/contact'], ['label' => 'Explore features', 'url' => '/features']),
+                    ['rich_text', ['eyebrow' => 'Our purpose', 'title' => 'Why we built TaleemERP', 'width' => 'narrow', 'body' => "Most schools, academies and tuition centres in Pakistan are run by dedicated people with very little time. Administration is often spread across registers, notebooks and spreadsheets — and as an institution grows, keeping track of students, fees, attendance and results becomes harder every month.\n\nTaleemERP brings those everyday tasks into one organised system. Information is entered once and used everywhere, so staff spend less time on paperwork and more time on education.\n\n## What we believe\n\n- **Simple beats complicated.** Screens use plain language and are designed for staff who are not computer experts.\n- **Every student and employee is different.** Individual fees and individual salaries are part of the design, not an afterthought.\n- **Your data belongs to you.** Each institution's records are kept separate, and they are never deleted because a payment is late.\n- **It should work on a phone.** Many tasks happen in classrooms and corridors, not only in the office.\n\n## Who it is for\n\nTaleemERP is designed for schools, academies, coaching centres and tuition centres — from a single campus with a handful of staff to institutions with several branches."]],
+                    ['reasons', ['eyebrow' => 'Why TaleemERP', 'title' => 'A practical choice for growing institutions', 'text' => '', 'items' => $c['reasons']]],
+                    $this->cta(),
+                ],
+            ],
+            'contact' => [
+                'title' => 'Contact Us', 'meta_title' => 'Contact TaleemERP',
+                'meta_description' => 'Contact the TaleemERP team about school or academy management software for your institution.',
+                'sections' => [
+                    $this->header('Contact us', 'We would like to hear from you', 'Questions about TaleemERP, a quote for your institution, or help with your account — send us a message and we will reply soon.', ['label' => 'Request a Quote', 'url' => '/pricing'], ['label' => 'Read the FAQ', 'url' => '/faq']),
+                    $contact,
+                ],
+            ],
+            'faq' => [
+                'title' => 'FAQ', 'meta_title' => 'Frequently Asked Questions · TaleemERP',
+                'meta_description' => 'Answers to common questions about TaleemERP: features, fees, payroll, portals, plans, payments, trials and data security.',
+                'sections' => [
+                    $this->header('FAQ', 'Frequently asked questions', 'Everything school owners and administrators usually ask before getting started.', ['label' => 'Contact us', 'url' => '/contact'], ['label' => 'Get Started', 'url' => '/register']),
+                    ['faq', ['eyebrow' => '', 'title' => '', 'text' => '', 'source' => 'all', 'show_contact' => true]],
+                    $this->cta(),
+                ],
+            ],
+            'privacy' => [
+                'title' => 'Privacy Policy', 'meta_title' => 'Privacy Policy · TaleemERP',
+                'meta_description' => 'How TaleemERP collects, uses and protects personal information.',
+                'sections' => [
+                    ['page_header', ['eyebrow' => 'Legal', 'title' => 'Privacy Policy', 'text' => 'How TaleemERP collects, uses and protects personal information.', 'primary' => ['label' => '', 'url' => ''], 'secondary' => ['label' => '', 'url' => '']]],
+                    ['rich_text', ['eyebrow' => '', 'title' => '', 'width' => 'narrow', 'body' => $this->privacy()]],
+                ],
+            ],
+            'terms' => [
+                'title' => 'Terms and Conditions', 'meta_title' => 'Terms and Conditions · TaleemERP',
+                'meta_description' => 'The terms that apply to using TaleemERP.',
+                'sections' => [
+                    ['page_header', ['eyebrow' => 'Legal', 'title' => 'Terms and Conditions', 'text' => 'The terms that apply to using TaleemERP.', 'primary' => ['label' => '', 'url' => ''], 'secondary' => ['label' => '', 'url' => '']]],
+                    ['rich_text', ['eyebrow' => '', 'title' => '', 'width' => 'narrow', 'body' => $this->terms()]],
+                ],
+            ],
+        ];
+    }
+
+    /** @return list<array{string, string, string, bool}> */
+    private function faqs(): array
+    {
+        $general = array_map(fn ($f) => ['General', $f['q'], $f['a'], true], HomeContent::faqs());
+
+        return [
+            ...$general,
+            ['Plans & billing', 'Why are prices not shown on the website?', 'Institutions differ a lot in size, number of branches and the modules they need. Instead of fixed prices, we prepare a quote that fits your institution. Request a quote from the Pricing page and we will contact you.', false],
+            ['Plans & billing', 'When does the free trial start?', 'Your free trial starts on the day the TaleemERP team approves your account — not the day you apply — so no trial days are lost while your application is reviewed.', false],
+            ['Plans & billing', 'How can we pay?', 'Payments are accepted by JazzCash, Easypaisa or bank transfer. After paying, upload the receipt and transaction ID from the Subscription page in your dashboard. Your access is extended once the payment is verified.', false],
+            ['Plans & billing', 'What happens if our subscription ends?', 'You will see reminders and a countdown before it ends. After the end date, your account becomes read-only for a few days so you can still view your records, and is then paused until payment is received. Your data is never deleted because of non-payment.', false],
+            ['Plans & billing', 'Can we change our plan later?', 'Yes. If you need more students, staff accounts or branches, contact us and your plan can be changed. Branches are added for you by the TaleemERP team.', false],
+            ['Security & data', 'Is our data kept separate from other institutions?', 'Yes. Every request is checked on the server so that users can only see the records of their own institution, and staff can be limited to their own branch and permissions.', false],
+            ['Security & data', 'Who can see our records?', 'Only the people you give accounts to, with the permissions you choose. Parents and students see only their own information. Important changes are recorded in an activity log.', false],
+        ];
+    }
+
+    private function menus(): void
+    {
+        $add = function (string $location, string $label, string $url, array $extra = [], ?int $parent = null, int $order = 0): CmsMenuItem {
+            return CmsMenuItem::query()->create(['location' => $location, 'label' => $label, 'url' => $url, 'parent_id' => $parent, 'sort_order' => $order, ...$extra]);
+        };
+
+        $features = $add('header', 'Features', '/features', [], null, 1);
+        foreach (array_filter(HomeContent::nav()['features'], fn ($item) => $item['href'] !== '#features') as $i => $item) {
+            $add('header', $item['title'], '/features'.($item['href'] === '#features' ? '' : $item['href']), ['icon' => $item['icon'], 'description' => $item['text']], $features->id, $i);
+        }
+        $solutions = $add('header', 'Solutions', '/solutions', [], null, 2);
+        foreach ([['For schools', '/for-schools', 'school', 'Classes, sections, fees and results'], ['For academies', '/for-academies', 'presentation', 'Subjects, batches and flexible fees'], ['Coaching centres', '/solutions#solution-coaching', 'target', 'Test series and performance tracking'], ['Tuition centres', '/solutions#solution-tuition', 'notebook-pen', 'Simple records for small teams']] as $i => [$l, $u, $ic, $d]) {
+            $add('header', $l, $u, ['icon' => $ic, 'description' => $d], $solutions->id, $i);
+        }
+        foreach ([['How It Works', '/how-it-works'], ['Pricing', '/pricing'], ['About Us', '/about'], ['Contact', '/contact']] as $i => [$l, $u]) {
+            $add('header', $l, $u, [], null, $i + 3);
+        }
+
+        foreach ([['All features', '/features'], ['Student management', '/features#feature-students'], ['Fee management', '/features#feature-fees'], ['Attendance', '/features#feature-attendance'], ['Examinations', '/features#feature-exams'], ['Staff & payroll', '/features#feature-payroll']] as $i => [$l, $u]) {
+            $add('footer_platform', $l, $u, [], null, $i);
+        }
+        foreach ([['For schools', '/for-schools'], ['For academies', '/for-academies'], ['Coaching centres', '/solutions#solution-coaching'], ['Tuition centres', '/solutions#solution-tuition']] as $i => [$l, $u]) {
+            $add('footer_solutions', $l, $u, [], null, $i);
+        }
+        foreach ([['About Us', '/about'], ['How It Works', '/how-it-works'], ['Pricing', '/pricing'], ['FAQ', '/faq'], ['Contact Us', '/contact']] as $i => [$l, $u]) {
+            $add('footer_company', $l, $u, [], null, $i);
+        }
+        foreach ([['Privacy Policy', '/privacy'], ['Terms and Conditions', '/terms']] as $i => [$l, $u]) {
+            $add('footer_legal', $l, $u, [], null, $i);
+        }
+    }
+
+    private function privacy(): string
+    {
+        return <<<'MD'
+_Last updated: December 2026_
+
+This Privacy Policy explains how TaleemERP ("we", "us") handles personal information when you visit our website or use the TaleemERP school management platform.
+
+## Information we collect
+
+- **Website enquiries.** When you submit a registration application, a quote request or a contact message, we collect the details you provide, such as your name, institution, city, phone number and email address.
+- **Institution accounts.** When an institution uses TaleemERP, its authorised users enter information about students, guardians, staff, attendance, fees, examinations and payroll. The institution controls this information; we store and process it on the institution's behalf to provide the service.
+- **Technical information.** We record limited technical data such as sign-in times, IP address and browser type to keep accounts secure, and an activity log of important changes.
+
+## How we use information
+
+- To review applications, prepare quotes and respond to messages.
+- To provide, secure and support the TaleemERP platform.
+- To send service messages such as account approval, password links, payment confirmations and subscription reminders.
+
+We do not sell personal information, and we do not use institution data for advertising.
+
+## Sharing
+
+Information is shared only with service providers that help us run TaleemERP (for example web hosting, email and SMS delivery), and only as needed to provide the service, or when required by law.
+
+## Data separation and security
+
+Each institution's records are kept separate. Every request is checked on the server so that users can only access their own institution's data, according to their permissions. Passwords are stored in encrypted (hashed) form.
+
+## Retention
+
+Institution data is retained while the institution has an account with us. Records are not deleted because of late payment. An institution may request export or deletion of its data by contacting us.
+
+## Cookies
+
+We use essential cookies to keep you signed in, protect forms and remember your light/dark display preference. We do not use advertising cookies.
+
+## Your choices
+
+You may ask us to correct or delete personal information you submitted through the website. Students, parents and staff should contact their institution first, as the institution controls their records.
+
+## Contact
+
+For privacy questions, please use the [contact page](/contact).
+
+## Changes
+
+We may update this policy from time to time. The date at the top shows when it was last changed.
+MD;
+    }
+
+    private function terms(): string
+    {
+        return <<<'MD'
+_Last updated: December 2026_
+
+These Terms and Conditions apply to the TaleemERP website and platform. By registering an institution or using TaleemERP, you agree to them.
+
+## Accounts and approval
+
+Institutions apply to register through the website. Accounts are created only after review and approval by the TaleemERP team. We may decline an application. The institution owner is responsible for the accounts created for their staff, students and parents, and for keeping passwords secure.
+
+## Free trial
+
+Each approved institution receives a free trial. The trial starts on the date of approval.
+
+## Subscriptions and payments
+
+Prices are agreed with each institution through a quote. Payments are made by the methods shown in the dashboard (such as JazzCash, Easypaisa or bank transfer) and are verified manually before the subscription is extended.
+
+If a subscription is not renewed by its end date, the account becomes read-only for a short grace period and is then paused until payment is received. **Your data is not deleted because of non-payment.**
+
+## Acceptable use
+
+You agree not to misuse the platform, attempt to access another institution's data, interfere with its security, or use it for unlawful purposes. We may suspend accounts that break these terms.
+
+## Your data
+
+The institution owns the information it enters into TaleemERP and is responsible for having the right to collect and store it. We process it only to provide the service, as described in our [Privacy Policy](/privacy).
+
+## Availability and changes
+
+We work to keep TaleemERP available and secure, but the service is provided "as is" and may occasionally be unavailable for maintenance. Features may change as the platform develops.
+
+## Limitation of liability
+
+To the extent permitted by law, TaleemERP is not liable for indirect or consequential losses arising from use of the platform.
+
+## Governing law
+
+These terms are governed by the laws of Pakistan.
+
+## Contact
+
+Questions about these terms can be sent through our [contact page](/contact).
+MD;
+    }
+}

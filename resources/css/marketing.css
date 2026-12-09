@@ -157,3 +157,32 @@ html:not(.js) .mk-pop { opacity: 1; transform: none; }
     .mk-float, .mk-live, .mk-panel { animation: none !important; }
     .mk-dropdown, .mk-mobile, .mk-collapse, .mk-collapse > div > * { transition: none !important; }
 }
+
+/* ---- Forms on public pages ---- */
+.mk-input {
+    @apply h-11 w-full rounded-xl border bg-background px-3.5 text-[0.95rem] font-normal text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/70;
+}
+.mk-input:focus { @apply border-primary ring-[3px] ring-primary/20; }
+textarea.mk-input { height: auto; }
+
+/* ---- Quote dialog ---- */
+.mk-dialog[open] { animation: mk-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.mk-dialog[open]::backdrop { animation: mk-fade-in 0.2s ease; }
+@keyframes mk-dialog-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+@keyframes mk-fade-in { from { opacity: 0; } }
+
+/* ---- Article text (About, Privacy, Terms) ---- */
+.mk-prose { @apply text-[1.02rem] leading-[1.75] text-foreground/90; }
+.mk-prose > * + * { margin-top: 1.1em; }
+.mk-prose h2 { @apply mt-10 font-heading text-2xl font-bold tracking-tight text-foreground; }
+.mk-prose h3 { @apply mt-8 font-heading text-xl font-semibold text-foreground; }
+.mk-prose ul { @apply list-disc space-y-2 pl-6 marker:text-primary; }
+.mk-prose ol { @apply list-decimal space-y-2 pl-6; }
+.mk-prose a { @apply font-medium text-primary underline underline-offset-2; }
+.mk-prose strong { @apply font-semibold text-foreground; }
+.mk-prose em { @apply text-muted-foreground; }
+.mk-prose blockquote { @apply border-l-4 border-primary/40 pl-4 text-muted-foreground; }
+
+@media (prefers-reduced-motion: reduce) {
+    .mk-dialog[open], .mk-dialog[open]::backdrop { animation: none; }
+}

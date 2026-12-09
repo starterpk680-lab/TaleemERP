@@ -51,6 +51,10 @@ return [
         'document' => ['extensions' => ['pdf', 'jpg', 'jpeg', 'png'], 'max_kb' => 5120],
         'import' => ['extensions' => ['csv', 'xlsx'], 'max_kb' => 10240],
         'logo' => ['extensions' => ['png', 'jpg', 'jpeg', 'webp'], 'max_kb' => 1024],
+        // Public website (served from /media/{uuid}, platform files only)
+        'cms' => ['extensions' => ['jpg', 'jpeg', 'png', 'webp'], 'max_kb' => 3072],
+        'brand' => ['extensions' => ['png', 'webp', 'jpg', 'jpeg'], 'max_kb' => 1024],
+        'font' => ['extensions' => ['woff2'], 'max_kb' => 1024],
     ],
 
     /*

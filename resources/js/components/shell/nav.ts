@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, CreditCard, FileText, House, Layers, LayoutDashboard, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Building2, ClipboardList, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -33,8 +33,19 @@ export function adminNav(): NavGroup[] {
             ],
         },
         {
+            label: 'Website',
+            items: [
+                { title: 'Pages', href: adminUrl('website/pages'), icon: Globe, prefix: true, can: ['platform.cms.manage'] },
+                { title: 'FAQs', href: adminUrl('website/faqs'), icon: MessagesSquare, can: ['platform.cms.manage'] },
+                { title: 'Testimonials', href: adminUrl('website/testimonials'), icon: MessageSquareQuote, can: ['platform.cms.manage'] },
+                { title: 'Menus', href: adminUrl('website/menus'), icon: Menu, can: ['platform.cms.manage'] },
+                { title: 'Inbox', href: adminUrl('website/messages'), icon: Inbox, can: ['platform.cms.manage'] },
+            ],
+        },
+        {
             label: 'System',
             items: [
+                { title: 'Appearance', href: adminUrl('appearance'), icon: Paintbrush, can: ['platform.appearance.edit'] },
                 { title: 'Settings', href: adminUrl('settings'), icon: Settings, can: ['platform.settings.edit'] },
                 { title: 'UI kit', href: adminUrl('ui-kit'), icon: Palette },
                 { title: 'My account', href: '/account', icon: UserCog },
@@ -50,6 +61,7 @@ export function tenantNav(slug: string): NavGroup[] {
             label: 'Account',
             items: [
                 { title: 'Subscription', href: tenantUrl(slug, 'billing'), icon: CreditCard, can: ['billing.view'] },
+                { title: 'Logo & branding', href: tenantUrl(slug, 'settings/branding'), icon: Paintbrush, can: ['settings.view', 'settings.edit'] },
                 { title: 'My account', href: '/account', icon: UserCog },
             ],
         },

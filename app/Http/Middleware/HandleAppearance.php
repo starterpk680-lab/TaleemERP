@@ -16,6 +16,13 @@ class HandleAppearance
     public function handle(Request $request, Closure $next): Response
     {
         $tokens = $this->appearance->tokens();
+
+        // "Preview" in Appearance settings: unsaved tokens for this admin's session only.
+        $preview = $request->hasSession() ? $request->session()->get('appearance.preview') : null;
+        if (is_array($preview) && $request->user()?->hasPermission('platform.appearance.edit')) {
+            $tokens = AppearanceService::normalize($preview) + ['_version' => 'preview'];
+            View::share('appearancePreview', true);
+        }
         $default = $tokens['theme']['default'];
         $cookie = $request->cookie('appearance');
         $mode = $tokens['theme']['allow_toggle'] && in_array($cookie, ['light', 'dark', 'system'], true) ? $cookie : $default;

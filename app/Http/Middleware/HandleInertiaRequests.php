@@ -3,7 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Core\Appearance\AppearanceService;
+use App\Core\Branding\Branding;
 use App\Core\Phone\PhoneNumber;
+use App\Core\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -47,6 +49,20 @@ class HandleInertiaRequests extends Middleware
                 $tokens = app(AppearanceService::class)->tokens();
 
                 return ['allow_toggle' => $tokens['theme']['allow_toggle'], 'default' => $tokens['theme']['default']];
+            })(),
+            'branding' => fn () => (function () use ($request, $user) {
+                $urls = app(Branding::class)->urls();
+                $tokens = app(AppearanceService::class)->tokens();
+                $institution = $user?->institution_id ? app(TenantContext::class)->get() : null;
+
+                return [
+                    'on_light' => $urls['on_light'],
+                    'on_dark' => $urls['on_dark'],
+                    // The sidebar background decides which platform logo is readable on it.
+                    'sidebar_dark' => AppearanceService::isDark($tokens['light']['sidebar']),
+                    'institution_logo' => $institution?->logoUrl(),
+                    'preview' => $request->hasSession() && $request->session()->has('appearance.preview'),
+                ];
             })(),
             'flash' => [
                 'toast' => fn () => $request->session()->get('toast'),

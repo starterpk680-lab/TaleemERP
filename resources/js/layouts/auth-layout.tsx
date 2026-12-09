@@ -26,7 +26,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 <div className="pointer-events-none absolute -right-24 -bottom-40 size-[26rem] rounded-full bg-secondary/30 blur-[120px]" />
 
                 <Link href="/" className="relative z-10 w-fit text-white">
-                    <Logo />
+                    <Logo onDark />
                 </Link>
 
                 <div className="relative z-10 -mx-6 h-36 text-white xl:h-44">

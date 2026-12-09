@@ -24,6 +24,7 @@ class FileStorage
         'webp' => ['image/webp'],
         'pdf' => ['application/pdf'],
         'csv' => ['text/csv', 'text/plain', 'application/csv'],
+        'woff2' => ['font/woff2', 'application/font-woff2', 'application/octet-stream'],
         'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
     ];
 
@@ -38,6 +39,10 @@ class FileStorage
 
         if (! in_array($extension, $rules['extensions'], true) || ! in_array($mime, self::MIME_MAP[$extension] ?? [], true)) {
             throw ValidationException::withMessages([$field => 'This file type is not allowed.']);
+        }
+
+        if ($extension === 'woff2' && file_get_contents($file->getRealPath(), false, null, 0, 4) !== 'wOF2') {
+            throw ValidationException::withMessages([$field => 'This is not a valid WOFF2 font file.']);
         }
 
         if ($file->getSize() > $rules['max_kb'] * 1024) {

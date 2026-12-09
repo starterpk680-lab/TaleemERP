@@ -1,4 +1,6 @@
+import { usePage } from '@inertiajs/react';
 import { cn } from '@/lib/utils';
+import type { SharedProps } from '@/types';
 
 export function LogoMark({ className }: { className?: string }) {
     return (
@@ -17,7 +19,21 @@ export function LogoMark({ className }: { className?: string }) {
     );
 }
 
-export function Logo({ className, subtitle }: { className?: string; subtitle?: string }) {
+/**
+ * Platform logo. Uses the logo uploaded in Appearance → Branding when there is
+ * one (the dark-background version on dark surfaces), otherwise the built-in mark.
+ */
+export function Logo({ className, subtitle, onDark = false }: { className?: string; subtitle?: string; onDark?: boolean }) {
+    const branding = usePage<SharedProps>().props.branding;
+    const src = onDark ? branding?.on_dark : branding?.on_light;
+    if (src) {
+        return (
+            <span className={cn('grid gap-0.5', className)}>
+                <img src={src} alt="TaleemERP" className="h-9 w-auto max-w-[11rem] object-contain object-left" />
+                {subtitle && <span className="truncate text-[11px] font-medium text-muted-foreground">{subtitle}</span>}
+            </span>
+        );
+    }
     return (
         <span className={cn('flex items-center gap-2.5', className)}>
             <LogoMark />

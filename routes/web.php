@@ -11,11 +11,18 @@ use App\Http\Controllers\Auth\WelcomeController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MediaController;
+use App\Http\Controllers\Public\ContactController;
+use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\QuotationController;
 use App\Http\Controllers\Public\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/', [PageController::class, 'home'])->name('home');
+Route::get('/sitemap.xml', [PageController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
+Route::get('/media/{uuid}', [MediaController::class, 'show'])->where('uuid', '[0-9a-z]{26}')->name('media.show');
+Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:public-forms')->name('contact.store');
 
 Route::get('/media/institutions/{institution}/logo', [BrandingController::class, 'institutionLogo'])
     ->where('institution', '[a-z0-9-]+')
@@ -71,3 +78,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/files/{uuid}', [FileController::class, 'show'])->name('files.show');
     });
 });
+
+/*
+| CMS pages (/features, /pricing, /privacy, …). Registered last so every
+| application route above takes priority. Reserved words are never pages.
+*/
+Route::get('/{slug}', [PageController::class, 'show'])
+    ->where('slug', '(?!(?:admin|app|api|login|logout|register|account|files|media|welcome|password|email|dashboard|request-quote|impersonation|build|storage|up)$)[a-z0-9][a-z0-9-]{0,78}')
+    ->name('page');

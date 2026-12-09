@@ -21,9 +21,10 @@
         <style id="taleem-tokens">{!! $tokenCss ?? '' !!}</style>
         <style>html{background-color:var(--background)}</style>
 
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        @php $brand = app(\App\Core\Branding\Branding::class)->urls(); @endphp
+        <link rel="icon" href="{{ $brand['favicon_url'] }}" type="{{ $brand['favicon_type'] }}">
+        @empty($brand['favicon'])<link rel="icon" href="/favicon.ico" sizes="any">@endempty
+        <link rel="apple-touch-icon" href="{{ $brand['favicon'] ?? '/apple-touch-icon.png' }}">
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
