@@ -7,16 +7,20 @@ use Illuminate\Support\Facades\Schedule;
 
 /*
 | Hostinger cron (every minute):
-|   php /home/USER/domains/DOMAIN/taleemerp/artisan schedule:run >> /dev/null 2>&1
-| There are no long-running workers on shared hosting, so the queue is
-| drained in short bursts by the scheduler.
+|   /usr/bin/php ~/taleemerp/artisan schedule:run
+|
+| Hostinger disables proc_open, so scheduled work runs IN-PROCESS via
+| Schedule::call() + Artisan::call() (Schedule::command() would spawn a
+| child process and fail). There are no long-running workers on shared
+| hosting, so the queue is drained in short bursts.
 */
-Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
+Schedule::call(fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--max-time' => 50, '--tries' => 3]))
+    ->name('drain-queue')
     ->everyMinute()
     ->withoutOverlapping(5);
 
-Schedule::command('queue:prune-failed --hours=720')->daily();
-Schedule::command('auth:clear-resets')->everyFifteenMinutes();
+Schedule::call(fn () => Artisan::call('queue:prune-failed', ['--hours' => 720]))->name('prune-failed-jobs')->daily();
+Schedule::call(fn () => Artisan::call('auth:clear-resets'))->name('clear-password-resets')->everyFifteenMinutes();
 
 Artisan::command('taleem:sync-permissions', function () {
     $count = app(PermissionSynchronizer::class)->sync();

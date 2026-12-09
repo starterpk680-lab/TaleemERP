@@ -11,13 +11,15 @@ php artisan down --retry=15 || true
 git fetch origin release
 git reset --hard origin/release
 
-composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+# Hostinger disables proc_open, so Composer cannot run its post-install scripts.
+composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts
+php artisan package:discover --ansi
 php artisan migrate --force
 php artisan taleem:sync-permissions
 
 # Public files (index.php in public_html is the Hostinger version and is kept).
-rsync -a --delete --exclude='index.php' --exclude='.htaccess' --exclude='.well-known' --exclude='media' public/ "$WEB/" 2>/dev/null \
-  || { cp -r public/. "$WEB/"; cp deploy/public_html-index.php "$WEB/index.php"; }
+rm -rf "$WEB/build"
+cp -r public/. "$WEB/"
 cp deploy/public_html-index.php "$WEB/index.php"
 cp public/.htaccess "$WEB/.htaccess"
 
