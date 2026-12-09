@@ -21,7 +21,7 @@
     <style id="taleem-tokens">{!! $tokenCss ?? '' !!}</style>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/app.css', 'resources/js/islands/home.tsx'])
     <style>
         .reveal{opacity:0;transform:translateY(14px);transition:opacity .6s cubic-bezier(.22,1,.36,1),transform .6s cubic-bezier(.22,1,.36,1)}
         .reveal.in{opacity:1;transform:none}
@@ -52,7 +52,10 @@
                         <span class="size-1.5 rounded-full bg-primary"></span> Built for schools, academies & coaching centres in Pakistan
                     </span>
                     <h1 class="font-heading text-4xl leading-[1.08] font-bold tracking-tight sm:text-5xl lg:text-6xl">
-                        Run your whole institution from <span class="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">one simple system</span>.
+                        Run your
+                        <span id="hero-rotating" class="inline-flex rounded-xl bg-primary px-3 py-0.5 text-primary-foreground sm:px-4"
+                              data-words='["school","academy","coaching centre","tuition centre"]'>school</span>
+                        <br class="hidden sm:block"> from <span class="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">one simple system</span>.
                     </h1>
                     <p class="max-w-xl text-lg text-muted-foreground">Admissions, individual fee plans, attendance, exams, payroll and parent portals: fast on any phone and simple enough for every staff member.</p>
 
@@ -130,6 +133,15 @@
                         </article>
                     @endforeach
                 </div>
+            </div>
+        </section>
+        <section class="relative overflow-hidden bg-sidebar py-16 text-white sm:py-20">
+            <div class="bg-grid pointer-events-none absolute inset-0 opacity-[0.07]"></div>
+            <div class="pointer-events-none absolute left-1/2 top-1/2 size-[36rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/30 blur-[120px]"></div>
+            <div class="relative mx-auto max-w-6xl px-5 text-center">
+                <p class="reveal text-sm font-medium tracking-wide text-accent uppercase">One platform · every campus</p>
+                <div id="brand-wordmark" class="reveal mx-auto mt-4 h-32 w-full max-w-4xl sm:h-48" role="img" aria-label="TaleemERP"></div>
+                <p class="reveal mx-auto mt-4 max-w-xl text-sm text-white/70">Move your cursor over the letters, or drag them. From admissions to report cards, every part of your institution fits together.</p>
             </div>
         </section>
     </main>

@@ -1,10 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
 import { m } from 'motion/react';
 import { BookOpenCheck, ShieldCheck, Smartphone } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Logo, LogoMark } from '@/components/brand/logo';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { useFlashToast } from '@/hooks/use-flash-toast';
+
+const BrandWordmark = lazy(() => import('@/components/brand/brand-wordmark'));
 
 const points = [
     { icon: BookOpenCheck, title: 'One place for your whole school', text: 'Students, fees, attendance, exams and staff — connected.' },
@@ -26,6 +28,12 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 <Link href="/" className="relative z-10 w-fit text-white">
                     <Logo />
                 </Link>
+
+                <div className="relative z-10 -mx-6 h-36 text-white xl:h-44">
+                    <Suspense fallback={null}>
+                        <BrandWordmark className="h-full w-full" fontSize={120} color="#ffffff" />
+                    </Suspense>
+                </div>
 
                 <div className="relative z-10 max-w-md space-y-8">
                     <m.h2 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="text-h2 font-heading leading-tight text-white">
