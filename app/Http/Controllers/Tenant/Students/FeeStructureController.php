@@ -8,6 +8,7 @@ use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
+use App\Models\Fees\Scholarship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ class FeeStructureController extends Controller
             'classes' => SchoolClass::query()->ordered()->where('status', 'active')->get(['id', 'name']),
             'amounts' => $defaults->mapWithKeys(fn ($d) => [$d->class_id.'-'.$d->fee_head_id => (float) $d->amount]),
             'canEdit' => $request->user()->hasPermission('fees.structure.edit'),
+            'scholarships' => Scholarship::query()->orderBy('name')->get()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'discount_type' => $s->discount_type, 'discount_value' => (float) $s->discount_value, 'fee_head_ids' => $s->fee_head_ids ?? [], 'is_active' => $s->is_active, 'label' => $s->label(), 'students' => DB::table('student_scholarships')->where('scholarship_id', $s->id)->count()]),
         ]);
     }
 

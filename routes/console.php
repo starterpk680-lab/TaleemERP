@@ -1,7 +1,10 @@
 <?php
 
 use App\Core\Permissions\PermissionSynchronizer;
+use App\Core\Tenancy\TenantContext;
+use App\Models\Institution;
 use App\Models\User;
+use App\Modules\Fees\InvoiceService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -23,6 +26,19 @@ Schedule::call(fn () => Artisan::call('queue:prune-failed', ['--hours' => 720]))
 Schedule::call(fn () => Artisan::call('auth:clear-resets'))->name('clear-password-resets')->everyFifteenMinutes();
 Schedule::call(fn () => Artisan::call('taleem:sync-subscriptions'))->name('sync-subscriptions')->hourly()->withoutOverlapping(30);
 Schedule::call(fn () => Artisan::call('taleem:subscription-notices'))->name('subscription-notices')->dailyAt('04:00'); // 09:00 Pakistan time
+
+Schedule::call(fn () => Artisan::call('taleem:late-fees'))->name('late-fees')->dailyAt('19:30'); // 00:30 Pakistan time
+
+Artisan::command('taleem:late-fees', function () {
+    $count = 0;
+    Institution::query()->where('status', 'active')->each(function ($institution) use (&$count) {
+        if (! $institution->hasModule('fees')) {
+            return;
+        }
+        $count += app(TenantContext::class)->runAs($institution, fn () => app(InvoiceService::class)->applyLateFees($institution));
+    });
+    $this->info("Late fee updated on {$count} invoices.");
+})->purpose('Apply the late fee rule to overdue fee invoices');
 
 Artisan::command('taleem:sync-permissions', function () {
     $count = app(PermissionSynchronizer::class)->sync();

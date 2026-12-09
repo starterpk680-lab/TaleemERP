@@ -1,6 +1,6 @@
 import { localToday } from '@/lib/dates';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowRightLeft, CalendarCheck, Download, FileText, IdCard, KeyRound, Link2, MoreHorizontal, Pencil, Phone, Plus, Star, Trash2, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
+import { HandCoins, MessageCircle, Printer, ArrowRightLeft, CalendarCheck, Download, FileText, IdCard, KeyRound, Link2, MoreHorizontal, Pencil, Phone, Plus, Star, Trash2, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { DescriptionList } from '@/components/data/description-list';
 import { EmptyState } from '@/components/empty-state';
@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { FeeMessageDialog } from '@/components/fees/fee-message-dialog';
 import { CredentialsCard } from '@/components/users/credentials-card';
 import { formatDate, formatMoney, humanize } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
@@ -38,8 +39,16 @@ type Props = {
     enrollments: { id: number; session: string; class: string; roll_no: number | null; status: string; enrolled_on: string | null; left_on: string | null }[];
     guardians: G[]; siblings: FamilyChild[]; documents: Doc[]; documentTypes: Record<string, string>; fees: Fee[] | null; feeHistory: FeeHist[]; feeHeads: FeeHeadOption[]; history: Hist[];
     attendance: { session: string | null; totals: AttTotals; months: (AttTotals & { month: string })[]; recent: { date: string; status: string; remark: string | null }[] } | null;
+    ledger: Ledger | null;
     classes: ClassOption[]; transferBranches: { id: number; name: string; classes: ClassOption[] }[];
     can: { edit: boolean; delete: boolean; documents: boolean; withdraw: boolean; transfer: boolean; fees: boolean; idCard: boolean; logins: boolean; create: boolean };
+};
+type Ledger = {
+    balance: number;
+    invoices: { id: number; invoice_no: string; title: string; due_date: string; total: number; paid: number; balance: number; status: string; overdue: boolean }[];
+    payments: { receipt_no: string; receipt_group: string; paid_on: string; amount: number; discount: number; method: string; status: string }[];
+    scholarships: { id: number; name: string; label: string }[]; availableScholarships: { id: number; name: string; label: string }[];
+    can: { collect: boolean; generate: boolean; message: boolean; scholarship: boolean };
 };
 type AttTotals = { present: number; absent: number; late: number; leave: number; total: number; percent: number | null };
 type StatusAction = 'inactive' | 'reactivate' | 'withdraw' | 'transfer_out' | 'transfer_branch';
@@ -170,6 +179,7 @@ export default function StudentShow(props: Props) {
 
                     {props.fees !== null && (
                         <TabsContent value="fees" className="mt-4">
+                            {props.ledger && <LedgerCard ledger={props.ledger} student={student} slug={slug} />}
                             <FeesTab url={url} fees={props.fees} heads={props.feeHeads} history={props.feeHistory} canEdit={can.fees} />
                         </TabsContent>
                     )}
@@ -205,6 +215,73 @@ export default function StudentShow(props: Props) {
             {current && <ChangeClassDialog open={changeClass} onClose={() => setChangeClass(false)} url={url} base={base} classes={props.classes} current={current} />}
             <DeleteDialog open={deleting} onClose={() => setDeleting(false)} url={url} student={student} />
         </>
+    );
+}
+
+// ---------------------------------------------------------------- Fee ledger
+
+function LedgerCard({ ledger, student, slug }: { ledger: Ledger; student: Student; slug: string }) {
+    const fees = tenantUrl(slug, 'fees');
+    const [msg, setMsg] = useState(false);
+    const [granting, setGranting] = useState(false);
+    const grant = useForm({ scholarship_id: ledger.availableScholarships[0]?.id ?? 0 });
+    const confirm = useConfirm();
+    const revoke = async (s: { id: number; name: string }) => {
+        if (await confirm({ title: `Remove ${s.name}?`, description: 'The discount is removed from the student’s fees (invoices already generated are not changed).', confirmText: 'Remove', tone: 'danger' })) router.delete(`${fees}/students/${student.id}/scholarships/${s.id}`, { data: { reason: 'Removed from profile' }, preserveScroll: true });
+    };
+    const STATUS: Record<string, string> = { unpaid: 'Unpaid', partial: 'Partly paid', paid: 'Paid', cancelled: 'Cancelled' };
+    return (
+        <div className="mb-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+                <div><p className="text-small text-muted-foreground">Balance due</p><p className={cn('text-h2 font-semibold tabular-nums', ledger.balance > 0 ? 'text-destructive' : 'text-success')}>{formatMoney(ledger.balance)}</p></div>
+                <div className="flex flex-wrap gap-2">
+                    {ledger.can.message && ledger.balance > 0 && <Button variant="outline" onClick={() => setMsg(true)}><MessageCircle /> Fee message</Button>}
+                    {ledger.can.generate && <Button variant="outline" asChild><Link href={`${fees}/generate?student=${student.id}`}>New invoice</Link></Button>}
+                    {ledger.can.collect && ledger.balance > 0 && <Button asChild><Link href={`${fees}/collect?student=${student.id}`}><HandCoins /> Collect</Link></Button>}
+                </div>
+            </div>
+            <SectionCard title="Invoices">
+                {ledger.invoices.length === 0 ? <p className="text-small text-muted-foreground">No invoices yet.</p> : (
+                    <ul className="divide-y text-small">
+                        {ledger.invoices.map((i) => (
+                            <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                <Link href={`${fees}/invoices/${i.id}`} className="min-w-0 hover:underline"><span className="block font-medium">{i.title}</span><span className={cn('text-muted-foreground', i.overdue && 'text-destructive')}>{i.invoice_no} · due {formatDate(i.due_date)}</span></Link>
+                                <span className="flex items-center gap-2"><span className="tabular-nums">{formatMoney(i.total)}</span>{i.balance > 0 && i.status !== 'cancelled' && <b className="tabular-nums">{formatMoney(i.balance)} due</b>}<StatusBadge status={i.overdue ? 'overdue' : i.status} label={i.overdue ? 'Overdue' : STATUS[i.status]} /></span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </SectionCard>
+            {ledger.payments.length > 0 && (
+                <SectionCard title="Receipts">
+                    <ul className="divide-y text-small">
+                        {ledger.payments.map((p) => (
+                            <li key={p.receipt_no} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                <span><b>{p.receipt_no}</b> · {formatDate(p.paid_on)} · {p.method}</span>
+                                <span className="flex items-center gap-2"><span className={cn('tabular-nums', p.status === 'reversed' && 'text-muted-foreground line-through')}>{formatMoney(p.amount)}</span>{p.status === 'reversed' && <StatusBadge status="reversed" />}<Button size="icon-sm" variant="ghost" asChild><a href={`${fees}/receipts/${p.receipt_group}`} target="_blank" rel="noopener" aria-label="Print receipt"><Printer /></a></Button></span>
+                            </li>
+                        ))}
+                    </ul>
+                </SectionCard>
+            )}
+            {(ledger.scholarships.length > 0 || (ledger.can.scholarship && ledger.availableScholarships.length > 0)) && (
+                <SectionCard title="Scholarships" actions={ledger.can.scholarship && ledger.availableScholarships.length > 0 && <Button size="sm" variant="outline" onClick={() => setGranting(true)}><Plus /> Grant</Button>}>
+                    {ledger.scholarships.length === 0 ? <p className="text-small text-muted-foreground">None.</p> : (
+                        <ul className="divide-y text-small">{ledger.scholarships.map((s) => <li key={s.id} className="flex items-center justify-between py-2"><span>{s.name} · {s.label}</span>{ledger.can.scholarship && <Button size="sm" variant="ghost" onClick={() => revoke(s)}>Remove</Button>}</li>)}</ul>
+                    )}
+                </SectionCard>
+            )}
+            {msg && <FeeMessageDialog open url={`${fees}/students/${student.id}/message`} name={student.name} onClose={() => setMsg(false)} />}
+            <Dialog open={granting} onOpenChange={setGranting}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader><DialogTitle>Grant a scholarship</DialogTitle><DialogDescription>Sets the discount on {student.name}’s fees (recorded in fee history). It applies to invoices generated from now on.</DialogDescription></DialogHeader>
+                    <form onSubmit={(e) => { e.preventDefault(); grant.post(`${fees}/students/${student.id}/scholarships`, { preserveScroll: true, onSuccess: () => setGranting(false) }); }} className="grid gap-3" noValidate>
+                        <FormField label="Scholarship" htmlFor="sch" error={grant.errors.scholarship_id}><NativeSelect id="sch" value={grant.data.scholarship_id} onChange={(e) => grant.setData('scholarship_id', Number(e.target.value))}>{ledger.availableScholarships.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.label}</option>)}</NativeSelect></FormField>
+                        <DialogFooter><Button type="button" variant="outline" onClick={() => setGranting(false)}>Cancel</Button><Button type="submit" loading={grant.processing}>Grant</Button></DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }
 

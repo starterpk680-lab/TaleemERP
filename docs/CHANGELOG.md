@@ -1,5 +1,36 @@
 # Changelog
 
+## Phase 7 — Fees & accounts (9 Dec 2026)
+
+- **Fee generation**:
+  - Monthly fees for everyone, a class, a section or one student, built from each student's own fee profile (discounts included).
+  - One-off fees (exam, annual, admission…) using each student's own amount or one fixed amount for all.
+  - **Duplicate protection**: running a month again only adds students who were missed. A cancelled invoice frees that month again.
+  - Large selections run on the queue with a live progress bar. A failed run can simply be run again.
+- **Fee vouchers**: printable A4 sheet with parent / school / bank copies, previous balance (arrears) and due date. Print one voucher or a whole month or class at once.
+- **Collect fee**:
+  - Search by name, admission no., father's name or parent mobile. **Brothers and sisters appear together**, so a parent can pay for every child at once and get **one receipt**; each child still gets their own receipt number.
+  - Partial payments, several months at once, payment method with transaction ID (JazzCash, Easypaisa, bank, cheque).
+  - Discounts at the counter need the "Apply discounts" permission and a reason.
+- **Receipts**: print in A5, A4 or 80 mm thermal, or download as a PDF. Reprint at any time. Payments are never edited or deleted: **reversal** with a reason keeps the original record and opens the invoices again.
+- **Installments**: split an unpaid invoice into 2–12 installments with their own due dates. The month stays protected against duplicates.
+- **Late fees**: fixed once, or per day with a maximum, after optional grace days (Settings → Fees). Applied every night by a scheduled job; it never lowers a late fee on its own (waive it at the counter with a discount).
+- **Scholarships**: named discounts (percent or fixed, for chosen fee heads). Granting one updates the student's fee profile, with fee history.
+- **Fee message button** on the collection screen and the student profile: the text comes from Settings → Fees.
+  - **Open WhatsApp** (wa.me, prefilled) and **Copy** work now.
+  - "Send SMS" is shown but disabled until an SMS provider is connected (Communication module).
+- **Expenses**: categories, bill/receipt attachment and optional approval (Settings → Fees). **Other income** with categories.
+- **Cashbook**: built from receipts, other income and approved expenses (reversals shown as money out), with opening and closing balances, a filter by method, and Excel/CSV export.
+- **Finance reports**:
+  - Collection by day, month or year (with breakdowns by method and by class)
+  - Pending fees by class
+  - Defaulters, with parent mobiles
+  - Expenses, income, and a month-by-month financial summary
+  - All exportable to Excel/CSV
+- **Student profile → Fees**: balance, invoices, receipts, scholarships, message / collect / new invoice. **Dashboard**: collected today and this month, outstanding, students overdue, expenses awaiting approval.
+- Settings → Fees gains grace days, invoice prefix, expense approval and the message template. Saving a settings form now keeps stored values for fields the form didn't send.
+- 174 automated tests (13 new).
+
 ## Phase 6 — Attendance (9 Dec 2026)
 
 - **Marking on a phone**: choose a date, then a section. Each student has large P / A / L / Lv buttons. "Mark all present" marks the whole list; you then change only the absentees. A note can be added to each student. Every student must be marked before saving.

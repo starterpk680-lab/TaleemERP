@@ -13,17 +13,21 @@ use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
+use App\Models\Accounts\Expense;
 use App\Models\Attendance\AttendanceSheet;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Employee;
+use App\Models\Fees\FeeInvoice;
+use App\Models\Fees\FeePayment;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
 use App\Support\LocalDate;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -125,7 +129,23 @@ class DashboardController extends Controller
             ];
         }
 
+        // Fees (Fees & Accounts module).
+        $feesSummary = null;
+        if ($institution->hasModule('fees') && ($user->is_owner || $can('fees.view', 'fees.reports', 'fees.collect'))) {
+            $day = LocalDate::today();
+            $open = FeeInvoice::query()->open();
+            $feesSummary = [
+                'today' => (float) FeePayment::query()->where('status', 'valid')->whereDate('paid_on', $day->toDateString())->sum('amount'),
+                'month' => (float) FeePayment::query()->where('status', 'valid')->whereBetween('paid_on', [$day->startOfMonth()->toDateString(), $day->toDateString()])->sum('amount'),
+                'outstanding' => round((float) (clone $open)->sum(DB::raw('total - paid')), 2),
+                'overdueStudents' => (clone $open)->whereDate('due_date', '<', $day->toDateString())->distinct()->count('student_id'),
+                'expensesMonth' => $user->is_owner || $can('expenses.view', 'accounts.reports') ? (float) Expense::query()->where('status', 'approved')->whereBetween('spent_on', [$day->startOfMonth()->toDateString(), $day->toDateString()])->sum('amount') : null,
+                'pendingExpenses' => $user->is_owner || $can('expenses.approve') ? Expense::query()->where('status', 'pending')->count() : 0,
+            ];
+        }
+
         return Inertia::render('tenant/dashboard', [
+            'feesSummary' => $feesSummary,
             'attendanceToday' => $attendanceToday,
             'stats' => $stats,
             'session' => $session?->only(['id', 'name']),

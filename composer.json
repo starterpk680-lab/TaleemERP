@@ -9,6 +9,7 @@
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
+        "mpdf/mpdf": "^8.2",
         "openspout/openspout": "^5.3"
     },
     "require-dev": {

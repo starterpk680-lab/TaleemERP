@@ -37,6 +37,15 @@ class PlanLimits
         ];
     }
 
+    /** Refuse an upload that would go over the plan's storage. */
+    public function assertCanStore(Institution $institution, int $bytes, string $field = 'attachment'): void
+    {
+        $usage = $this->usage($institution)['storage_mb'];
+        if ($usage['limit'] !== null && $usage['limit'] < $usage['used'] + $bytes / 1048576) {
+            throw ValidationException::withMessages([$field => 'Your plan’s storage is full. Remove old files or contact TaleemERP to upgrade.']);
+        }
+    }
+
     public function assertCanAdd(Institution $institution, string $resource, int $count = 1): void
     {
         $usage = $this->usage($institution)[$resource] ?? null;

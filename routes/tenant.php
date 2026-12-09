@@ -8,6 +8,9 @@ use App\Http\Controllers\Tenant\Academics\SectionController;
 use App\Http\Controllers\Tenant\Academics\SessionController;
 use App\Http\Controllers\Tenant\Academics\SubjectController;
 use App\Http\Controllers\Tenant\Academics\TimetableController;
+use App\Http\Controllers\Tenant\Accounts\ExpenseController;
+use App\Http\Controllers\Tenant\Accounts\FinanceReportController;
+use App\Http\Controllers\Tenant\Accounts\IncomeController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceReportController;
 use App\Http\Controllers\Tenant\Attendance\StaffAttendanceController;
@@ -17,6 +20,9 @@ use App\Http\Controllers\Tenant\BranchSwitchController;
 use App\Http\Controllers\Tenant\BrandingController as TenantBrandingController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\EmployeeController;
+use App\Http\Controllers\Tenant\Fees\CollectionController;
+use App\Http\Controllers\Tenant\Fees\InvoiceController;
+use App\Http\Controllers\Tenant\Fees\ScholarshipController;
 use App\Http\Controllers\Tenant\PortalController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
@@ -180,6 +186,51 @@ Route::middleware('tenant')->group(function () {
             Route::post('/staff', [StaffAttendanceController::class, 'store'])->middleware(['permission:staff_attendance.mark', 'throttle:60,1'])->name('staff.store');
             Route::get('/reports', [AttendanceReportController::class, 'index'])->middleware('permission:attendance.reports|staff_attendance.view')->name('reports');
             Route::get('/reports/print', [AttendanceReportController::class, 'print'])->middleware('permission:attendance.reports|staff_attendance.view')->name('reports.print');
+        });
+
+        // ---- Phase 7: fees & accounts
+        Route::middleware('module:fees')->group(function () {
+            Route::prefix('fees')->name('fees.')->group(function () {
+                Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:fees.view')->name('invoices');
+                Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->middleware('permission:fees.view')->whereNumber('invoice')->name('invoices.show');
+                Route::post('/invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->middleware('permission:fees.cancel_invoice')->whereNumber('invoice')->name('invoices.cancel');
+                Route::post('/invoices/{invoice}/split', [InvoiceController::class, 'split'])->middleware('permission:fees.cancel_invoice')->whereNumber('invoice')->name('invoices.split');
+                Route::get('/vouchers', [InvoiceController::class, 'vouchers'])->middleware('permission:fees.view')->name('vouchers');
+                Route::get('/generate', [InvoiceController::class, 'create'])->middleware('permission:fees.generate')->name('generate');
+                Route::post('/generate', [InvoiceController::class, 'store'])->middleware(['permission:fees.generate', 'throttle:20,1'])->name('generate.store');
+                Route::get('/generate/runs/{run}', [InvoiceController::class, 'run'])->middleware('permission:fees.generate')->whereNumber('run')->name('generate.run');
+
+                Route::get('/collect', [CollectionController::class, 'index'])->middleware('permission:fees.collect')->name('collect');
+                Route::get('/collect/search', [CollectionController::class, 'search'])->middleware('permission:fees.collect|fees.view')->name('collect.search');
+                Route::post('/collect', [CollectionController::class, 'store'])->middleware(['permission:fees.collect', 'throttle:60,1'])->name('collect.store');
+                Route::get('/payments', [CollectionController::class, 'payments'])->middleware('permission:fees.view|fees.collect')->name('payments');
+                Route::post('/receipts/{group}/reverse', [CollectionController::class, 'reverse'])->middleware('permission:fees.reverse')->name('receipts.reverse');
+                Route::get('/receipts/{group}', [CollectionController::class, 'receipt'])->middleware('permission:fees.receipt.print|fees.collect|fees.view')->name('receipts.show');
+                Route::get('/receipts/{group}/pdf', [CollectionController::class, 'receiptPdf'])->middleware(['permission:fees.receipt.print|fees.collect|fees.view', 'throttle:30,1'])->name('receipts.pdf');
+                Route::get('/students/{student}/message', [CollectionController::class, 'message'])->middleware('permission:fees.message')->whereNumber('student')->name('message');
+
+                Route::post('/scholarships', [ScholarshipController::class, 'store'])->middleware('permission:fees.structure.edit')->name('scholarships.store');
+                Route::put('/scholarships/{scholarship}', [ScholarshipController::class, 'update'])->middleware('permission:fees.structure.edit')->whereNumber('scholarship')->name('scholarships.update');
+                Route::delete('/scholarships/{scholarship}', [ScholarshipController::class, 'destroy'])->middleware('permission:fees.structure.edit')->whereNumber('scholarship')->name('scholarships.destroy');
+                Route::post('/students/{student}/scholarships', [ScholarshipController::class, 'grant'])->middleware('permission:fees.discount|students.fee_profile.edit')->whereNumber('student')->name('scholarships.grant');
+                Route::delete('/students/{student}/scholarships/{scholarship}', [ScholarshipController::class, 'revoke'])->middleware('permission:fees.discount|students.fee_profile.edit')->whereNumber(['student', 'scholarship'])->name('scholarships.revoke');
+            });
+
+            Route::prefix('accounts')->name('accounts.')->group(function () {
+                Route::get('/expenses', [ExpenseController::class, 'index'])->middleware('permission:expenses.view')->name('expenses');
+                Route::post('/expenses', [ExpenseController::class, 'store'])->middleware('permission:expenses.create')->name('expenses.store');
+                Route::post('/expenses/{expense}', [ExpenseController::class, 'update'])->middleware('permission:expenses.edit')->whereNumber('expense')->name('expenses.update');
+                Route::post('/expenses/{expense}/decide', [ExpenseController::class, 'decide'])->middleware('permission:expenses.approve')->whereNumber('expense')->name('expenses.decide');
+                Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->middleware('permission:expenses.delete')->whereNumber('expense')->name('expenses.destroy');
+                Route::post('/expense-categories', [ExpenseController::class, 'storeCategory'])->middleware('permission:expenses.create')->name('expenses.categories');
+                Route::get('/income', [IncomeController::class, 'index'])->middleware('permission:income.view')->name('income');
+                Route::post('/income', [IncomeController::class, 'store'])->middleware('permission:income.create')->name('income.store');
+                Route::post('/income/{income}', [IncomeController::class, 'update'])->middleware('permission:income.edit')->whereNumber('income')->name('income.update');
+                Route::delete('/income/{income}', [IncomeController::class, 'destroy'])->middleware('permission:income.delete')->whereNumber('income')->name('income.destroy');
+                Route::post('/income-categories', [IncomeController::class, 'storeCategory'])->middleware('permission:income.create')->name('income.categories');
+                Route::get('/cashbook', [FinanceReportController::class, 'cashbook'])->middleware('permission:cashbook.view')->name('cashbook');
+                Route::get('/reports', [FinanceReportController::class, 'reports'])->middleware('permission:fees.reports|accounts.reports')->name('reports');
+            });
         });
 
         Route::post('/branch', BranchSwitchController::class)
