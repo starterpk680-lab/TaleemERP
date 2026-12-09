@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Academics\TimetableEntry;
+use App\Models\Students\StudentEnrollment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,6 +38,9 @@ class SectionController extends Controller
         $this->ensureVisible($section);
         if (TimetableEntry::query()->where('section_id', $section->id)->exists()) {
             return back()->withErrors(['section' => 'This section has timetable entries. Clear its timetable first.']);
+        }
+        if (StudentEnrollment::query()->where('section_id', $section->id)->exists()) {
+            return back()->withErrors(['section' => 'Students are (or were) enrolled in this section, so it cannot be deleted. Move them to another section first.']);
         }
         $section->delete();
         $this->toast('Section deleted.');

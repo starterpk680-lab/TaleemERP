@@ -16,6 +16,8 @@ use App\Models\Academics\TimetableEntry;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Employee;
+use App\Models\Students\Student;
+use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -36,7 +38,10 @@ class DashboardController extends Controller
         $session = AcademicSession::current();
         $classIds = SchoolClass::query()->pluck('id');
 
+        $seeStudents = $can('students.view');
         $stats = array_filter([
+            'students' => $seeStudents ? Student::query()->where('status', 'active')->count() : null,
+            'admissions' => $seeStudents ? Student::query()->whereBetween('admission_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])->count() : null,
             'staff' => $can('employees.view') ? Employee::query()->active()->count() : null,
             'teachers' => $can('employees.view') ? Employee::query()->active()->teachers()->count() : null,
             'classes' => $can('classes.view') ? $classIds->count() : null,
@@ -65,10 +70,26 @@ class DashboardController extends Controller
             ['key' => 'class_subjects', 'label' => 'Assign subjects and teachers to classes', 'done' => $session && ClassSubject::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/class-subjects'],
             ['key' => 'periods', 'label' => 'Set the school day (periods)', 'done' => Period::query()->exists(), 'href' => 'academics/periods'],
             ['key' => 'timetable', 'label' => 'Build the timetable', 'done' => $session && TimetableEntry::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/timetable'],
+            ['key' => 'students', 'label' => 'Admit students (or import them from Excel)', 'done' => Student::query()->exists(), 'href' => 'students'],
             ['key' => 'users', 'label' => 'Give your staff their own accounts', 'done' => User::query()->inCurrentTenant()->where('is_owner', false)->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->exists(), 'href' => 'users'],
         ] : null;
 
-        $classChart = $can('classes.view') ? SchoolClass::query()->ordered()->withCount('sections')->get()->map(fn ($c) => ['class' => $c->name, 'sections' => $c->sections_count])->values() : [];
+        // Students per class (boys / girls) for the current session; sections per class before any admissions.
+        $classChart = [];
+        $chartKind = 'sections';
+        if ($seeStudents && $session && Student::query()->exists()) {
+            $chartKind = 'students';
+            $counts = StudentEnrollment::query()->where('student_enrollments.session_id', $session->id)->where('student_enrollments.status', 'active')
+                ->join('students', 'students.id', '=', 'student_enrollments.student_id')->where('students.status', 'active')->whereNull('students.deleted_at')
+                ->selectRaw('student_enrollments.class_id, students.gender, count(*) as c')->groupBy('student_enrollments.class_id', 'students.gender')->get();
+            $classChart = SchoolClass::query()->ordered()->get(['id', 'name'])->map(fn ($c) => [
+                'class' => $c->name,
+                'boys' => (int) $counts->where('class_id', $c->id)->where('gender', 'male')->sum('c'),
+                'girls' => (int) $counts->where('class_id', $c->id)->where('gender', '!=', 'male')->sum('c'),
+            ])->values();
+        } elseif ($can('classes.view')) {
+            $classChart = SchoolClass::query()->ordered()->withCount('sections')->get()->map(fn ($c) => ['class' => $c->name, 'sections' => $c->sections_count])->values();
+        }
 
         $activity = $can('audit.view') ? AuditLog::query()->forInstitution($institution->id)->latest('id')->limit(8)->get() : collect();
         $names = User::query()->inCurrentTenant()->whereIn('id', $activity->pluck('user_id')->filter()->unique())->pluck('name', 'id');
@@ -83,6 +104,7 @@ class DashboardController extends Controller
             'today' => now(config('taleem.timezone'))->format('l'),
             'workingToday' => in_array($today, $settings->get($institution, 'academic.working_days', []), true),
             'classChart' => $classChart,
+            'chartKind' => $chartKind,
             'canViewActivity' => $can('audit.view'),
             'activity' => $activity->map(fn (AuditLog $log) => [
                 'id' => $log->id, 'action' => $log->action, 'description' => $log->description,

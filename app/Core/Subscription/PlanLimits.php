@@ -23,9 +23,9 @@ class PlanLimits
 
         $branches = $this->tenant->bypass(fn () => Branch::query()->where('institution_id', $institution->id)->count());
         $staff = User::query()->where('institution_id', $institution->id)->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->count();
-        // The students table arrives in Phase 5.
+        // Students who take a place: active or temporarily inactive (not withdrawn, transferred out or graduated).
         $students = Schema::hasTable('students')
-            ? $this->tenant->bypass(fn () => DB::table('students')->where('institution_id', $institution->id)->whereNull('deleted_at')->count())
+            ? $this->tenant->bypass(fn () => DB::table('students')->where('institution_id', $institution->id)->whereNull('deleted_at')->whereIn('status', ['active', 'inactive'])->count())
             : 0;
         $storageMb = (int) ceil(app(FileStorage::class)->usageBytes($institution->id) / 1048576);
 

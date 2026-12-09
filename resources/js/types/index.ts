@@ -20,6 +20,7 @@ export type Tenant = {
     type: string;
     logo_url: string | null;
     status: string;
+    modules?: string[];
 };
 
 export type BranchOption = { id: number; name: string; code: string; is_main: boolean };

@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 
 type Settings = {
     academic: { working_days: number[]; school_starts: string; school_ends: string; week_starts: number };
+    students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[] };
@@ -61,6 +62,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
 
     const prof = useForm({ name: profile.name, type: profile.type, email: profile.email ?? '', phone: profile.phone ?? '', city: profile.city ?? '', address: profile.address ?? '' });
     const academic = useGroup(slug, 'academic', settings.academic);
+    const students = useGroup(slug, 'students', settings.students);
     const receipts = useGroup(slug, 'receipts', settings.receipts);
     const fees = useGroup(slug, 'fees', settings.fees);
     const grading = useGroup(slug, 'grading', settings.grading);
@@ -75,7 +77,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                 <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
                 <Tabs defaultValue="profile">
                     <TabsList className="h-auto flex-wrap justify-start">
-                        {['profile', 'academic', 'receipts', 'fees', 'grading', 'attendance', 'notifications'].map((t) => (
+                        {['profile', 'academic', 'students', 'receipts', 'fees', 'grading', 'attendance', 'notifications'].map((t) => (
                             <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t}</TabsTrigger>
                         ))}
                     </TabsList>
@@ -146,6 +148,19 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                     <div className="sm:col-span-2"><Toggle label="Show remaining balance on receipts" checked={receipts.form.data.show_balance} onChange={(v) => receipts.form.setData('show_balance', v)} /></div>
                                 </fieldset>
                                 <Save processing={receipts.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="students">
+                        <SectionCard title="Admissions" description="How new students are numbered and what the admission form requires.">
+                            <form onSubmit={students.submit} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4">
+                                    <FormField label="Admission number prefix" htmlFor="st_p" error={err(students.form, 'admission_prefix')} hint={`New admissions will look like ${students.form.data.admission_prefix}00001. Existing numbers do not change.`} className="sm:max-w-xs"><Input id="st_p" value={students.form.data.admission_prefix} maxLength={10} onChange={(e) => students.form.setData('admission_prefix', e.target.value.toUpperCase())} /></FormField>
+                                    <Toggle label="B-Form number is required" hint="Turn on if every student must give a B-Form / Form-B number at admission." checked={students.form.data.require_b_form} onChange={(v) => students.form.setData('require_b_form', v)} />
+                                    <Toggle label="Photo is required" hint="The admission form will not save without a photo." checked={students.form.data.require_photo} onChange={(v) => students.form.setData('require_photo', v)} />
+                                </fieldset>
+                                <Save processing={students.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>
                     </TabsContent>

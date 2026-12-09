@@ -12,10 +12,13 @@ use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Branch;
 use App\Models\Employee;
+use App\Models\Fees\ClassFeeDefault;
+use App\Models\Fees\FeeHead;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
 use App\Modules\Platform\Services\InstitutionProvisioner;
+use App\Modules\Students\AdmissionService;
 use Illuminate\Database\Seeder;
 
 /**
@@ -73,6 +76,7 @@ class DemoSeeder extends Seeder
                 }
 
                 $this->academics($main, $users);
+                $this->students($institution);
             });
         }
 
@@ -119,6 +123,55 @@ class DemoSeeder extends Seeder
             foreach ($lessons as $i => $period) {
                 [$subject, $teacher] = $subjects[($day + $i) % $subjects->count()];
                 TimetableEntry::query()->create(['session_id' => $session->id, 'section_id' => $sections['5A']->id, 'day_of_week' => $day, 'period_id' => $period->id, 'subject_id' => $subject->id, 'teacher_id' => $teacher->id]);
+            }
+        }
+    }
+
+    /**
+     * Local demo students only (never run in production). Several families have
+     * two or three children so sibling linking and parent logins can be tried.
+     */
+    private function students(Institution $institution): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        FeeHead::ensureDefaults();
+        $heads = FeeHead::query()->pluck('id', 'code');
+        $classes = SchoolClass::query()->ordered()->with('sections')->get();
+        foreach ($classes as $class) {
+            ClassFeeDefault::query()->create(['session_id' => $session->id, 'class_id' => $class->id, 'fee_head_id' => $heads['TUITION'], 'amount' => 2500 + $class->numeric_level * 250]);
+            ClassFeeDefault::query()->create(['session_id' => $session->id, 'class_id' => $class->id, 'fee_head_id' => $heads['ADMISSION'], 'amount' => 5000]);
+        }
+
+        // [father, father mobile, mother, children: [name, gender, class level]]
+        $families = [
+            ['Muhammad Raza', '03001112201', 'Ayesha Raza', [['Ahmed Raza', 'male', 5], ['Fatima Raza', 'female', 3], ['Ali Raza', 'male', 1]]],
+            ['Tariq Mehmood', '03211112202', 'Saima Tariq', [['Hamza Tariq', 'male', 4], ['Zainab Tariq', 'female', 2]]],
+            ['Khalid Hussain', '03331112203', 'Nadia Khalid', [['Usman Khalid', 'male', 3]]],
+            ['Shahid Iqbal', '03451112204', 'Rubina Shahid', [['Maryam Shahid', 'female', 5], ['Hassan Shahid', 'male', 2]]],
+            ['Naveed Akhtar', '03011112205', 'Farah Naveed', [['Aliza Naveed', 'female', 1]]],
+            ['Asif Javed', '03121112206', 'Sadia Asif', [['Abdullah Asif', 'male', 4]]],
+            ['Imtiaz Ali', '03061112207', 'Shazia Imtiaz', [['Hira Imtiaz', 'female', 3], ['Saad Imtiaz', 'male', 3]]],
+            ['Rashid Mahmood', '03151112208', 'Uzma Rashid', [['Ibrahim Rashid', 'male', 2]]],
+            ['Sajid Anwar', '03221112209', 'Kiran Sajid', [['Eman Sajid', 'female', 4], ['Musa Sajid', 'male', 1]]],
+            ['Waqar Younis', '03341112210', 'Amna Waqar', [['Areeba Waqar', 'female', 5]]],
+        ];
+        $admissions = app(AdmissionService::class);
+        $i = 0;
+        foreach ($families as [$father, $phone, $mother, $children]) {
+            foreach ($children as [$name, $gender, $level]) {
+                $class = $classes->firstWhere('numeric_level', $level);
+                $section = $class->sections[$i++ % $class->sections->count()];
+                $admissions->admit([
+                    'name' => $name, 'gender' => $gender, 'date_of_birth' => now()->subYears(5 + $level)->subDays(random_int(0, 300))->toDateString(),
+                    'religion' => 'Islam', 'address' => 'House '.random_int(1, 300).', Block '.chr(65 + random_int(0, 6)).', Model Town', 'city' => 'Lahore',
+                    'admission_date' => '2026-04-0'.random_int(1, 9), 'session_id' => $session->id, 'section_id' => $section->id,
+                    'father' => ['name' => $father, 'phone' => $phone, 'occupation' => 'Business'], 'mother' => ['name' => $mother],
+                    'fees' => [['fee_head_id' => $heads['TUITION'], 'amount' => 2500 + $level * 250, 'discount_type' => count($children) > 1 && $level < 3 ? 'percent' : 'none', 'discount_value' => 10, 'discount_reason' => 'Sibling discount']],
+                ], $owner);
             }
         }
     }

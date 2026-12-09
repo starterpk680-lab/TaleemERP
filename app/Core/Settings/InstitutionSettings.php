@@ -24,6 +24,11 @@ class InstitutionSettings
                 'school_ends' => '13:30',
                 'week_starts' => 1,
             ],
+            'students' => [
+                'admission_prefix' => 'ADM-',
+                'require_b_form' => false,
+                'require_photo' => false,
+            ],
             'receipts' => [
                 'prefix' => 'RCP-',
                 'footer' => 'Thank you. Fees once paid are not refundable.',
@@ -66,6 +71,11 @@ class InstitutionSettings
                 'school_starts' => ['required', 'date_format:H:i'],
                 'school_ends' => ['required', 'date_format:H:i', 'after:school_starts'],
                 'week_starts' => ['required', Rule::in([1, 6, 7])],
+            ],
+            'students' => [
+                'admission_prefix' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+                'require_b_form' => ['boolean'],
+                'require_photo' => ['boolean'],
             ],
             'receipts' => [
                 'prefix' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\-\/]+$/'],
