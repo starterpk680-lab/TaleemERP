@@ -1,5 +1,20 @@
 # Changelog
 
+## Mobile Phase 1 (backend) — App sign-in API (10 Dec 2026)
+
+- `/api/v1` for the Android apps, using Laravel Sanctum device tokens:
+  - school finder;
+  - sign-in by email/username/mobile/CNIC (same resolver as the website);
+  - `/me` with ETag;
+  - password change;
+  - signed-in devices;
+  - private file access.
+  See `docs/MOBILE_API.md`.
+- `ApiTenant` takes the school from the token, never from the request, and runs before route binding. `ApiSubscription` answers in JSON. There is a per-user rate limit.
+- **Website → My account → Devices** lists phones signed in to the app, with "Sign out".
+- A password change or an inactive account signs out app phones. Tokens unused for 180 days are pruned nightly.
+- Tests: `MobileApiAuthTest` covers isolation, throttling, ETag, password/device flows, and a route guard check that every private API route needs a token and the school context.
+
 ## Phase 12c — Owner testing feedback (10 Dec 2026)
 
 - **Logo and links:**
