@@ -32,6 +32,7 @@ export type SharedProps = {
     branding: { on_light: string | null; on_dark: string | null; sidebar_dark: boolean; institution_logo: string | null; preview: boolean };
     flash: { toast: FlashToast | null; credentials?: { name: string; login: string | null; password: string; url: string } | null };
     sidebarOpen: boolean;
+    notifications?: { unread: number } | null;
     tenant?: Tenant;
     branches?: { active_id: number | null; items: BranchOption[] };
     errors: Record<string, string>;

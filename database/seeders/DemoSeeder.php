@@ -17,12 +17,21 @@ use App\Models\Accounts\Income;
 use App\Models\Accounts\IncomeCategory;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\Branch;
+use App\Models\Communication\MessageTemplate;
+use App\Models\Communication\Notice;
 use App\Models\Employee;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
 use App\Models\Exams\ExamPaper;
 use App\Models\Exams\ExamResult;
 use App\Models\Exams\QuestionPaper;
+use App\Models\Extras\CertificateTemplate;
+use App\Models\Extras\Event;
+use App\Models\Extras\Homework;
+use App\Models\Extras\InventoryItem;
+use App\Models\Extras\InventoryMovement;
+use App\Models\Extras\LibraryBook;
+use App\Models\Extras\LibraryIssue;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
 use App\Models\Fees\FeeInvoice;
@@ -31,6 +40,7 @@ use App\Models\Hr\SalaryAdvance;
 use App\Models\Hr\SalaryComponent;
 use App\Models\Institution;
 use App\Models\Role;
+use App\Models\Students\Student;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Exams\ExamService;
@@ -105,6 +115,7 @@ class DemoSeeder extends Seeder
                 $this->fees();
                 $this->hr();
                 $this->exams($main);
+                $this->schoolLife($main);
             });
         }
 
@@ -365,5 +376,49 @@ class DemoSeeder extends Seeder
             'content' => $content, 'total_marks' => $total, 'status' => 'draft', 'created_by' => $owner->id, 'updated_by' => $owner->id,
         ]);
         $qp->forceFill(['branch_id' => $main->id])->save();
+    }
+
+    /** Local demo only: notices, homework, calendar, library, inventory and certificate templates. No SMS gateway is configured. */
+    private function schoolLife(Branch $main): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        $today = LocalDate::today();
+        MessageTemplate::ensureDefaults();
+        CertificateTemplate::ensureDefaults();
+        foreach ([
+            ['title' => 'Winter vacation', 'body' => "The school will remain closed from 22 December to 31 December for winter vacation.\nClasses resume on 1 January.", 'audience' => 'everyone', 'is_pinned' => true],
+            ['title' => 'Staff meeting on Monday', 'body' => 'All teachers please attend the staff meeting in the library at 1:45 pm.', 'audience' => 'staff', 'is_pinned' => false],
+        ] as $n) {
+            Notice::query()->create($n + ['publish_on' => $today->toDateString(), 'created_by' => $owner->id]);
+        }
+        $classes = SchoolClass::query()->withoutGlobalScope('branch')->where('branch_id', $main->id)->ordered()->take(2)->get();
+        $subject = Subject::query()->first();
+        foreach ($classes as $i => $class) {
+            $h = new Homework(['session_id' => $session->id, 'class_id' => $class->id, 'subject_id' => $subject?->id, 'title' => $i ? 'Write a paragraph on “My School”' : 'Learn table of 7 and write it twice', 'description' => 'Bring the notebook tomorrow.', 'assigned_on' => $today->toDateString(), 'due_on' => $today->addDay()->toDateString(), 'attachments' => [], 'created_by' => $owner->id]);
+            $h->forceFill(['branch_id' => $main->id])->save();
+        }
+        foreach ([
+            ['title' => 'Annual sports day', 'type' => 'sports', 'starts_on' => $today->addDays(8), 'ends_on' => $today->addDays(8), 'location' => 'School ground', 'audience' => 'everyone'],
+            ['title' => 'Parent-teacher meeting', 'type' => 'ptm', 'starts_on' => $today->addDays(3), 'ends_on' => $today->addDays(3), 'start_time' => '09:00', 'end_time' => '12:00', 'audience' => 'parents'],
+            ['title' => 'Winter vacation', 'type' => 'holiday', 'starts_on' => $today->addDays(12), 'ends_on' => $today->addDays(21), 'audience' => 'everyone'],
+        ] as $e) {
+            Event::query()->create(array_map(fn ($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v, $e) + ['created_by' => $owner->id]);
+        }
+        foreach ([['Umro Ayyar Aur Jadu Ki Duniya', 'Ishtiaq Ahmed', 'Urdu stories', 2], ['Oxford Junior Dictionary', 'Oxford', 'Reference', 3], ['Science for Kids', 'DK', 'Science', 2], ['Seerat-un-Nabi for Children', null, 'Islamic studies', 4]] as $k => [$title, $author, $cat, $copies]) {
+            $b = new LibraryBook(['accession_no' => 'LIB-'.str_pad((string) ($k + 1), 4, '0', STR_PAD_LEFT), 'title' => $title, 'author' => $author, 'category' => $cat, 'rack' => 'R'.($k + 1), 'copies' => $copies]);
+            $b->forceFill(['branch_id' => $main->id])->save();
+            if ($k === 0 && ($sid = Student::query()->withoutGlobalScope('branch')->where('branch_id', $main->id)->value('id'))) {
+                LibraryIssue::query()->create(['book_id' => $b->id, 'borrower_type' => 'student', 'borrower_id' => $sid, 'issued_on' => $today->subDays(20)->toDateString(), 'due_on' => $today->subDays(6)->toDateString(), 'issued_by' => $owner->id]);
+            }
+        }
+        foreach ([['A4 paper', 'Stationery', 'ream', 10, 24], ['Whiteboard markers', 'Stationery', 'box', 5, 3], ['Student chairs', 'Furniture', 'pcs', 0, 180], ['Floor cleaner', 'Cleaning', 'bottle', 4, 6]] as [$name, $cat, $unit, $min, $stock]) {
+            $item = new InventoryItem(['name' => $name, 'category' => $cat, 'unit' => $unit, 'min_stock' => $min, 'location' => 'Store room']);
+            $item->forceFill(['branch_id' => $main->id, 'stock' => $stock])->save();
+            InventoryMovement::query()->create(['item_id' => $item->id, 'type' => 'in', 'quantity' => $stock, 'date' => $today->subDays(30)->toDateString(), 'note' => 'Opening stock', 'created_by' => $owner->id]);
+        }
     }
 }

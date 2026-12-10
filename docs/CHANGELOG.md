@@ -1,5 +1,50 @@
 # Changelog
 
+## Phase 10 — Communication & optional modules (10 Dec 2026)
+
+- **SMS gateways** (Communication → SMS settings). Passwords and API keys are stored encrypted; they are never shown again, and leaving a field empty keeps the saved value.
+  - **Any HTTP SMS API.** Most Pakistani bulk-SMS providers work: GET or POST, form or JSON fields with `{to}`/`{message}`/`{sender}`, extra headers, number format (92…, +92…, 03…), an optional "success" text, and the message id from the JSON reply.
+  - **Your own Android phone** through the open-source *SMS Gateway for Android* app (sms-gate.app), using its Cloud or a private server. You can pick the SIM slot on dual-SIM phones.
+  - **Test** checks the connection or sends a real test SMS. One gateway is "in use" at a time. You enter the price per SMS, which is used for cost estimates.
+- **Delivery reports** come in at `/webhooks/sms/{uuid}/{secret}` (secret token per gateway, compared in constant time).
+  - The Android gateway signs its reports (HMAC-SHA256 over body + timestamp, with replay window) when a signing key is saved. "Turn on delivery reports" registers the hooks for sent, delivered and failed.
+  - For HTTP gateways, give the URL to the provider. The common id/status names are understood, and custom field names can be set.
+- **WhatsApp** stays click-to-send: messages open in WhatsApp ready to send, and "opened" is tracked. The class for the official Business API is in place but not switched on, and the screens say so.
+- **Message templates** in English and Urdu, with placeholders: guardian, student, father, class, admission no., fee due, school, date. There are 4 built-in templates (general, fee reminder, absent alert, result published).
+- **Send messages**:
+  - **Who:** parents of the whole branch or chosen classes/sections, fee defaulters (minimum due, overdue only), staff (teachers only), or typed numbers.
+  - **One message per parent** joins siblings' names ("Ahmed & Sara") and adds up their dues.
+  - **Live preview** shows the recipient count, SMS parts (Urdu 70/67 characters per part, English 160/153), the estimated cost and sample messages. Unknown placeholders get a warning.
+  - **Sending:** you confirm before anything goes out.
+- **Outbox**: every batch with sent/delivered/failed counts and the error text. Failed SMS can be retried. SMS go out from the queue in short bursts (shared-hosting cron), with up to 3 tries for network errors.
+- **Automatic SMS** need Settings → Notifications → SMS on, plus an active gateway:
+  - an absence alert when a child is marked absent on the day (Settings → Attendance);
+  - a monthly fee reminder on a chosen day, for overdue fees only, one per family;
+  - English or Urdu.
+- **Fee message dialog**: "Send SMS" now works when a gateway is active.
+- **Notices & announcements**:
+  - Audience can be everyone, staff, students, parents or chosen classes. Notices can be pinned, scheduled (publish date) and expired, with an attachment. They go to one branch or all branches.
+  - You can also SMS the title to parents (one per family).
+- **In-app notifications** (bell in the header): new notices, homework for the child's class, published results. Scheduled notices are announced by the daily job. Notifications are kept 90 days.
+- **Portal home** shows the notices and homework for the linked children (the full portal comes in Phase 11).
+- **Homework**:
+  - Teachers set homework only for classes they teach (class teacher or subject teacher); `homework.all` covers every class. Homework can have a section, subject, due date and up to 3 attachments.
+  - Students/parents are notified. The check list marks done, late or not done.
+- **Library**:
+  - Catalogue with accession no., ISBN, category, rack and copies.
+  - Issue to students or staff (search), limited by copies available and books per person. Returns record a late fine (rules: loan days, fine per day, limit). Shows issued and overdue lists.
+- **Certificates**:
+  - 4 ready templates (character, school leaving, bonafide, achievement) and your own (English or Urdu RTL, landscape/portrait, border style).
+  - The text is filled from the student record: he/she, son/daughter, date of birth in words. You can edit it before issuing.
+  - Serial numbers CERT-00001…; print (Nastaliq for Urdu) and PDF.
+- **Inventory**: items with unit, place and low-stock level. Stock in (supplier, unit cost), issue, and adjust (a reason is required). Stock can never go below zero. Movement history and a low-stock filter.
+- **Calendar**:
+  - Events, holidays, meetings, PTMs and sports, for everyone/staff/students/parents, plus **exam papers from the Examinations module**. Month view with a day list and "coming up".
+  - A private **iCal feed** URL for Google Calendar or phones (staff-only events left out).
+- New permissions `homework.all` and `library.issue` (role templates updated for new schools; existing schools can grant them in Roles).
+- **Fixes**: inline text in alert boxes no longer breaks onto separate lines on the new screens.
+- Demo data: notices, homework, calendar events, library books with an overdue issue, inventory, certificate templates. No SMS gateway is configured in the demo.
+
 ## Phase 9 — Examinations & question papers (10 Dec 2026)
 
 - **Urdu spike result**: browser printing uses the bundled **Noto Nastaliq Urdu** web font (SIL OFL, `public/fonts/`) and shows true Nastaliq. mPDF cannot shape Nastaliq fonts (Noto Nastaliq fails on GPOS lookups; Gulzar runs out of memory), so the server-generated "Quick PDF" shows Urdu in **Naskh** (mPDF's bundled XB Riyaz). The print page explains this to users: use **Print → Save as PDF** for Nastaliq.

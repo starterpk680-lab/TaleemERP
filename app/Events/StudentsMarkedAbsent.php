@@ -6,8 +6,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 
 /**
  * Fired when students are marked absent on the day itself and the institution
- * has "notify parents of absence" on. Nothing listens yet: the SMS/WhatsApp
- * sender is added with the Communication module (Phase 10).
+ * has "notify parents of absence" on. Handled by SendAbsenceAlerts (SMS, when a
+ * gateway is active and SMS is switched on in Settings → Notifications).
  */
 class StudentsMarkedAbsent
 {

@@ -22,7 +22,7 @@ type Settings = {
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean };
-    notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean };
+    notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur' };
 };
 type Props = {
     profile: { name: string; type: string; email: string | null; phone: string | null; city: string | null; address: string | null; logo: string | null; slug: string };
@@ -246,18 +246,22 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                             <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
                                 <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
                                 <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
-                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Messages are not sent yet — the SMS/WhatsApp sender is added with the Communication module. Your choice is saved and will apply then." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
+                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
                                 <Save processing={attendance.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>
                     </TabsContent>
 
                     <TabsContent value="notifications">
-                        <SectionCard title="Notifications" description="Messages are only sent once a provider is configured in the Communication module.">
+                        <SectionCard title="Notifications" description="Automatic SMS go out only when SMS is switched on here and a gateway works in Communication → SMS settings. Texts come from Communication → Message templates.">
                             <form onSubmit={notifications.submit} className="grid gap-3" noValidate>
                                 <Toggle disabled={!canEdit} label="SMS messages" hint="Fee reminders, absence alerts and notices by SMS." checked={notifications.form.data.sms_enabled} onChange={(v) => notifications.form.setData('sms_enabled', v)} />
-                                <Toggle disabled label="WhatsApp messages" hint="Coming later." checked={false} onChange={() => undefined} />
-                                <Toggle disabled={!canEdit} label="Monthly fee reminders" checked={notifications.form.data.fee_reminders} onChange={(v) => notifications.form.setData('fee_reminders', v)} />
+                                <Toggle disabled label="Automatic WhatsApp messages" hint="Not available yet. WhatsApp click-to-send works from Send messages." checked={false} onChange={() => undefined} />
+                                <Toggle disabled={!canEdit} label="Monthly fee reminders by SMS" hint="Once a month, parents with fees past the due date get the “Fee reminder” template (one SMS per family)." checked={notifications.form.data.fee_reminders} onChange={(v) => notifications.form.setData('fee_reminders', v)} />
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <FormField label="Reminder day of the month" htmlFor="n_day" error={err(notifications.form, 'fee_reminder_day')}><Input id="n_day" type="number" min={1} max={28} disabled={!canEdit} value={notifications.form.data.fee_reminder_day} onChange={(e) => notifications.form.setData('fee_reminder_day', Number(e.target.value))} /></FormField>
+                                    <FormField label="Language of automatic SMS" htmlFor="n_lang"><NativeSelect id="n_lang" disabled={!canEdit} value={notifications.form.data.sms_language} onChange={(e) => notifications.form.setData('sms_language', e.target.value as 'en' | 'ur')}><option value="en">English</option><option value="ur">Urdu (costs about twice as much)</option></NativeSelect></FormField>
+                                </div>
                                 <Save processing={notifications.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>

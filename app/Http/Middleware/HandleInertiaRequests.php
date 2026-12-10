@@ -6,6 +6,7 @@ use App\Core\Appearance\AppearanceService;
 use App\Core\Branding\Branding;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
+use App\Models\Communication\UserNotification;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -69,6 +70,10 @@ class HandleInertiaRequests extends Middleware
                 // One-time display of a new or reset password (never stored in plain text).
                 'credentials' => fn () => $request->session()->get('credentials'),
             ],
+            // Bell badge (in-app notifications for this school's users).
+            'notifications' => fn () => $user && $user->institution_id && app(TenantContext::class)->get()
+                ? ['unread' => UserNotification::query()->where('user_id', $user->id)->whereNull('read_at')->count()]
+                : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

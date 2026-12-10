@@ -147,6 +147,14 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Phase 10 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` (new tables for messages, notices, notifications, homework, library, certificates, inventory and events; 2 new permissions). There are no new packages.
+2. The cron must keep running `schedule:run` every minute: SMS are sent from the queue, and `taleem:daily-communication` runs at 04:30 UTC (09:30 PKT) for scheduled notices and monthly fee reminders.
+3. Delivery report webhooks (`POST /webhooks/sms/...`) and the calendar feed (`GET /calendar/...ics`) must be reachable over HTTPS. They are outside the login, protected by secret tokens.
+4. If you use an HTTP SMS provider, make sure outbound HTTPS from Hostinger to it is allowed (it normally is).
+5. `APP_KEY` encrypts gateway passwords and signs calendar links. Never change it on a live server, or saved SMS credentials become unreadable.
+
 ## Phase 9 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh` (new tables: `exams`, `exam_papers`, `exam_marks`, `exam_results`, `question_papers`). There are no new packages. The Urdu web font ships in `public/fonts/noto-nastaliq-urdu.woff2`.

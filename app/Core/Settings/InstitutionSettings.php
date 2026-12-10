@@ -69,6 +69,8 @@ class InstitutionSettings
                 'sms_enabled' => false,
                 'whatsapp_enabled' => false,
                 'fee_reminders' => true,
+                'fee_reminder_day' => 10,     // day of month for automatic SMS reminders (overdue fees only)
+                'sms_language' => 'en',       // en | ur — automatic messages (absence, fee reminders)
             ],
         ];
     }
@@ -128,6 +130,8 @@ class InstitutionSettings
                 'sms_enabled' => ['boolean'],
                 'whatsapp_enabled' => ['boolean'],
                 'fee_reminders' => ['boolean'],
+                'fee_reminder_day' => ['sometimes', 'integer', 'between:1,28'],
+                'sms_language' => ['sometimes', 'in:en,ur'],
             ],
             default => [],
         };

@@ -383,6 +383,22 @@ Previous-absence counts for the marking screen come from one grouped query on `s
 | `exam_results` | exam, student, class, section, obtained, total, percentage, grade, result (pass/fail/incomplete), failed_subjects, position_class, position_section, subjects JSON, attendance JSON, remarks, calculated_at · unique (exam, student) |
 | `question_papers` | institution, branch, title, class, subject, exam, header JSON, content JSON (sections → questions), total_marks, status (draft/final), created_by/updated_by, soft deletes |
 
+## 11c. Communication & optional modules (Phase 10, as built)
+
+| Table | Key columns |
+|---|---|
+| `message_providers` | institution, uuid, driver (http/android_gateway/whatsapp_cloud), name, config (encrypted JSON), webhook_token, cost_per_sms, is_active, last_tested_at/result |
+| `message_templates` | institution, key (general/fee_reminder/absent_alert/result_published or null), name, body_en, body_ur |
+| `message_batches` | institution, branch, title, channel (sms/whatsapp), source (bulk/single/absent_alert/notice/fee_reminder), audience JSON, total, sent, failed, segments, estimated_cost, status |
+| `messages` | institution, batch, provider, channel, to (E.164), recipient type/id/name, student_id, body, segments, status (queued/sending/sent/delivered/failed/manual), provider_message_id, error, attempts, sent_at, delivered_at |
+| `notices` | institution, branch (null = all), title, body, audience (everyone/staff/students/parents/classes), class_ids JSON, is_pinned, publish_on, expires_on, attachment (files), notified, notified_at |
+| `user_notifications` | institution, user, type, title, body, url, read_at, created_at |
+| `homework` / `homework_checks` | class, section, subject, title, description, assigned_on, due_on, attachments JSON · check: homework, student, status (done/late/not_done) |
+| `library_books` / `library_issues` | accession_no, title, author, isbn, category, rack, copies · issue: book, borrower (student/employee), issued_on, due_on, returned_on, fine |
+| `certificate_templates` / `certificates` | type, title, body with placeholders, is_urdu, orientation, border · issued: student, serial_no (unique), rendered title/body, issued_on |
+| `inventory_items` / `inventory_movements` | name, category, unit, location, min_stock, stock · movement: type (in/out/adjust), signed quantity, unit_cost, date, party, note |
+| `events` | branch (null = all), title, type (event/holiday/meeting/ptm/sports/other), starts_on, ends_on, times, location, audience |
+
 ## 12. Optional modules *(T)*
 
 | Module | Tables |

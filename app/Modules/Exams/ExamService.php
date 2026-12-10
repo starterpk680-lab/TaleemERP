@@ -12,6 +12,7 @@ use App\Models\Exams\ExamResult;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Communication\NotificationService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -263,6 +264,13 @@ class ExamService
             throw ValidationException::withMessages(['exam' => 'Calculate the results before publishing them.']);
         }
         $exam->forceFill(['published_at' => now(), 'published_by' => $by->id])->save();
+        // Tell students and parents with a portal login (in-app only; SMS is sent from Communication if wanted).
+        $inst = $this->tenant->require();
+        if ($inst->hasModule('portal')) {
+            $n = app(NotificationService::class);
+            $classIds = $exam->results()->distinct()->pluck('class_id')->all();
+            $n->notify($n->portalUserIds($exam->branch_id, $classIds, true, true), 'result', 'Result published: '.$exam->name, null, route('tenant.portal', ['institution' => $inst->slug]));
+        }
     }
 
     public function unpublish(Exam $exam): void
