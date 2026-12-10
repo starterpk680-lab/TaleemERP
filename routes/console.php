@@ -12,6 +12,7 @@ use App\Modules\Communication\AutoMessages;
 use App\Modules\Fees\InvoiceService;
 use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -96,3 +97,14 @@ Artisan::command('taleem:create-super-admin {email} {--name=Super Admin}', funct
 
     return 0;
 })->purpose('Create or reset the platform Super Admin account');
+
+// Monitoring heartbeat: System status shows when the cron last ran.
+Schedule::call(fn () => Cache::forever('scheduler:heartbeat', now()->toIso8601String()))
+    ->name('scheduler-heartbeat')
+    ->everyMinute();
+
+// Nightly database backup (no mysqldump on shared hosting; see BackupService).
+Schedule::call(fn () => Artisan::call('taleem:backup', ['--keep' => (int) config('taleem.backup_keep', 14)]))
+    ->name('nightly-backup')
+    ->dailyAt('21:00') // 02:00 Pakistan time
+    ->withoutOverlapping(60);

@@ -1,5 +1,27 @@
 # Changelog
 
+## Phase 12 — Reports, performance, security & launch readiness (10 Dec 2026)
+
+- **Reports hub** (Overview → Reports): 19 reports across students, attendance, fees, accounts, exams, HR, communication and library/inventory.
+  - Each report has date range and filters, search, column sorting, pagination, table/chart toggle, and Print / PDF / Excel / CSV export.
+  - Users only see reports for modules on their plan and permissions they hold. Exports need an export permission.
+- **Backups:** nightly database backup written in PHP (Hostinger blocks `mysqldump`), 14 kept.
+  - `taleem:backup` and `taleem:restore` commands; `update.sh` backs up before every update.
+  - Restore drill passed (row counts and totals identical after restore).
+- **Monitoring:** new Super Admin **System status** page (database, cron heartbeat, queue, backups, storage, release, debug/mail warnings, recent errors, "Back up now", backup downloads), plus a token-protected `/health/{token}` endpoint for uptime monitors.
+- **Security:**
+  - Route permission matrix test covering every tenant and admin route.
+  - "No permission" and parent sweeps across all staff pages, plus login throttling test.
+  - Content-Security-Policy header added.
+  - OWASP review recorded in SECURITY_PLAN.md.
+  - `npm audit` added to CI.
+- **Performance:**
+  - The 400 KB chart library now loads only on pages with charts (it was preloaded on every app page).
+  - Index for SMS usage by date.
+  - Compression and one-year caching for hashed build assets.
+  - Public site accessibility fixes (hidden mobile menu is now `inert`; FAQ heading order).
+- **Docs:** Owner/Super Admin manual, school user guide, production launch checklist.
+
 ## Phase 11b — Family view, easy sign-in, attendance modes (10 Dec 2026)
 
 - **Family view:** a parent with several children in the school sees **all of them on the portal home**. Each child has a card with attendance, today's mark, fee due and latest result, plus links to that child's attendance, homework, results/report card, fees and timetable. The child switcher stays for the other pages.

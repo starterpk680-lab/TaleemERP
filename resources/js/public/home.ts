@@ -71,6 +71,7 @@ const setMenu = (open: boolean) => {
     toggle?.setAttribute('aria-expanded', String(open));
     toggle?.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     mobile?.setAttribute('aria-hidden', String(!open));
+    mobile?.toggleAttribute('inert', !open);
     document.documentElement.style.overflow = open ? 'hidden' : '';
 };
 toggle?.addEventListener('click', () => setMenu(!header?.classList.contains('menu-open')));

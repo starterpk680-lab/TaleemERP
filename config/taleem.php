@@ -67,4 +67,11 @@ return [
         'password' => env('SUPER_ADMIN_PASSWORD'),
     ],
 
+    /*
+    | Operations: nightly backups kept, and the token for the external
+    | health check (GET /health/{token}). Leave HEALTH_TOKEN empty to disable.
+    */
+    'backup_keep' => (int) env('BACKUP_KEEP', 14),
+    'health_token' => env('HEALTH_TOKEN'),
+
 ];

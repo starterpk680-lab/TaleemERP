@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\WelcomeController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\Public\ContactController;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [PageController::class, 'home'])->name('home');
 Route::get('/sitemap.xml', [PageController::class, 'sitemap'])->name('sitemap');
 Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
+Route::get('/health/{token}', HealthController::class)->where('token', '[A-Za-z0-9_-]{16,128}')->middleware('throttle:30,1')->name('health');
 Route::get('/media/{uuid}', [MediaController::class, 'show'])->where('uuid', '[0-9a-z]{26}')->name('media.show');
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:public-forms')->name('contact.store');
 

@@ -1,0 +1,144 @@
+# TaleemERP — Owner & Super Admin manual
+
+This is the handover guide for whoever runs TaleemERP as a business: approving schools, taking payments, keeping the server healthy and recovering from problems. For the people working inside a school, see [USER_GUIDE.md](USER_GUIDE.md). For the first-time server setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---
+
+## 1. The two sides of TaleemERP
+
+| | Where | Who |
+|---|---|---|
+| **Platform (Super Admin)** | `https://taleemerp.store/admin` | You and your staff. Approve schools, set plans, confirm payments, edit the public website, watch system health. |
+| **School workspace** | `https://taleemerp.store/app/{school-slug}` | Each school's owner, staff, teachers, parents and students. A school can only ever see its own data. |
+
+Super Admin accounts are not attached to any school. Signing in at `/login` with a Super Admin account opens `/admin`.
+
+## 2. Daily routine (10 minutes)
+
+1. **Dashboard** (`/admin`): pending applications, payments waiting for review, new quotation requests, schools expiring soon.
+2. **Applications**: approve or reject new sign-ups (section 3).
+3. **Payments**: check each submitted payment against your JazzCash / Easypaisa / bank statement, then approve or reject (section 4).
+4. **System status** (`/admin/system`): every card should say **OK** (section 7).
+5. **Website → Inbox**: reply to contact-form messages.
+
+## 3. Onboarding a school
+
+1. A school applies on the public **Register** page, or you receive a quotation request.
+2. **Applications → open the application → Approve.** This creates the school, its main branch, the default roles and the owner login. The owner gets an email with a link to set their password. If email is not configured, use **Institutions → school → Owner link** and send that link by WhatsApp.
+3. The school starts on a **trial** (`TALEEM_TRIAL_DAYS`, default 7). The owner sees a banner with the days left.
+4. Help the owner with the first steps (the school dashboard shows a checklist): school profile and logo, academic session, classes and sections, fee structure, staff, students.
+
+**Branches:** Institutions → school → Add branch (only on plans that allow several branches).
+
+**Impersonation** (for support): Institutions → school → Impersonate. You act as the school owner; a banner shows you are impersonating and every action is recorded in the audit log. Use it only with the school's permission and stop as soon as you are done.
+
+## 4. Plans, subscriptions and payments
+
+- **Plans** (`/admin/plans`): price, limits (students, staff, branches, SMS) and the modules each plan includes. Changing a plan affects every school on it.
+- **Payment accounts** (`/admin/settings`): the JazzCash, Easypaisa and bank details schools see on their Subscription page. Leave a method empty to hide it.
+- **How a school pays:** Subscription page → choose plan and period → pay to your account → upload proof. The payment appears under **Payments** as *Awaiting review*.
+- **Approve** only after the money is in your account. Approval extends the subscription from the later of today or the current end date.
+- **Statuses:** trial → active → expiring (last days) → grace (`TALEEM_GRACE_DAYS`) → locked. A locked school can sign in but only reach the Subscription page. Its data is never deleted.
+- **Manual changes:** Institutions → school → *Extend* (add days), *Change plan*, *Suspend* / *Reactivate*. Suspension blocks the school completely; use it for abuse or non-payment disputes.
+
+## 5. Public website
+
+**Website → Pages / FAQs / Testimonials / Menus / Media.** Changes are live right away.
+
+Rules that protect the business:
+- Do not publish customer counts, awards or testimonials that are not real and approved by the customer.
+- Keep **Privacy policy** and **Terms** reviewed by a lawyer before you take paying customers.
+- Contact details shown on the site come from `CONTACT_*` values in `.env` and the website settings.
+
+**Appearance** (`/admin/appearance`): colours, fonts and logo of the platform. Each school can upload its own logo; schools do not change platform colours.
+
+## 6. Communication (SMS / WhatsApp)
+
+Each school connects its **own** SMS gateway in its Settings → Communication (HTTP SMS provider, or an Android phone gateway). TaleemERP never sends SMS on a school's behalf without a configured gateway; if none is set, the school sees a clear "not configured" message. SMS limits per plan are enforced.
+
+## 7. Monitoring — System status
+
+`/admin/system` checks:
+
+| Card | OK means | If it says *Attention* |
+|---|---|---|
+| Database | Responds quickly | Check the DB credentials in `.env`, and hPanel → Databases. |
+| Cron / scheduler | Ran in the last 10 minutes | The every-minute cron job is missing or failing (DEPLOYMENT.md §7). Without it, no SMS, reminders, late fees, subscription updates or backups run. |
+| Queue | Fewer than 500 jobs waiting and fewer than 50 failed | Usually the cron. Failed jobs are pruned after 30 days. |
+| Backups | A backup in the last 36 hours | Cron not running, or the disk is full. Press **Back up now**. |
+| Storage | More than 500 MB free | Delete old files/backups, or upgrade the hosting plan. |
+
+The page also shows the running release, PHP/Laravel versions, whether **debug mode** is on (must be **off** in production), the mail driver (`log` means emails are not being sent) and the latest error lines from the log.
+
+**External uptime check:** put a long random value in `.env` as `HEALTH_TOKEN` (e.g. `php -r "echo bin2hex(random_bytes(24));"`), then add a free monitor (UptimeRobot, Better Stack…) for `https://taleemerp.store/health/{HEALTH_TOKEN}` with a keyword check on `"status":"ok"`. It returns HTTP 503 when the database, cron or queue is unhealthy. Keep the token private. The basic `https://taleemerp.store/up` only says whether PHP runs.
+
+## 8. Backups and restore
+
+**Automatic:** every night at 02:00 Pakistan time, `taleem:backup` writes a compressed SQL file to `~/taleemerp/storage/app/backups/` and keeps the newest 14 (`BACKUP_KEEP`). `deploy/update.sh` also takes a backup before every update. The backup is written in PHP because Hostinger blocks `mysqldump`.
+
+**Off-site copy (important):** a backup on the same server does not protect against losing the server. At least weekly, download the newest file from **System status → Database backups**, and keep it somewhere safe (encrypted drive or private cloud folder). Hostinger's own daily/weekly backups are an extra layer, not a replacement.
+
+**What is covered:** all school and platform data in the main database. **Not covered:** uploaded files (`storage/app/private`, photos, attachments) — include `~/taleemerp/storage/app` in Hostinger's file backups or download it occasionally; and the optional logs database (audit history).
+
+**Restore (only when really needed):**
+
+```bash
+cd ~/taleemerp
+php artisan taleem:restore --list                         # see available backups
+php artisan taleem:backup                                 # safety copy of the current state first
+php artisan down
+php artisan taleem:restore taleemerp-<db>-YYYYMMDD-HHMMSS.sql.gz
+php artisan optimize:clear && php artisan optimize
+php artisan up
+```
+
+A restore replaces **all** data with the backup — everything entered after it is lost. To restore one school's mistake (e.g. a deleted student), prefer fixing it in the app. If you must recover old data, restore the backup into a **separate** empty database (set it temporarily in a copy of the app), and copy only the rows you need.
+
+To upload a backup you downloaded earlier, put it in `~/taleemerp/storage/app/backups/` with the same file name.
+
+**Drill:** once a quarter, restore the newest backup on a staging copy and check that you can sign in and that student/fee counts match.
+
+## 9. Updating the application
+
+After a pull request is merged into `main` and the **Release** build on GitHub Actions is green:
+
+```bash
+bash ~/taleemerp/deploy/update.sh
+```
+
+It takes a backup, puts the site in maintenance mode for a minute, pulls the `release` branch, runs migrations and permission sync, copies the public files, and brings the site back. Check **System status** afterwards (the release field shows the new commit).
+
+If an update goes wrong: `php artisan up` brings the site back; to go back to the previous code, `git reset --hard <previous-commit>` in `~/taleemerp`, then run `composer install …` and `php artisan optimize` as in `update.sh`. If a migration damaged data, restore the backup taken by the update (section 8).
+
+## 10. Security duties
+
+- Use a strong, unique password and keep only the Super Admin accounts you need. Reset a password with `php artisan taleem:create-super-admin you@example.com`.
+- `.env` must have `APP_ENV=production`, `APP_DEBUG=false`, and permissions `600`. Never commit it or paste its contents in chat or email.
+- Change the database password if it was ever shared, then update `DB_PASSWORD` in `.env` and run `php artisan optimize`.
+- Do not give a school's data to anyone except that school's owner.
+- Every sign-in, payment approval, impersonation, backup download and important change is written to the audit log, which cannot be edited.
+- Keep dependencies current: CI runs `composer audit` and `npm audit` on every change (as warnings; read them in the CI log).
+
+## 11. Common support questions
+
+| Question | Answer |
+|---|---|
+| Parent cannot sign in | They can use mobile number (any format), CNIC or username. The school resets the password from the student/guardian profile; the parent must change it at first sign-in. |
+| School says SMS is not going | School Settings → Communication: gateway configured and test SMS works? Plan SMS limit reached? Cron running (System status)? |
+| Fee reminders/late fees did not run | Cron. Check System status → Cron. |
+| School locked | Subscription ended. Approve their payment or extend from Institutions. |
+| "Page expired" message | The session timed out; sign in again. |
+| School wants its data | The owner can export most lists and reports to Excel/CSV/PDF from inside the app. |
+
+## 12. Useful commands
+
+| Command | What it does |
+|---|---|
+| `php artisan taleem:backup` | Back up the database now |
+| `php artisan taleem:restore --list` | List backups |
+| `php artisan taleem:create-super-admin email` | Create or reset a Super Admin |
+| `php artisan taleem:sync-permissions` | Re-sync permissions after an update (update.sh does this) |
+| `php artisan taleem:sync-subscriptions` | Recalculate every school's subscription status |
+| `php artisan schedule:list` | See every scheduled job and its next run |
+| `php artisan queue:failed` | List failed background jobs |
+| `php artisan optimize:clear` | Clear all caches (after editing `.env`, run `php artisan optimize` again) |

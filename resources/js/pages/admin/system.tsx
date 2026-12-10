@@ -1,0 +1,115 @@
+import { Head, router } from '@inertiajs/react';
+import { Activity, Database, Download, HardDrive, ListChecks, ServerCog, TimerReset } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { PageHeader } from '@/components/page-header';
+import { SectionCard } from '@/components/section-card';
+import { StatusBadge } from '@/components/status-badge';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useBreadcrumbs } from '@/lib/page-meta';
+
+type Backup = { file: string; bytes: number; at: string };
+type Checks = {
+    database: { ok: boolean; latency_ms: number | null; error: string | null };
+    scheduler: { ok: boolean; last_run: string | null; age_seconds: number | null };
+    queue: { ok: boolean; pending: number | null; failed: number | null };
+    backup: { ok: boolean; last: Backup | null; count: number; age_hours: number | null };
+    storage: { ok: boolean; free_mb: number | null; used_mb: number };
+};
+type AppInfo = { php: string; laravel: string; environment: string; debug: boolean; release: string | null; timezone: string; mail: string; health_configured: boolean };
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+const kb = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${(b / 1024).toFixed(1)} KB`);
+
+function Check({ icon, title, ok, children }: { icon: ReactNode; title: string; ok: boolean; children: ReactNode }) {
+    return (
+        <div className="rounded-xl border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-sm font-medium">{icon}{title}</span>
+                <StatusBadge status={ok ? 'active' : 'overdue'} label={ok ? 'OK' : 'Attention'} />
+            </div>
+            <div className="mt-2 text-sm text-muted-foreground">{children}</div>
+        </div>
+    );
+}
+
+export default function SystemStatus({ checks, backups, errors, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string }[]; app: AppInfo }) {
+    useBreadcrumbs([{ title: 'Platform' }, { title: 'System status' }]);
+    const [busy, setBusy] = useState(false);
+    const s = checks.scheduler.age_seconds;
+
+    return (
+        <>
+            <Head title="System status" />
+            <div className="space-y-6">
+                <PageHeader
+                    title="System status"
+                    description="Health of the server, cron, queue and backups. Refresh the page to re-check."
+                    actions={<Button loading={busy} onClick={() => router.post('/admin/system/backup', {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}><Database className="size-4" /> Back up now</Button>}
+                />
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                    <Check icon={<Database className="size-4 text-primary" />} title="Database" ok={checks.database.ok}>
+                        {checks.database.ok ? `Responding in ${checks.database.latency_ms} ms` : checks.database.error}
+                    </Check>
+                    <Check icon={<TimerReset className="size-4 text-primary" />} title="Cron / scheduler" ok={checks.scheduler.ok}>
+                        {s === null ? 'Has never run. Add the every-minute cron job (see Deployment guide).' : `Last run ${s < 120 ? `${s}s` : `${Math.round(s / 60)} min`} ago`}
+                    </Check>
+                    <Check icon={<ListChecks className="size-4 text-primary" />} title="Queue" ok={checks.queue.ok}>
+                        {checks.queue.pending ?? '—'} waiting · {checks.queue.failed ?? '—'} failed
+                    </Check>
+                    <Check icon={<Download className="size-4 text-primary" />} title="Backups" ok={checks.backup.ok}>
+                        {checks.backup.last ? `Last ${when(checks.backup.last.at)} · ${checks.backup.count} kept` : 'No backup yet'}
+                    </Check>
+                    <Check icon={<HardDrive className="size-4 text-primary" />} title="Storage" ok={checks.storage.ok}>
+                        {checks.storage.used_mb} MB used{checks.storage.free_mb !== null ? ` · ${checks.storage.free_mb.toLocaleString()} MB free` : ''}
+                    </Check>
+                </div>
+
+                <div className="grid gap-6 lg:grid-cols-2">
+                    <SectionCard title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time). Download a copy regularly and keep it off the server.">
+                        {backups.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">No backups yet. Use “Back up now” or wait for the nightly run.</p>
+                        ) : (
+                            <ul className="divide-y text-sm">
+                                {backups.map((b) => (
+                                    <li key={b.file} className="flex items-center justify-between gap-3 py-2">
+                                        <span className="min-w-0">
+                                            <span className="block truncate font-medium">{b.file}</span>
+                                            <span className="text-xs text-muted-foreground">{when(b.at)} · {kb(b.bytes)}</span>
+                                        </span>
+                                        <Button variant="outline" size="sm" asChild><a href={`/admin/system/backups/${b.file}`}><Download className="size-4" /> Download</a></Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </SectionCard>
+
+                    <SectionCard title={<span className="flex items-center gap-2"><ServerCog className="size-4 text-primary" /> Application</span>}>
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                            <dt className="text-muted-foreground">Release</dt><dd className="font-mono text-xs">{app.release ?? 'Not recorded'}</dd>
+                            <dt className="text-muted-foreground">Environment</dt><dd>{app.environment}</dd>
+                            <dt className="text-muted-foreground">Debug mode</dt><dd>{app.debug ? <Badge variant="destructive">ON — turn off in production</Badge> : 'Off'}</dd>
+                            <dt className="text-muted-foreground">PHP / Laravel</dt><dd>{app.php} / {app.laravel}</dd>
+                            <dt className="text-muted-foreground">Timezone</dt><dd>{app.timezone}</dd>
+                            <dt className="text-muted-foreground">Mail driver</dt><dd>{['log', 'array'].includes(app.mail) ? <StatusBadge status="pending" label={`${app.mail} — emails are not sent`} /> : app.mail}</dd>
+                            <dt className="text-muted-foreground">Uptime check</dt><dd>{app.health_configured ? 'Configured (/health/…)' : 'Not configured (set HEALTH_TOKEN)'}</dd>
+                        </dl>
+                    </SectionCard>
+                </div>
+
+                <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest error lines from the application log (messages only).">
+                    {errors.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No errors in the latest log.</p>
+                    ) : (
+                        <ul className="divide-y text-sm">
+                            {errors.map((e, i) => (
+                                <li key={i} className="py-2"><span className="mr-2 text-xs text-muted-foreground">{e.at}</span><Badge variant="destructive" className="mr-2">{e.level}</Badge><span className="break-words">{e.message}</span></li>
+                            ))}
+                        </ul>
+                    )}
+                </SectionCard>
+            </div>
+        </>
+    );
+}

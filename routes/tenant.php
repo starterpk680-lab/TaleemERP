@@ -43,6 +43,7 @@ use App\Http\Controllers\Tenant\Hr\PayrollController;
 use App\Http\Controllers\Tenant\Hr\SalaryController;
 use App\Http\Controllers\Tenant\Hr\StaffProfileController;
 use App\Http\Controllers\Tenant\Portal\PortalController;
+use App\Http\Controllers\Tenant\Reports\ReportController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
 use App\Http\Controllers\Tenant\Students\DocumentController as StudentDocumentController;
@@ -428,6 +429,13 @@ Route::middleware('tenant')->group(function () {
             Route::post('/', [EventController::class, 'store'])->middleware('permission:events.create')->name('store');
             Route::put('/{event}', [EventController::class, 'update'])->middleware('permission:events.edit')->whereNumber('event')->name('update');
             Route::delete('/{event}', [EventController::class, 'destroy'])->middleware('permission:events.delete')->whereNumber('event')->name('destroy');
+        });
+
+        // ---- Phase 12: reports hub (each report checks its own permission and module)
+        Route::prefix('reports')->name('reports.')->group(function () {
+            Route::get('/', [ReportController::class, 'index'])->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|messages.send|messages.bulk|library.view|inventory.view')->name('index');
+            Route::get('/{report}', [ReportController::class, 'show'])->where('report', '[a-z-]{3,40}')->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|leave.view|messages.send|messages.bulk|library.view|library.issue|inventory.view')->name('show');
+            Route::get('/{report}/export', [ReportController::class, 'export'])->where('report', '[a-z-]{3,40}')->middleware(['permission:reports.view|reports.export|fees.reports|accounts.reports|attendance.reports|students.view|staff_attendance.view|results.calculate|report_cards.print|payroll.view|leave.approve|messages.send|messages.bulk|library.view|inventory.view', 'throttle:30,1'])->name('export');
         });
 
         Route::post('/branch', BranchSwitchController::class)

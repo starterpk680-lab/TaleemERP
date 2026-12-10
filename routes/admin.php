@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\QuotationController;
 use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\Admin\UiKitController;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +71,12 @@ Route::middleware('permission:platform.settings.edit')->group(function () {
     Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::post('/settings/test-mail', [SettingsController::class, 'testMail'])->middleware('throttle:3,1')->name('settings.test-mail');
+});
+
+Route::middleware('permission:platform.settings.edit')->group(function () {
+    Route::get('/system', [SystemController::class, 'index'])->name('system');
+    Route::post('/system/backup', [SystemController::class, 'backup'])->middleware('throttle:3,10')->name('system.backup');
+    Route::get('/system/backups/{file}', [SystemController::class, 'download'])->where('file', '[A-Za-z0-9_.-]+')->name('system.backups.download');
 });
 
 Route::middleware('permission:platform.cms.manage')->prefix('website')->name('cms.')->group(function () {

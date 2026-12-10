@@ -56,7 +56,7 @@
     </div>
 
     {{-- Mobile menu --}}
-    <div id="mobile-menu" class="mk-mobile lg:hidden" aria-hidden="true">
+    <div id="mobile-menu" class="mk-mobile lg:hidden" aria-hidden="true" inert>
         <nav class="mx-auto max-h-[calc(100dvh-5rem)] max-w-7xl overflow-y-auto px-5 pb-6 sm:px-8" aria-label="Mobile">
             <ul class="divide-y rounded-2xl border bg-card shadow-xl">
                 <li><a href="{{ url('/') }}" class="mk-mobilelink">Home</a></li>
