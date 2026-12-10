@@ -69,7 +69,8 @@ class PortalData
             'balance' => round($open->sum(fn ($i) => $i->balance()), 2),
             'overdue' => round($open->filter(fn ($i) => $i->due_date && $i->due_date->toDateString() < $today)->sum(fn ($i) => $i->balance()), 2),
             'next_due' => $open->first()?->due_date?->toDateString(),
-            'last_paid' => FeePayment::query()->withoutGlobalScope('branch')->where('student_id', $child->id)->where('status', 'valid')->latest('paid_on')->first()?->only(['paid_on', 'amount']),
+            'last_paid' => ($p = FeePayment::query()->withoutGlobalScope('branch')->where('student_id', $child->id)->where('status', 'valid')->latest('paid_on')->first())
+                ? ['paid_on' => $p->paid_on?->toDateString(), 'amount' => (float) $p->amount] : null,
         ];
     }
 
@@ -123,7 +124,8 @@ class PortalData
 
         return [
             'month' => $month->format('Y-m'),
-            'days' => $records->mapWithKeys(fn ($r) => [$r->date->toDateString() => ['status' => $r->status, 'remark' => $r->remark]]),
+            // Always a JSON object (date => mark), even when the month is empty.
+            'days' => (object) $records->mapWithKeys(fn ($r) => [$r->date->toDateString() => ['status' => $r->status, 'remark' => $r->remark]])->all(),
             'monthTotals' => $service->studentTotals($child->id, $month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()),
             'sessionTotals' => $session ? $service->studentTotals($child->id, $session->starts_on->toDateString(), LocalDate::today()->toDateString()) : null,
             'session' => $session?->name,
