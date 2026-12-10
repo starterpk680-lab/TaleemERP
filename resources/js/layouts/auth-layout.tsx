@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { m } from 'motion/react';
 import { BookOpenCheck, ShieldCheck, Smartphone } from 'lucide-react';
 import { lazy, Suspense, type ReactNode } from 'react';
@@ -25,9 +25,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 <div className="pointer-events-none absolute -top-32 -left-24 size-[28rem] rounded-full bg-primary/40 blur-[120px]" />
                 <div className="pointer-events-none absolute -right-24 -bottom-40 size-[26rem] rounded-full bg-secondary/30 blur-[120px]" />
 
-                <Link href="/" className="relative z-10 w-fit text-white">
+                <a href="/" className="relative z-10 w-fit text-white">
                     <Logo onDark />
-                </Link>
+                </a>
 
                 <div className="relative z-10 -mx-6 h-36 text-white xl:h-44">
                     <Suspense fallback={null}>
@@ -59,9 +59,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
             <main className="relative flex flex-col px-5 py-6 sm:px-10">
                 <div className="flex items-center justify-between">
-                    <Link href="/" className="lg:invisible">
+                    <a href="/" className="lg:invisible">
                         <Logo />
-                    </Link>
+                    </a>
                     <ThemeToggle />
                 </div>
                 <div className="flex flex-1 items-center justify-center py-10">

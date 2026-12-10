@@ -97,6 +97,7 @@ class StudentController extends Controller
         $request->validate(['photo' => [$requirePhoto ? 'required' : 'nullable', 'file', 'image', 'max:2048']], ['photo.required' => 'A photo is required for admission (see Settings → Students).']);
         $data = StudentRules::validate($request);
         $this->assertSectionInBranch((int) $data['section_id']);
+        $this->guardAgainstDuplicate($data, $request->boolean('confirm_duplicate'));
         $student = $admissions->admit($data, $request->user());
         if ($request->hasFile('photo')) {
             $student->forceFill(['photo_file_id' => $files->store($request->file('photo'), 'image', 'photo')->id])->save();
@@ -106,6 +107,37 @@ class StudentController extends Controller
         return $request->boolean('add_another')
             ? redirect()->route('tenant.students.create', ['institution' => $this->tenant->require()->slug, 'sibling' => $request->boolean('add_sibling') ? $student->id : null])
             : redirect()->route('tenant.students.show', ['institution' => $this->tenant->require()->slug, 'student' => $student->id]);
+    }
+
+    /**
+     * Stops the same child being admitted twice: a B-Form already on file is
+     * always refused; the same name + father's name (+ date of birth when given)
+     * needs an explicit "admit anyway" (twins or common names do happen).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function guardAgainstDuplicate(array $data, bool $confirmed): void
+    {
+        $label = fn (Student $s) => "{$s->name} (admission no. {$s->admission_no}, ".(Student::STATUSES[$s->status] ?? $s->status).')';
+        if (! empty($data['b_form_no'])) {
+            $same = Student::query()->withoutGlobalScope('branch')->where('b_form_no', $data['b_form_no'])->first();
+            if ($same) {
+                throw ValidationException::withMessages(['b_form_no' => 'This B-Form number is already registered to '.$label($same).'. Open that student instead of admitting again.']);
+            }
+        }
+        if ($confirmed) {
+            return;
+        }
+        $father = trim((string) data_get($data, 'father.name', ''));
+        $same = Student::query()->withoutGlobalScope('branch')
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $data['name']))])
+            ->when($father !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(father_name)) = ?', [mb_strtolower($father)]))
+            ->when(! empty($data['date_of_birth']), fn ($q) => $q->where(fn ($w) => $w->whereDate('date_of_birth', $data['date_of_birth'])->orWhereNull('date_of_birth')))
+            ->whereIn('status', ['active', 'inactive'])
+            ->first();
+        if ($same && $father !== '') {
+            throw ValidationException::withMessages(['duplicate' => 'A student with the same name and father’s name is already admitted: '.$label($same).'. If this really is a different child, choose “Admit anyway”.']);
+        }
     }
 
     public function show(Request $request, Student $student): Response

@@ -112,10 +112,13 @@ export default function StudentForm({ student, session, classes, feeHeads, class
         setHasGuardian(!!f?.guardians.some((g) => g.relation === 'guardian'));
     };
 
-    const submit = (e: FormEvent | null, mode: 'view' | 'another' | 'sibling' = 'view') => {
+    const lastMode = useRef<'view' | 'another' | 'sibling'>('view');
+    const submit = (e: FormEvent | null, mode: 'view' | 'another' | 'sibling' = 'view', confirmDuplicate = false) => {
         e?.preventDefault();
+        lastMode.current = mode;
         form.transform((d) => ({
             ...d,
+            confirm_duplicate: confirmDuplicate || undefined,
             add_another: mode !== 'view', add_sibling: mode === 'sibling',
             guardian: showGuardian ? d.guardian : { ...blankGuardian },
             fees: d.fees.filter((f) => f.charge).map(({ charge: _c, ...f }) => ({ ...f, amount: f.amount || 0, discount_value: f.discount_value || 0 })),
@@ -168,6 +171,18 @@ export default function StudentForm({ student, session, classes, feeHeads, class
                 {!editing && !session && <Alert variant="destructive"><AlertDescription>There is no current academic session. Create one under Academics → Sessions before admitting students.</AlertDescription></Alert>}
                 {!editing && usage && usage.limit !== null && (
                     <div className="rounded-xl border bg-card p-4"><UsageMeter label="Students on your plan" used={usage.used} limit={usage.limit} />{atLimit && <p className="mt-2 text-small text-destructive">Your plan’s student limit is reached. Withdraw students who have left, or upgrade the plan from Subscription.</p>}</div>
+                )}
+
+                {!editing && err.duplicate && (
+                    <Alert variant="destructive">
+                        <AlertDescription>
+                            <span className="block">{err.duplicate}</span>
+                            <span className="mt-2 flex flex-wrap gap-2">
+                                <Button type="button" size="sm" variant="outline" onClick={() => submit(null, lastMode.current, true)}>Admit anyway</Button>
+                                <Button type="button" size="sm" variant="ghost" asChild><Link href={`${base}?search=${encodeURIComponent(data.name)}`}>Find the existing student</Link></Button>
+                            </span>
+                        </AlertDescription>
+                    </Alert>
                 )}
 
                 {!editing && <FamilyFinder base={base} family={family} onPick={pickFamily} />}

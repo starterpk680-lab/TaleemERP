@@ -38,6 +38,9 @@ type SidebarContext = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
+  /** Collapsed sidebar temporarily shown expanded while the pointer is over it. */
+  peeking: boolean
+  setPeek: (peek: boolean) => void
 }
 
 const SidebarContext = React.createContext<SidebarContext | null>(null)
@@ -71,6 +74,18 @@ function SidebarProvider({
   // We use openProp and setOpenProp for control from outside the component.
   const [_open, _setOpen] = React.useState(defaultOpen)
   const open = openProp ?? _open
+  const [peek, setPeekState] = React.useState(false)
+  const peekTimer = React.useRef<number | undefined>(undefined)
+  // Hover-to-expand: only for a real mouse/trackpad (not touch) on tablet/desktop.
+  const canHover = React.useMemo(() => typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches, [])
+  const setPeek = React.useCallback((value: boolean) => {
+    window.clearTimeout(peekTimer.current)
+    if (!canHover) return
+    // Small delays so a pointer passing by does not flicker the sidebar open.
+    peekTimer.current = window.setTimeout(() => setPeekState(value), value ? 120 : 220)
+  }, [canHover])
+  React.useEffect(() => () => window.clearTimeout(peekTimer.current), [])
+  const peeking = !open && peek && !isMobile
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value
@@ -88,6 +103,8 @@ function SidebarProvider({
 
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
+    window.clearTimeout(peekTimer.current)
+    setPeekState(false)
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
 
@@ -109,7 +126,7 @@ function SidebarProvider({
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.
-  const state = open ? "expanded" : "collapsed"
+  const state = open || peeking ? "expanded" : "collapsed"
 
   const contextValue = React.useMemo<SidebarContext>(
     () => ({
@@ -120,8 +137,10 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
+      peeking,
+      setPeek,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar, peeking, setPeek]
   )
 
   return (
@@ -159,7 +178,7 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, openMobile, setOpenMobile, peeking, setPeek } = useSidebar()
 
   if (collapsible === "none") {
     return (
@@ -209,9 +228,12 @@ function Sidebar({
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
+      data-peeking={peeking ? "true" : undefined}
     >
       {/* This is what handles the sidebar gap on desktop */}
       <div
+        // While peeking, the page keeps its collapsed layout and the sidebar floats over it.
+        style={peeking ? { width: "var(--sidebar-width-icon)" } : undefined}
         className={cn(
           "relative h-svh w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
@@ -223,7 +245,8 @@ function Sidebar({
       />
       <div
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width,box-shadow] duration-200 ease-linear md:flex",
+          "group-data-[peeking=true]:z-50 group-data-[peeking=true]:shadow-2xl",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -233,6 +256,8 @@ function Sidebar({
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className
         )}
+        onMouseEnter={() => state === "collapsed" && setPeek(true)}
+        onMouseLeave={() => setPeek(false)}
         {...props}
       >
         <div
@@ -367,7 +392,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "sidebar-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto",
         className
       )}
       {...props}

@@ -40,6 +40,12 @@ Follow the checklist on the dashboard, in this order:
 | Send a notice or SMS | Communication → Notices / Send message |
 | Library, inventory, certificates, events | Their own menu items (depending on plan) |
 
+**One student's fee is different?** Open the student → **Fees** tab to set their own amount or a discount, or grant a scholarship. Fee generation uses each student's own amounts. To make a voucher for just one student, choose **Students → One student** on Generate fees.
+
+**Parent logins:** open the student → **Family** tab → **Create parent login** on the father/mother card. The parent signs in with that mobile number (or CNIC) and sees all their children.
+
+**The same child twice?** Admission refuses a B-Form number that is already registered. If the name and father's name match an existing student, you must confirm "Admit anyway" (for twins or common names).
+
 **Mistakes:** fee payments and salary payments are **reversed** (with a reason), not deleted, so the books stay correct. Submitted attendance can be locked; only users with "Edit locked attendance" can change it.
 
 ## 4. Reports

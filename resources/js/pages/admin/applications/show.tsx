@@ -18,7 +18,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 
 type App = {
-    uuid: string; institution_name: string; institution_type: string; desired_slug: string; contact_person: string; designation: string | null;
+    uuid: string; reference: string; institution_name: string; institution_type: string; desired_slug: string; contact_person: string; designation: string | null;
     email: string; city: string; address: string | null; student_count_estimate: number | null; staff_count_estimate: number | null; branch_count: number;
     message: string | null; status: string; review_notes: string | null; rejection_reason: string | null; ip_address: string | null;
     phone: string; phone_e164: string; phone_raw: string; whatsapp: string; whatsapp_display: string | null;
@@ -57,7 +57,7 @@ export default function ApplicationShow({ application: a, duplicates, plans }: P
                 <PageHeader
                     title={a.institution_name}
                     eyebrow={<StatusBadge status={a.status} />}
-                    description={`${a.institution_type} · ${a.city} · received ${formatDate(a.created_at, true)}`}
+                    description={`${a.reference} · ${a.institution_type} · ${a.city} · received ${formatDate(a.created_at, true)}`}
                     actions={
                         pending ? (
                             <>
@@ -170,7 +170,7 @@ export default function ApplicationShow({ application: a, duplicates, plans }: P
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>Approve {a.institution_name}</DialogTitle>
-                        <DialogDescription>Creates the institution, its owner account and a free trial starting today. The owner receives a link to set their password.</DialogDescription>
+                        <DialogDescription>Creates the institution and its owner account. The owner receives a link to set their password; the free trial starts the first time they sign in.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submitApprove} className="grid gap-4" noValidate>
                         <FormField label="Institution address" htmlFor="ap_slug" error={approve.errors.slug} required>

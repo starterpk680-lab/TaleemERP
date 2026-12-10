@@ -7,6 +7,7 @@ use App\Core\Backup\BackupService;
 use App\Core\Monitoring\SystemStatus;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -20,6 +21,7 @@ class SystemController extends Controller
             'checks' => $status->checks(),
             'backups' => $backups->list(),
             'errors' => $status->recentErrors(),
+            'slow' => Cache::get('perf:slow', []),
             'app' => [
                 'php' => PHP_VERSION,
                 'laravel' => app()->version(),

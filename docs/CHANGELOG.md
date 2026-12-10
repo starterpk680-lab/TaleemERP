@@ -1,5 +1,38 @@
 # Changelog
 
+## Phase 12c — Owner testing feedback (10 Dec 2026)
+
+- **Logo and links:**
+  - Clicking the logo on the sign-in pages opens the home page; it used to show an empty popup.
+  - Any link to a non-app page now does a full page load.
+  - The logo mark no longer turns white on phones (a duplicate SVG gradient id was the cause).
+  - The logo now shows in the phone top bar.
+- **Sidebar:**
+  - When collapsed, hovering opens it over the page and moving away closes it again. Clicking the toggle keeps it open. This applies to mouse/trackpad devices only, not phones.
+  - Slim theme-coloured scrollbar.
+  - Icons now scroll when the collapsed sidebar is long.
+  - Sidebar links no longer prefetch pages on hover, which reduces load on shared hosting.
+- **Speed diagnostics:**
+  - Every response carries a `Server-Timing` header.
+  - Requests over 1.5 s are listed under **Admin → System status → Slow pages**, with database time.
+  - The logs database has a 3-second connect timeout.
+- **Sign-out:** pressing Back after signing out no longer shows the old page. History is encrypted and cleared at logout, and signed-in pages are sent with `no-store`.
+- **Super Admin dashboard and applications list** refresh every 30 seconds, so new applications appear without reloading.
+- **Application number:** shown as a short `TE-XXXXXXXX` code on the confirmation page and in the email, and searchable in Admin → Applications.
+- **Free trial starts at the owner's first sign-in**, not at approval. The approval email says so. A Super Admin "viewing as" the owner does not count as a sign-in and no longer changes their last-login time.
+- **Sessions card** explains itself: "Subjects set for X of Y classes", with a link to assign subjects.
+- **Staff:** an optional monthly salary when adding a staff member (Payroll plans). On other plans, a note explains salary needs the Growth plan.
+- **Fees:**
+  - Fee generation has a "One student" option.
+  - A note explains that per-student amounts and discounts live on the student's Fees tab.
+- **Duplicate admissions:** a B-Form already on file is refused. The same name and father's name (and date of birth) needs an explicit "Admit anyway".
+- **Parent login:** a visible "Create parent login" button on each guardian card, no longer hidden in the ⋯ menu.
+- **Locked features:** owners see features their plan does not include, greyed out with a lock in the menu. Clicking one opens Subscription and shows which plan includes it.
+- **New dashboard banner** for schools and Super Admin:
+  - deep brand green, with an italic serif accent and the headline words blurring in;
+  - one encouraging line per day (60 original lines, same all day, changes at midnight Pakistan time);
+  - a "next step" button.
+
 ## Phase 12b — Auto-update, easy hosting moves (10 Dec 2026)
 
 - **Automatic updates:** one cron job (`deploy/auto-update.sh`, every 5 minutes) installs each new release by itself after a PR is merged. It has a pause switch and a log. The GitHub *Deploy* workflow is now an optional instant trigger for the same script.

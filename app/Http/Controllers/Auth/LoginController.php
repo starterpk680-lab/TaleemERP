@@ -40,6 +40,7 @@ class LoginController extends Controller
         Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        Inertia::clearHistory();
 
         $to = $slug ? route('tenant.login', ['institution' => $slug]) : route('login');
 

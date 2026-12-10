@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Models\User;
@@ -78,7 +79,14 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function (Login $event) {
             /** @var User $user */
             $user = $event->user;
-            $user->forceFill(['last_login_at' => now(), 'last_login_ip' => request()->ip()])->saveQuietly();
+            // A Super Admin "viewing as" the owner is not the owner signing in.
+            if (! (session()->isStarted() && session()->has('impersonator_id'))) {
+                $firstSignIn = $user->last_login_at === null;
+                $user->forceFill(['last_login_at' => now(), 'last_login_ip' => request()->ip()])->saveQuietly();
+                if ($firstSignIn && $user->is_owner && $user->institution) {
+                    app(SubscriptionService::class)->startTrialClock($user->institution, $user);
+                }
+            }
             app(AuditLogger::class)->log('login', $user, 'Signed in', institutionId: $user->institution_id, userId: $user->id);
         });
 

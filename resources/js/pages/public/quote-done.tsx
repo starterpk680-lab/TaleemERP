@@ -15,7 +15,7 @@ export default function QuoteDone() {
                 <p className="mt-3 text-muted-foreground">We've received your request and will contact you with a quote for your institution.</p>
                 <div className="mt-8 flex justify-center gap-3">
                     <Button asChild variant="outline">
-                        <Link href="/">Back to home</Link>
+                        <a href="/">Back to home</a>
                     </Button>
                     <Button asChild>
                         <Link href="/register">Register now</Link>

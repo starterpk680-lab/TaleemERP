@@ -1,8 +1,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Award, BookOpen, CalendarDays, CalendarHeart, Megaphone, NotebookPen, NotebookText, Pin, ReceiptText, Search, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, ClipboardCheck, HandCoins, Award, BookOpen, CalendarDays, CalendarHeart, Megaphone, NotebookPen, NotebookText, Pin, ReceiptText, Search, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, UserPlus, Users } from 'lucide-react';
 import { ActivityFeed } from '@/components/activity-feed';
 import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
+import { HeroBanner, heroLinkClass, heroPrimaryClass } from '@/components/dashboard/hero-banner';
 import { StatCard } from '@/components/stat-card';
+import { useCan } from '@/hooks/use-can';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { formatDate, formatMoney } from '@/lib/format';
 import { tenantUrl } from '@/lib/urls';
@@ -56,38 +58,59 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
     const done = setup?.filter((s) => s.done).length ?? 0;
     const showSetup = setup && done < setup.length;
+    const can = useCan();
+    // The banner's main button: the most useful next step for this person.
+    const nextSetup = setup?.find((x) => !x.done);
+    const options = [
+        showSetup && nextSetup ? { label: `Next: ${nextSetup.label}`, href: nextSetup.href, icon: CheckCircle2 } : null,
+        can(['attendance.mark', 'attendance.mark_all']) ? { label: 'Take attendance', href: tenantUrl(slug, 'attendance'), icon: ClipboardCheck } : null,
+        can(['fees.collect']) && tenant?.modules?.includes('fees') ? { label: 'Collect fee', href: tenantUrl(slug, 'fees/collect'), icon: HandCoins } : null,
+        can(['students.create']) ? { label: 'New admission', href: tenantUrl(slug, 'students/create'), icon: UserPlus } : null,
+        can(['reports.view', 'students.view']) ? { label: 'Open reports', href: tenantUrl(slug, 'reports'), icon: BarChart3 } : null,
+    ].filter((o): o is { label: string; href: string; icon: typeof UserPlus } => o !== null);
+    const [primary, secondary] = options;
 
     return (
         <>
             <Head title="Dashboard" />
             <div className="space-y-6 lg:space-y-8">
-                <section className="relative overflow-hidden rounded-2xl bg-sidebar p-6 text-sidebar-foreground sm:p-8">
-                    <div className="bg-grid pointer-events-none absolute inset-0 opacity-[0.07]" />
-                    <div className="pointer-events-none absolute -top-24 right-0 size-72 rounded-full bg-primary/40 blur-[90px]" />
-                    <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                        <div className="space-y-2">
-                            <p className="flex items-center gap-2 text-small font-medium text-accent"><Sparkles className="size-4" /> {greeting()}</p>
-                            <h1 className="text-h2 font-heading text-white">{auth.user?.name}{roleLabel && <span className="ml-2 align-middle text-small font-medium text-sidebar-foreground/70">{roleLabel}</span>}</h1>
-                            <p className="max-w-xl text-sidebar-foreground/80">
-                                {tenant?.name}
-                                {activeBranch && branchCount > 1 ? <> · <span className="font-medium text-white">{activeBranch.name}</span></> : null}
-                                {session ? <> · Session <span className="font-medium text-white">{session.name}</span></> : null}
-                            </p>
-                        </div>
-                        {quickSearch && !showSetup && (
-                            <form onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q'); if (q) router.get(tenantUrl(slug, 'students'), { search: String(q) }); }} className="relative w-full sm:w-72">
-                                <Search className="absolute top-2.5 left-3 size-4 text-sidebar-foreground/60" />
-                                <input name="q" aria-label="Find a student" placeholder="Find a student (name, adm. no., phone)" className="h-9 w-full rounded-lg bg-white/10 pr-3 pl-9 text-small text-white ring-1 ring-white/15 outline-none placeholder:text-sidebar-foreground/60 focus:ring-white/40" />
-                            </form>
-                        )}
-                        {showSetup && (
-                            <div className="rounded-xl bg-white/10 px-4 py-3 text-small ring-1 ring-white/10">
+                <HeroBanner
+                    eyebrow={<>{greeting()}, <span className="font-semibold text-white">{auth.user?.name}</span>{roleLabel && <span className="text-white/60"> · {roleLabel}</span>}</>}
+                    meta={
+                        <>
+                            {tenant?.name}
+                            {activeBranch && branchCount > 1 ? <> · <span className="font-medium text-white">{activeBranch.name}</span></> : null}
+                            {session ? <> · Session <span className="font-medium text-white">{session.name}</span></> : null}
+                        </>
+                    }
+                    actions={
+                        primary && (
+                            <>
+                                <Link href={primary.href} className={heroPrimaryClass}>
+                                    <primary.icon className="size-4" /> {primary.label}
+                                </Link>
+                                {secondary && (
+                                    <Link href={secondary.href} className={heroLinkClass}>
+                                        {secondary.label} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                                    </Link>
+                                )}
+                            </>
+                        )
+                    }
+                    aside={
+                        showSetup ? (
+                            <div className="rounded-xl bg-white/10 px-4 py-3 text-small ring-1 ring-white/10 backdrop-blur-sm">
                                 <p className="font-medium text-white">Setup {done} of {setup!.length} done</p>
                                 <div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(done / setup!.length) * 100}%` }} /></div>
                             </div>
-                        )}
-                    </div>
-                </section>
+                        ) : quickSearch ? (
+                            <form onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q'); if (q) router.get(tenantUrl(slug, 'students'), { search: String(q) }); }} className="relative w-full lg:w-72">
+                                <Search className="absolute top-3 left-3.5 size-4 text-white/60" />
+                                <input name="q" aria-label="Find a student" placeholder="Find a student (name, adm. no., phone)" className="h-10 w-full rounded-full bg-white/10 pr-4 pl-10 text-small text-white ring-1 ring-white/15 outline-none placeholder:text-white/55 focus:ring-white/40" />
+                            </form>
+                        ) : null
+                    }
+                />
 
                 {Object.keys(stats).length > 0 && (
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">

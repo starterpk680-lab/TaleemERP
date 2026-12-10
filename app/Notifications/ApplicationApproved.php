@@ -13,7 +13,7 @@ class ApplicationApproved extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public Institution $institution, public string $setPasswordUrl, public ?string $trialEndsOn) {}
+    public function __construct(public Institution $institution, public string $setPasswordUrl, public ?int $trialDays) {}
 
     public function via(object $notifiable): array
     {
@@ -25,7 +25,7 @@ class ApplicationApproved extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject('Your TaleemERP account is ready')
             ->greeting('Welcome to TaleemERP!')
-            ->line('**'.$this->institution->name.'** has been approved.'.($this->trialEndsOn ? ' Your free trial runs until '.$this->trialEndsOn.'.' : ''))
+            ->line('**'.$this->institution->name.'** has been approved.'.($this->trialDays ? " Your {$this->trialDays}-day free trial starts the first time you sign in." : ''))
             ->line('Click below to choose your password. The link is valid for 7 days.')
             ->action('Set my password', $this->setPasswordUrl)
             ->line('Your school address: '.route('tenant.login', ['institution' => $this->institution->slug]));

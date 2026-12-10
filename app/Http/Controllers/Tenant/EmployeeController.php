@@ -11,6 +11,7 @@ use App\Models\Academics\ClassSubject;
 use App\Models\Academics\Section;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Employee;
+use App\Modules\Hr\SalaryService;
 use App\Rules\PakistaniMobile;
 use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +53,8 @@ class EmployeeController extends Controller
             'types' => Employee::TYPES,
             'statuses' => Employee::STATUSES,
             'counts' => ['active' => Employee::query()->where('status', 'active')->count(), 'teachers' => Employee::query()->active()->teachers()->count()],
-            'can' => ['create' => $u->hasPermission('employees.create'), 'edit' => $u->hasPermission('employees.edit'), 'delete' => $u->hasPermission('employees.delete'), 'users' => $u->hasPermission('users.create')],
+            'can' => ['create' => $u->hasPermission('employees.create'), 'edit' => $u->hasPermission('employees.edit'), 'delete' => $u->hasPermission('employees.delete'), 'users' => $u->hasPermission('users.create'),
+                'salary' => $u->hasPermission('employees.salary.edit') && $this->tenant->require()->hasModule('payroll')],
         ]);
     }
 
@@ -60,8 +62,13 @@ class EmployeeController extends Controller
     {
         abort_if($this->branch->id() === null, 422);
         $data = $this->validated($request);
+        $salary = $request->validate(['monthly_salary' => ['nullable', 'numeric', 'min:0', 'max:99999999']])['monthly_salary'] ?? null;
         $data['employee_no'] = ($data['employee_no'] ?? null) ?: $numbers->next('employee', $this->tenant->id(), 'EMP-', 4);
         $employee = Employee::query()->create($data);
+        // Optional joining salary, recorded in salary history like any later change.
+        if ($salary !== null && (float) $salary > 0 && $request->user()->hasPermission('employees.salary.edit') && $this->tenant->require()->hasModule('payroll')) {
+            app(SalaryService::class)->update($employee, (float) $salary, [], $data['joining_date'] ?? now()->toDateString(), 'Joining salary', $request->user());
+        }
         $this->toast("{$data['name']} added to staff.");
 
         return redirect()->route('tenant.staff.show', ['institution' => $this->tenant->require()->slug, 'employee' => $employee->id]);

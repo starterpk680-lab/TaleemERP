@@ -1,6 +1,6 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, FilePlus2, Loader2, Printer, XCircle } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { CheckCircle2, FilePlus2, Loader2, Printer, Search, XCircle } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
@@ -104,11 +104,21 @@ export default function Generate({ session, classes, heads, defaults, student, r
                             <p className="text-small">Only <b>{student.name}</b> ({student.admission_no}{student.class ? ` · ${student.class}` : ''}). {d.kind === 'monthly' && student.monthly.length > 0 && <span className="text-muted-foreground">Monthly: {student.monthly.map((m) => `${m.head} ${formatMoney(m.net)}`).join(', ')}.</span>} <Link href={`${base}/generate`} className="text-primary hover:underline">Generate for a class instead</Link></p>
                         ) : (
                             <div className="grid gap-4 sm:grid-cols-3">
-                                <FormField label="Students" htmlFor="g_scope" error={err.scope}><NativeSelect id="g_scope" value={d.scope} onChange={(e) => form.setData('scope', e.target.value as typeof d.scope)}><option value="all">All active students</option><option value="class">One class</option><option value="section">One section</option></NativeSelect></FormField>
-                                {d.scope !== 'all' && <FormField label="Class" htmlFor="g_class" error={err.class_id}><NativeSelect id="g_class" value={d.class_id} onChange={(e) => form.setData((x) => ({ ...x, class_id: e.target.value ? Number(e.target.value) : '', section_id: '' }))}><option value="">Choose</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>}
+                                <FormField label="Students" htmlFor="g_scope" error={err.scope}><NativeSelect id="g_scope" value={d.scope} onChange={(e) => form.setData('scope', e.target.value as typeof d.scope)}><option value="all">All active students</option><option value="class">One class</option><option value="section">One section</option><option value="students">One student</option></NativeSelect></FormField>
+                                {d.scope === 'students' && (
+                                    <div className="sm:col-span-2">
+                                        <FormField label="Find the student" htmlFor="g_student" error={err.student_ids}>
+                                            <OneStudent base={base} />
+                                        </FormField>
+                                    </div>
+                                )}
+                                {d.scope !== 'all' && d.scope !== 'students' && <FormField label="Class" htmlFor="g_class" error={err.class_id}><NativeSelect id="g_class" value={d.class_id} onChange={(e) => form.setData((x) => ({ ...x, class_id: e.target.value ? Number(e.target.value) : '', section_id: '' }))}><option value="">Choose</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>}
                                 {d.scope === 'section' && <FormField label="Section" htmlFor="g_sec" error={err.section_id}><NativeSelect id="g_sec" value={d.section_id} disabled={!cls} onChange={(e) => form.setData('section_id', e.target.value ? Number(e.target.value) : '')}><option value="">Choose</option>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></FormField>}
                             </div>
                         )}
+                        <p className="mt-3 text-small text-muted-foreground">
+                            Amounts come from each student’s own fee profile, so different students can pay different fees. To change one student’s fee or give a discount, open the student → <b>Fees</b> tab (or grant a scholarship there).
+                        </p>
                     </SectionCard>
 
                     <SectionCard title="3. Dates">
@@ -161,6 +171,40 @@ function RunCard({ run, base }: { run: Run; base: string }) {
             )}
             {run.status === 'failed' && <p className="mt-2 text-small text-destructive">{run.error ?? 'Something went wrong.'} Run it again — invoices already created are skipped.</p>}
             {run.status === 'done' && run.created > 0 && <p className="mt-1 text-small text-muted-foreground"><Printer className="mr-1 inline size-3.5" />Print vouchers from Invoices (filter by month or class, then “Print vouchers”).</p>}
+        </div>
+    );
+}
+
+/** Pick one student; the page reloads in single-student mode with their monthly fee preview. */
+function OneStudent({ base }: { base: string }) {
+    const [q, setQ] = useState('');
+    const [found, setFound] = useState<{ id: number; name: string; admission_no: string; father_name: string | null; class: string | null }[] | null>(null);
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => {
+        clearTimeout(timer.current);
+        if (q.trim().length < 2) {
+            setFound(null);
+            return;
+        }
+        timer.current = setTimeout(() => fetch(`${base}/collect/search?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then((r) => r.json()).then((j) => setFound(j.students)).catch(() => setFound([])), 250);
+        return () => clearTimeout(timer.current);
+    }, [q, base]);
+    return (
+        <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input id="g_student" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, admission no. or father’s name…" className="pl-9" autoComplete="off" />
+            {found && (
+                <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border bg-popover shadow-lg">
+                    {found.length === 0 ? <li className="p-3 text-small text-muted-foreground">No student found.</li> : found.map((st) => (
+                        <li key={st.id}>
+                            <button type="button" className="block w-full px-3 py-2 text-left hover:bg-muted" onClick={() => router.get(`${base}/generate`, { student: st.id })}>
+                                <span className="block font-medium">{st.name}</span>
+                                <span className="block text-small text-muted-foreground">{st.admission_no}{st.class ? ` · ${st.class}` : ''}{st.father_name ? ` · ${st.father_name}` : ''}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }

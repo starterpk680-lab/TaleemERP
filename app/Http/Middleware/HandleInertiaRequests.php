@@ -8,6 +8,7 @@ use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Communication\UserNotification;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -22,6 +23,13 @@ class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     public function share(Request $request): array
     {
+        // Encrypt signed-in pages kept in browser history, so "Back" after
+        // sign-out cannot show them (the key is cleared on logout). Needs a
+        // secure context (https or localhost).
+        if ($request->user() && ($request->isSecure() || str_starts_with((string) config('app.url'), 'https://') || in_array($request->getHost(), ['localhost', '127.0.0.1'], true))) {
+            Inertia::encryptHistory();
+        }
+
         $user = $request->user();
 
         return [

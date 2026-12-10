@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { ConfirmProvider } from '@/components/feedback/confirm-dialog';
 import { Toaster } from '@/components/ui/sonner';
@@ -54,3 +54,17 @@ void createInertiaApp({
 });
 
 initializeTheme();
+
+// A link that lands on a normal (non-Inertia) page, such as the public website,
+// opens that page properly instead of inside Inertia's preview popup.
+let lastVisit: { url: URL; method: string } | null = null;
+router.on('start', (event) => {
+    lastVisit = { url: event.detail.visit.url, method: event.detail.visit.method };
+});
+router.on('httpException', (event) => {
+    const response = event.detail.response;
+    if (lastVisit && lastVisit.method === 'get' && response.status < 400) {
+        event.preventDefault();
+        window.location.href = lastVisit.url.href;
+    }
+});

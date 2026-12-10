@@ -220,9 +220,10 @@ class InstitutionController extends Controller
         $admin = $request->user();
         $this->audit->log('impersonation_started', $institution, "{$admin->name} started viewing as {$owner->name}", institutionId: $institution->id, userId: $admin->id);
 
+        // Set before login so the Login listener knows this is not the owner signing in.
+        $request->session()->put('impersonator_id', $admin->id);
         Auth::guard('web')->login($owner);
         $request->session()->regenerate();
-        $request->session()->put('impersonator_id', $admin->id);
 
         return redirect($owner->homeUrl());
     }

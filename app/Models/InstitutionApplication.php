@@ -32,6 +32,12 @@ class InstitutionApplication extends Model
     /** @var list<string> */
     protected array $auditExclude = ['user_agent'];
 
+    /** Short, readable reference shown to the applicant (e.g. TE-7KQ2M9XA): the end of the ULID. */
+    public function reference(): string
+    {
+        return 'TE-'.strtoupper(substr((string) $this->uuid, -8));
+    }
+
     protected function casts(): array
     {
         return ['reviewed_at' => 'datetime'];

@@ -88,6 +88,27 @@ class SubscriptionService
     }
 
     /**
+     * The free trial counts from the owner's first sign-in, not from approval:
+     * if the school still has only its approval trial, move it to start now
+     * (same length). Called once, on the owner's first real sign-in.
+     */
+    public function startTrialClock(Institution $institution, ?User $by = null): bool
+    {
+        $periods = Subscription::query()->where('institution_id', $institution->id)->get();
+        $trial = $periods->first();
+        if ($periods->count() !== 1 || $trial->type !== Subscription::TRIAL || $trial->starts_at->isFuture()) {
+            return false;
+        }
+        $seconds = (int) $trial->starts_at->diffInSeconds($trial->ends_at, true);
+        $trial->forceFill(['starts_at' => now(), 'ends_at' => now()->addSeconds($seconds), 'note' => 'Free trial started at first sign-in'])->save();
+        unset($this->memo[$institution->id]);
+        $this->audit->log('trial_started', $institution, 'Free trial started at the owner\'s first sign-in (ends '.$trial->ends_at->timezone(config('taleem.timezone'))->format('d M Y').')', institutionId: $institution->id, userId: $by?->id);
+        $this->sync($institution);
+
+        return true;
+    }
+
+    /**
      * Extend access by $days. The new period starts when the current one ends
      * (or now, if it already ended), so paid days are never lost.
      */

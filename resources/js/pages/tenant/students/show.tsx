@@ -385,6 +385,12 @@ function FamilyTab({ url, base, guardians, siblings, student, can }: { url: stri
                                     {g.email && <div className="flex gap-2"><dt className="w-16 text-muted-foreground">Email</dt><dd>{g.email}</dd></div>}
                                     <div className="flex gap-2"><dt className="w-16 text-muted-foreground">Login</dt><dd>{g.has_login ? 'Has a parent login (sees all their children)' : 'None'}</dd></div>
                                 </dl>
+                                {can.logins && !g.has_login && (g.phone || g.cnic) && (
+                                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-2.5">
+                                        <Button type="button" size="sm" onClick={() => parentLogin(g)}><KeyRound /> Create parent login</Button>
+                                        <span className="text-xs text-muted-foreground">Signs in with {g.phone ? 'this mobile number' : 'this CNIC'} and sees attendance, fees and results of all their children.</span>
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>

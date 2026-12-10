@@ -28,7 +28,9 @@ class ApplicationController extends Controller
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($search !== '', function ($q) use ($search) {
                 $phone = PhoneNumber::normalize($search);
+                $ref = preg_match('/^TE-?([0-9A-Za-z]{4,})$/i', $search, $m) ? strtolower($m[1]) : null;
                 $q->where(fn ($w) => $w->where('institution_name', 'like', "%{$search}%")
+                    ->when($ref, fn ($w2) => $w2->orWhere('uuid', 'like', "%{$ref}"))
                     ->orWhere('contact_person', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('city', 'like', "%{$search}%")
@@ -39,6 +41,7 @@ class ApplicationController extends Controller
             ->withQueryString()
             ->through(fn (InstitutionApplication $a) => [
                 'uuid' => $a->uuid,
+                'reference' => $a->reference(),
                 'institution_name' => $a->institution_name,
                 'institution_type' => Institution::TYPE_LABELS[$a->institution_type] ?? $a->institution_type,
                 'contact_person' => $a->contact_person,
@@ -72,6 +75,7 @@ class ApplicationController extends Controller
                 ...$application->only(['uuid', 'institution_name', 'desired_slug', 'contact_person', 'designation', 'email', 'city', 'address',
                     'student_count_estimate', 'staff_count_estimate', 'branch_count', 'message', 'status', 'review_notes', 'rejection_reason', 'ip_address']),
                 'institution_type' => Institution::TYPE_LABELS[$application->institution_type] ?? $application->institution_type,
+                'reference' => $application->reference(),
                 'phone' => PhoneNumber::display($application->phone),
                 'phone_e164' => $application->phone,
                 'phone_raw' => $application->phone_raw,

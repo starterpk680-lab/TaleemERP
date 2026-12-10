@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantRules;
 use App\Http\Controllers\Controller;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\ClassSubject;
+use App\Models\Academics\SchoolClass;
 use App\Models\Students\StudentEnrollment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +18,15 @@ class SessionController extends Controller
 {
     public function index(Request $request): Response
     {
+        $totalClasses = SchoolClass::query()->count();
+
         return Inertia::render('tenant/academics/sessions', [
             'sessions' => AcademicSession::query()->ordered()->get()->map(fn (AcademicSession $s) => [
                 'id' => $s->id, 'name' => $s->name, 'starts_on' => $s->starts_on->toDateString(), 'ends_on' => $s->ends_on->toDateString(), 'is_current' => $s->is_current,
                 'subjects' => ClassSubject::query()->where('session_id', $s->id)->count(),
+                // Classes whose subjects are set up for this session (Academics → Class subjects).
+                'classes_ready' => ClassSubject::query()->where('session_id', $s->id)->distinct()->count('class_id'),
+                'classes_total' => $totalClasses,
             ]),
             'can' => ['create' => $request->user()->hasPermission('sessions.create'), 'edit' => $request->user()->hasPermission('sessions.edit'), 'delete' => $request->user()->hasPermission('sessions.delete')],
         ]);
