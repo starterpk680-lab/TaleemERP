@@ -18,12 +18,22 @@ use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchController;
 use App\Http\Controllers\Tenant\BranchSwitchController;
 use App\Http\Controllers\Tenant\BrandingController as TenantBrandingController;
+use App\Http\Controllers\Tenant\Communication\MessageController;
+use App\Http\Controllers\Tenant\Communication\NoticeController;
+use App\Http\Controllers\Tenant\Communication\NotificationController;
+use App\Http\Controllers\Tenant\Communication\SmsSettingsController;
+use App\Http\Controllers\Tenant\Communication\TemplateController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\EmployeeController;
 use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Http\Controllers\Tenant\Exams\MarksController;
 use App\Http\Controllers\Tenant\Exams\QuestionPaperController;
 use App\Http\Controllers\Tenant\Exams\ResultController;
+use App\Http\Controllers\Tenant\Extras\CertificateController;
+use App\Http\Controllers\Tenant\Extras\EventController;
+use App\Http\Controllers\Tenant\Extras\HomeworkController;
+use App\Http\Controllers\Tenant\Extras\InventoryController;
+use App\Http\Controllers\Tenant\Extras\LibraryController;
 use App\Http\Controllers\Tenant\Fees\CollectionController;
 use App\Http\Controllers\Tenant\Fees\InvoiceController;
 use App\Http\Controllers\Tenant\Fees\ScholarshipController;
@@ -319,6 +329,88 @@ Route::middleware('tenant')->group(function () {
                 Route::delete('/{paper}', [QuestionPaperController::class, 'destroy'])->middleware('permission:question_papers.delete')->whereNumber('paper')->name('destroy');
                 Route::get('/{paper}/print', [QuestionPaperController::class, 'print'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('print');
             });
+        });
+
+        // ---- Phase 10: communication & optional modules
+        Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
+        Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:60,1')->name('notifications.read');
+
+        Route::middleware('module:communication')->group(function () {
+            Route::get('/notices', [NoticeController::class, 'index'])->middleware('permission:notices.view|notices.create|notices.edit')->name('notices.index');
+            Route::post('/notices', [NoticeController::class, 'store'])->middleware(['permission:notices.create', 'throttle:30,1'])->name('notices.store');
+            Route::put('/notices/{notice}', [NoticeController::class, 'update'])->middleware('permission:notices.edit')->whereNumber('notice')->name('notices.update');
+            Route::delete('/notices/{notice}', [NoticeController::class, 'destroy'])->middleware('permission:notices.delete')->whereNumber('notice')->name('notices.destroy');
+
+            Route::prefix('communication')->name('communication.')->group(function () {
+                Route::get('/compose', [MessageController::class, 'compose'])->middleware('permission:messages.bulk')->name('compose');
+                Route::post('/preview', [MessageController::class, 'preview'])->middleware(['permission:messages.bulk', 'throttle:60,1'])->name('preview');
+                Route::post('/send', [MessageController::class, 'send'])->middleware(['permission:messages.bulk', 'throttle:10,1'])->name('send');
+                Route::post('/single', [MessageController::class, 'single'])->middleware(['permission:messages.send|messages.bulk|fees.message', 'throttle:30,1'])->name('single');
+                Route::get('/outbox', [MessageController::class, 'outbox'])->middleware('permission:messages.send|messages.bulk')->name('outbox');
+                Route::get('/outbox/{batch}', [MessageController::class, 'batch'])->middleware('permission:messages.send|messages.bulk')->whereNumber('batch')->name('outbox.show');
+                Route::post('/outbox/{batch}/retry', [MessageController::class, 'retry'])->middleware(['permission:messages.bulk', 'throttle:10,1'])->whereNumber('batch')->name('outbox.retry');
+                Route::post('/messages/{message}/opened', [MessageController::class, 'opened'])->middleware('permission:messages.send|messages.bulk')->whereNumber('message')->name('messages.opened');
+
+                Route::get('/templates', [TemplateController::class, 'index'])->middleware('permission:templates.edit|messages.bulk')->name('templates');
+                Route::post('/templates', [TemplateController::class, 'store'])->middleware('permission:templates.edit')->name('templates.store');
+                Route::put('/templates/{template}', [TemplateController::class, 'update'])->middleware('permission:templates.edit')->whereNumber('template')->name('templates.update');
+                Route::delete('/templates/{template}', [TemplateController::class, 'destroy'])->middleware('permission:templates.edit')->whereNumber('template')->name('templates.destroy');
+
+                Route::get('/sms-settings', [SmsSettingsController::class, 'index'])->middleware('permission:providers.edit')->name('sms');
+                Route::post('/providers', [SmsSettingsController::class, 'store'])->middleware('permission:providers.edit')->name('providers.store');
+                Route::put('/providers/{provider}', [SmsSettingsController::class, 'update'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.update');
+                Route::post('/providers/{provider}/activate', [SmsSettingsController::class, 'activate'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.activate');
+                Route::post('/providers/{provider}/test', [SmsSettingsController::class, 'test'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.test');
+                Route::post('/providers/{provider}/webhooks', [SmsSettingsController::class, 'registerWebhooks'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.webhooks');
+                Route::delete('/providers/{provider}', [SmsSettingsController::class, 'destroy'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.destroy');
+            });
+        });
+
+        Route::middleware('module:homework')->prefix('homework')->name('homework.')->group(function () {
+            Route::get('/', [HomeworkController::class, 'index'])->middleware('permission:homework.view|homework.create')->name('index');
+            Route::post('/', [HomeworkController::class, 'store'])->middleware(['permission:homework.create', 'throttle:30,1'])->name('store');
+            Route::put('/{homework}', [HomeworkController::class, 'update'])->middleware('permission:homework.edit|homework.create')->whereNumber('homework')->name('update');
+            Route::delete('/{homework}', [HomeworkController::class, 'destroy'])->middleware('permission:homework.delete|homework.create')->whereNumber('homework')->name('destroy');
+            Route::get('/{homework}/check', [HomeworkController::class, 'check'])->middleware('permission:homework.view|homework.create')->whereNumber('homework')->name('check');
+            Route::post('/{homework}/check', [HomeworkController::class, 'saveChecks'])->middleware('permission:homework.create|homework.edit')->whereNumber('homework')->name('check.save');
+        });
+
+        Route::middleware('module:library')->prefix('library')->name('library.')->group(function () {
+            Route::get('/', [LibraryController::class, 'index'])->middleware('permission:library.view|library.issue')->name('index');
+            Route::post('/books', [LibraryController::class, 'store'])->middleware('permission:library.create')->name('books.store');
+            Route::put('/books/{book}', [LibraryController::class, 'update'])->middleware('permission:library.edit')->whereNumber('book')->name('books.update');
+            Route::delete('/books/{book}', [LibraryController::class, 'destroy'])->middleware('permission:library.delete')->whereNumber('book')->name('books.destroy');
+            Route::get('/borrowers', [LibraryController::class, 'borrowers'])->middleware(['permission:library.issue', 'throttle:120,1'])->name('borrowers');
+            Route::post('/issues', [LibraryController::class, 'issue'])->middleware('permission:library.issue')->name('issue');
+            Route::post('/issues/{issue}/return', [LibraryController::class, 'return'])->middleware('permission:library.issue')->whereNumber('issue')->name('return');
+            Route::put('/rules', [LibraryController::class, 'saveRules'])->middleware('permission:library.edit')->name('rules');
+        });
+
+        Route::middleware('module:certificates')->prefix('certificates')->name('certificates.')->group(function () {
+            Route::get('/', [CertificateController::class, 'index'])->middleware('permission:certificates.view|certificates.create')->name('index');
+            Route::post('/templates', [CertificateController::class, 'storeTemplate'])->middleware('permission:certificates.edit')->name('templates.store');
+            Route::put('/templates/{template}', [CertificateController::class, 'updateTemplate'])->middleware('permission:certificates.edit')->whereNumber('template')->name('templates.update');
+            Route::delete('/templates/{template}', [CertificateController::class, 'destroyTemplate'])->middleware('permission:certificates.delete')->whereNumber('template')->name('templates.destroy');
+            Route::get('/students', [CertificateController::class, 'students'])->middleware(['permission:certificates.create', 'throttle:120,1'])->name('students');
+            Route::post('/fill', [CertificateController::class, 'fill'])->middleware('permission:certificates.create')->name('fill');
+            Route::post('/', [CertificateController::class, 'issue'])->middleware(['permission:certificates.create', 'throttle:30,1'])->name('issue');
+            Route::get('/{certificate}/print', [CertificateController::class, 'print'])->middleware('permission:certificates.view|certificates.create')->whereNumber('certificate')->name('print');
+            Route::delete('/{certificate}', [CertificateController::class, 'destroy'])->middleware('permission:certificates.delete')->whereNumber('certificate')->name('destroy');
+        });
+
+        Route::middleware('module:inventory')->prefix('inventory')->name('inventory.')->group(function () {
+            Route::get('/', [InventoryController::class, 'index'])->middleware('permission:inventory.view')->name('index');
+            Route::post('/', [InventoryController::class, 'store'])->middleware('permission:inventory.create')->name('store');
+            Route::put('/{item}', [InventoryController::class, 'update'])->middleware('permission:inventory.edit')->whereNumber('item')->name('update');
+            Route::delete('/{item}', [InventoryController::class, 'destroy'])->middleware('permission:inventory.delete')->whereNumber('item')->name('destroy');
+            Route::post('/{item}/movements', [InventoryController::class, 'movement'])->middleware('permission:inventory.edit|inventory.create')->whereNumber('item')->name('movements');
+        });
+
+        Route::middleware('module:events')->prefix('calendar')->name('events.')->group(function () {
+            Route::get('/', [EventController::class, 'index'])->middleware('permission:events.view|events.create')->name('index');
+            Route::post('/', [EventController::class, 'store'])->middleware('permission:events.create')->name('store');
+            Route::put('/{event}', [EventController::class, 'update'])->middleware('permission:events.edit')->whereNumber('event')->name('update');
+            Route::delete('/{event}', [EventController::class, 'destroy'])->middleware('permission:events.delete')->whereNumber('event')->name('destroy');
         });
 
         Route::post('/branch', BranchSwitchController::class)

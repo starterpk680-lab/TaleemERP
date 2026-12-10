@@ -227,7 +227,7 @@ class AttendanceService
                 'updated_by' => $isNew ? null : $by->id,
             ])->save();
 
-            // Hook for absence SMS (Phase 10 adds the sender). Only for same-day marking.
+            // Absence SMS (Communication module). Only for same-day marking.
             if ($newlyAbsent !== [] && $date->isSameDay(LocalDate::today()) && $this->settings->get($this->tenant->require(), 'attendance.notify_absent', false)) {
                 StudentsMarkedAbsent::dispatch($this->tenant->require()->id, $sheet->id, $newlyAbsent);
             }

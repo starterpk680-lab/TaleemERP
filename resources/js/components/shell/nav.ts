@@ -1,4 +1,4 @@
-import { FileQuestion, NotebookPen, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -107,6 +107,26 @@ export function tenantNav(slug: string): NavGroup[] {
             items: [
                 { title: 'Exams & marks', href: t('exams'), icon: NotebookPen, can: ['exams.view', 'marks.enter', 'marks.enter_all', 'results.calculate', 'report_cards.print'], module: 'exams', prefix: true },
                 { title: 'Question papers', href: t('question-papers'), icon: FileQuestion, can: ['question_papers.view'], module: 'exams', prefix: true },
+            ],
+        },
+        {
+            label: 'Communication',
+            items: [
+                { title: 'Notices', href: t('notices'), icon: Megaphone, can: ['notices.view', 'notices.create', 'notices.edit'], module: 'communication' },
+                { title: 'Send messages', href: t('communication/compose'), icon: Send, can: ['messages.bulk'], module: 'communication' },
+                { title: 'Outbox', href: t('communication/outbox'), icon: Inbox, can: ['messages.send', 'messages.bulk'], module: 'communication', prefix: true },
+                { title: 'Message templates', href: t('communication/templates'), icon: MessageSquareText, can: ['templates.edit'], module: 'communication' },
+                { title: 'SMS settings', href: t('communication/sms-settings'), icon: Settings2, can: ['providers.edit'], module: 'communication' },
+            ],
+        },
+        {
+            label: 'School life',
+            items: [
+                { title: 'Homework', href: t('homework'), icon: NotebookText, can: ['homework.view', 'homework.create'], module: 'homework', prefix: true },
+                { title: 'Calendar', href: t('calendar'), icon: CalendarHeart, can: ['events.view', 'events.create'], module: 'events' },
+                { title: 'Library', href: t('library'), icon: BookMarked, can: ['library.view', 'library.issue'], module: 'library' },
+                { title: 'Certificates', href: t('certificates'), icon: Award, can: ['certificates.view', 'certificates.create'], module: 'certificates' },
+                { title: 'Inventory', href: t('inventory'), icon: Boxes, can: ['inventory.view'], module: 'inventory' },
             ],
         },
         {

@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers\Tenant\Communication;
+
+use App\Core\Phone\PhoneNumber;
+use App\Core\Settings\InstitutionSettings;
+use App\Core\Tenancy\TenantContext;
+use App\Http\Controllers\Controller;
+use App\Models\Communication\MessageProvider;
+use App\Modules\Communication\Drivers\AndroidGatewayDriver;
+use App\Modules\Communication\Drivers\HttpSmsDriver;
+use App\Modules\Communication\MessagingService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Communication → SMS settings: gateways (secrets stay on the server), test, delivery reports. */
+class SmsSettingsController extends Controller
+{
+    /** Config keys whose values are never sent back to the browser. */
+    private const SECRET = ['password', 'signing_key', 'headers', 'params'];
+
+    public function __construct(private TenantContext $tenant, private MessagingService $messaging) {}
+
+    public function index(InstitutionSettings $settings): Response
+    {
+        $inst = $this->tenant->require();
+
+        return Inertia::render('tenant/communication/sms-settings', [
+            'providers' => MessageProvider::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn (MessageProvider $p) => $this->row($p)),
+            'drivers' => MessageProvider::DRIVERS,
+            'cloudUrl' => AndroidGatewayDriver::CLOUD,
+            'smsEnabled' => (bool) $settings->get($inst, 'notifications.sms_enabled', false),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $p = MessageProvider::query()->create(['driver' => $data['driver'], 'name' => $data['name'], 'cost_per_sms' => $data['cost_per_sms'] ?? 0, 'config' => $this->config($data, []), 'is_active' => false]);
+        if (! MessageProvider::query()->where('is_active', true)->where('id', '!=', $p->id)->exists() && $p->isSms()) {
+            $p->forceFill(['is_active' => true])->save();
+        }
+        $this->toast('Gateway saved. Send a test SMS to check it works.');
+
+        return back();
+    }
+
+    public function update(Request $request, MessageProvider $provider): RedirectResponse
+    {
+        $data = $this->validated($request, $provider);
+        $provider->fill(['name' => $data['name'], 'cost_per_sms' => $data['cost_per_sms'] ?? 0, 'config' => $this->config($data, $provider->config ?? [])])->save();
+        $this->toast('Gateway updated.');
+
+        return back();
+    }
+
+    public function activate(MessageProvider $provider): RedirectResponse
+    {
+        abort_unless($provider->isSms(), 422, 'This gateway cannot be used yet.');
+        MessageProvider::query()->where('id', '!=', $provider->id)->update(['is_active' => false]);
+        $provider->forceFill(['is_active' => true])->save();
+        $this->toast("{$provider->name} is now used for SMS.");
+
+        return back();
+    }
+
+    public function destroy(MessageProvider $provider): RedirectResponse
+    {
+        $provider->delete();
+        $this->toast('Gateway removed.');
+
+        return back();
+    }
+
+    /** Check credentials (where the gateway allows) or send a real test SMS. */
+    public function test(Request $request, MessageProvider $provider): RedirectResponse
+    {
+        $data = $request->validate(['phone' => ['nullable', 'string', 'max:20']]);
+        $driver = MessagingService::driver($provider);
+        if (filled($data['phone'] ?? null)) {
+            $to = PhoneNumber::normalize($data['phone']);
+            if (! $to) {
+                return back()->withErrors(['phone' => 'Enter a valid Pakistani mobile number.']);
+            }
+            $r = $driver->send($to, 'Test message from '.$this->tenant->require()->name.' (TaleemERP).');
+            $result = $r->ok ? 'Test SMS accepted by the gateway'.($r->providerMessageId ? " (id {$r->providerMessageId})" : '').'. Check the phone.' : 'Test failed: '.$r->error;
+        } else {
+            $result = $driver->test();
+        }
+        $provider->forceFill(['last_tested_at' => now(), 'last_test_result' => mb_substr($result, 0, 255)])->save();
+        $this->toast($result, isset($r) && ! $r->ok ? 'error' : 'success');
+
+        return back();
+    }
+
+    public function registerWebhooks(MessageProvider $provider): RedirectResponse
+    {
+        abort_unless($provider->driver === 'android_gateway', 404);
+        $msg = (new AndroidGatewayDriver($provider->config ?? []))->registerWebhooks($provider->webhookUrl());
+        $this->toast($msg, str_starts_with($msg, 'Delivery') ? 'success' : 'warning');
+
+        return back();
+    }
+
+    private function validated(Request $request, ?MessageProvider $p = null): array
+    {
+        $driver = $p?->driver ?? $request->input('driver');
+        $rules = [
+            'driver' => [$p ? 'prohibited' : 'required', Rule::in(['http', 'android_gateway'])],
+            'name' => ['required', 'string', 'max:80'],
+            'cost_per_sms' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ];
+        if ($driver === 'http') {
+            $rules += [
+                'url' => ['required', 'url:https,http', 'max:500'], 'method' => ['required', 'in:GET,POST'], 'body_format' => ['required', 'in:form,json'],
+                'params' => [$p ? 'nullable' : 'required', 'string', 'max:2000'], 'headers' => ['nullable', 'string', 'max:1000'], 'sender' => ['nullable', 'string', 'max:20'],
+                'phone_format' => ['required', 'in:plus,intl,local'], 'success_contains' => ['nullable', 'string', 'max:60'], 'id_path' => ['nullable', 'string', 'max:60'],
+                'id_field' => ['nullable', 'string', 'max:40'], 'status_field' => ['nullable', 'string', 'max:40'],
+            ];
+        } else {
+            $rules += [
+                'base_url' => ['nullable', 'url:https,http', 'max:300'], 'username' => ['required', 'string', 'max:100'], 'password' => [$p ? 'nullable' : 'required', 'string', 'max:200'],
+                'sim_number' => ['nullable', 'integer', 'between:1,4'], 'signing_key' => ['nullable', 'string', 'max:200'],
+            ];
+        }
+        $data = $request->validate($rules);
+        if ($driver === 'http' && filled($data['params'] ?? null) && (! str_contains($data['params'], '{to}') || ! str_contains($data['params'], '{message}'))) {
+            throw ValidationException::withMessages(['params' => 'The fields must include {to} and {message}.']);
+        }
+
+        return $data + ['driver' => $driver];
+    }
+
+    /** Merge new values; empty secret fields keep the stored value. */
+    private function config(array $data, array $old): array
+    {
+        $keys = $data['driver'] === 'http'
+            ? ['url', 'method', 'body_format', 'params', 'headers', 'sender', 'phone_format', 'success_contains', 'id_path', 'id_field', 'status_field']
+            : ['base_url', 'username', 'password', 'sim_number', 'signing_key'];
+        $out = [];
+        foreach ($keys as $k) {
+            $v = $data[$k] ?? null;
+            $out[$k] = (in_array($k, self::SECRET, true) && blank($v)) ? ($old[$k] ?? null) : $v;
+        }
+
+        return $out;
+    }
+
+    private function row(MessageProvider $p): array
+    {
+        $c = $p->config ?? [];
+        $public = collect($c)->except(self::SECRET)->all();
+        foreach (self::SECRET as $k) {
+            $public['has_'.$k] = filled($c[$k] ?? null);
+        }
+        if ($p->driver === 'http') {
+            // Show the field names but hide values (API keys) in the params list.
+            $public['params_keys'] = array_keys(HttpSmsDriver::lines($c['params'] ?? '', '='));
+        }
+
+        return ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'driver_label' => MessageProvider::DRIVERS[$p->driver] ?? $p->driver, 'is_active' => $p->is_active, 'cost_per_sms' => $p->cost_per_sms,
+            'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result];
+    }
+}

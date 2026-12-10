@@ -5,6 +5,8 @@ use App\Core\Tenancy\Middleware\ResetTenantContext;
 use App\Core\Tenancy\Middleware\ResolveBranch;
 use App\Core\Tenancy\Middleware\ResolveTenant;
 use App\Core\Tenancy\TenantContext;
+use App\Http\Controllers\SmsWebhookController;
+use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\EnsurePasswordIsFresh;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -34,6 +36,18 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('admin')
                 ->name('admin.')
                 ->group(base_path('routes/admin.php'));
+
+            // Gateway delivery reports: no session, no CSRF; secret token in the URL.
+            Route::post('webhooks/sms/{provider}/{token}', SmsWebhookController::class)
+                ->middleware('throttle:300,1')
+                ->where(['provider' => '[0-9a-f-]{36}', 'token' => '[A-Za-z0-9]{48}'])
+                ->name('webhooks.sms');
+
+            // Private iCal feed of school events and exam days (token in the URL).
+            Route::get('calendar/{institution}/{token}.ics', [EventController::class, 'feed'])
+                ->middleware('throttle:60,1')
+                ->where(['institution' => '[a-z0-9][a-z0-9-]{1,58}[a-z0-9]', 'token' => '[a-f0-9]{40}'])
+                ->name('calendar.feed');
 
             Route::middleware(['web'])
                 ->prefix('app/{institution}')

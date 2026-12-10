@@ -1,10 +1,16 @@
 <?php
 
 use App\Core\Permissions\PermissionSynchronizer;
+use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
+use App\Http\Controllers\Tenant\Communication\NoticeController;
+use App\Models\Communication\Notice;
+use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
+use App\Modules\Communication\AutoMessages;
 use App\Modules\Fees\InvoiceService;
+use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -28,6 +34,31 @@ Schedule::call(fn () => Artisan::call('taleem:sync-subscriptions'))->name('sync-
 Schedule::call(fn () => Artisan::call('taleem:subscription-notices'))->name('subscription-notices')->dailyAt('04:00'); // 09:00 Pakistan time
 
 Schedule::call(fn () => Artisan::call('taleem:late-fees'))->name('late-fees')->dailyAt('19:30'); // 00:30 Pakistan time
+
+Schedule::call(fn () => Artisan::call('taleem:daily-communication'))->name('daily-communication')->dailyAt('04:30'); // 09:30 Pakistan time
+
+Artisan::command('taleem:daily-communication', function () {
+    $notices = 0;
+    $reminders = 0;
+    $today = LocalDate::today();
+    Institution::query()->where('status', 'active')->each(function ($institution) use (&$notices, &$reminders, $today) {
+        app(TenantContext::class)->runAs($institution, function () use ($institution, &$notices, &$reminders, $today) {
+            // Scheduled notices whose day has come.
+            if ($institution->hasModule('communication')) {
+                Notice::query()->whereNull('notified_at')->where('publish_on', '<=', $today->toDateString())->each(function ($notice) use (&$notices) {
+                    app(NoticeController::class)->notifyNow($notice);
+                    $notices++;
+                });
+                $settings = app(InstitutionSettings::class);
+                if ($institution->hasModule('fees') && (int) $settings->get($institution, 'notifications.fee_reminder_day', 10) === $today->day) {
+                    $reminders += app(AutoMessages::class)->feeReminders();
+                }
+            }
+            UserNotification::query()->where('created_at', '<', now()->subDays(90))->delete();
+        });
+    });
+    $this->info("Notices announced: {$notices}. Fee reminder SMS queued: {$reminders}.");
+})->purpose('Announce scheduled notices, send monthly fee reminder SMS, prune old notifications');
 
 Artisan::command('taleem:late-fees', function () {
     $count = 0;

@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { NotificationBell } from '@/components/shell/notification-bell';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import type { BreadcrumbItem } from '@/types';
@@ -25,6 +26,7 @@ export function AppHeader({ breadcrumbs = [], actions }: { breadcrumbs?: Breadcr
             </nav>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
                 {actions}
+                <NotificationBell />
                 <ThemeToggle />
             </div>
         </header>

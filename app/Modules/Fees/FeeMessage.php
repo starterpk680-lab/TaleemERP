@@ -7,6 +7,7 @@ use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Students\Student;
+use App\Modules\Communication\MessagingService;
 use Carbon\CarbonImmutable;
 
 /**
@@ -20,7 +21,7 @@ class FeeMessage
 
     public function __construct(private TenantContext $tenant, private InstitutionSettings $settings) {}
 
-    /** @return array{text: string, phone: string|null, whatsapp: string|null, sms_available: bool, balance: float} */
+    /** @return array{text: string, phone: string|null, whatsapp: string|null, sms_available: bool, sms_url: string|null, phone_e164: string|null, student_id: int, balance: float} */
     public function forStudent(Student $student): array
     {
         $institution = $this->tenant->require();
@@ -47,7 +48,10 @@ class FeeMessage
             'text' => trim(preg_replace('/[ \t]+/', ' ', $text)),
             'phone' => PhoneNumber::display($phone),
             'whatsapp' => $phone ? 'https://wa.me/'.ltrim($phone, '+').'?text='.rawurlencode(trim($text)) : null,
-            'sms_available' => false, // SMS provider arrives with the Communication module (Phase 10)
+            'sms_available' => $phone !== null && $institution->hasModule('communication') && app(MessagingService::class)->activeSms() !== null,
+            'sms_url' => $institution->hasModule('communication') ? route('tenant.communication.single', ['institution' => $institution->slug]) : null,
+            'phone_e164' => $phone,
+            'student_id' => $student->id,
             'balance' => $balance,
         ];
     }

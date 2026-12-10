@@ -32,7 +32,7 @@ class RoleTemplates
                     'fees.view', 'fees.reports', 'expenses.view', 'expenses.approve',
                     'employees.view', 'leave.view', 'leave.approve',
                     ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish', 'report_cards.print', ...$crud('question_papers'),
-                    ...$crud('notices'), 'messages.send', ...$crud('homework'), ...$crud('events'), 'certificates.view', 'certificates.create',
+                    ...$crud('notices'), 'messages.send', 'messages.bulk', 'templates.edit', ...$crud('homework'), 'homework.all', ...$crud('events'), 'certificates.view', 'certificates.create',
                 ],
             ],
             'vice_principal' => [
@@ -109,12 +109,12 @@ class RoleTemplates
             'librarian' => [
                 'name' => 'Librarian',
                 'description' => 'Library module.',
-                'permissions' => ['dashboard.view', 'students.view', ...$crud('library')],
+                'permissions' => ['dashboard.view', 'students.view', 'employees.view', ...$crud('library'), 'library.issue'],
             ],
             'receptionist' => [
                 'name' => 'Receptionist',
                 'description' => 'Front desk: student lookup, notices and fee messages.',
-                'permissions' => ['dashboard.view', 'students.view', 'notices.view', 'events.view', 'fees.view', 'fees.message'],
+                'permissions' => ['dashboard.view', 'students.view', 'notices.view', 'events.view', 'fees.view', 'fees.message', 'messages.send'],
             ],
             'student' => [
                 'name' => 'Student',
