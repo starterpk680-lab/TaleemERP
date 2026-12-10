@@ -13,6 +13,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Modules\Exams\ExamService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Inertia\Inertia;
@@ -108,12 +109,18 @@ class ResultController extends Controller
         $results = $q->get();
         abort_if($results->isEmpty(), 404);
         abort_unless(SchoolClass::query()->whereKey($results->first()->class_id)->exists(), 404);
+
+        return $this->render($exam, $results, $request->boolean('pdf'));
+    }
+
+    /** Render report cards (used by staff and by the student/parent portal). */
+    public function render(Exam $exam, Collection $results, bool $pdf): View|HttpResponse
+    {
         $rolls = StudentEnrollment::query()->where('session_id', $exam->session_id)->whereIn('student_id', $results->pluck('student_id'))->get()->keyBy('student_id');
         $results = $results->sortBy(fn ($r) => sprintf('%s|%06d|%s', $rolls->get($r->student_id)?->section_id ?? 0, $rolls->get($r->student_id)?->roll_no ?? 999999, $r->student?->name))->values();
         $classes = SchoolClass::query()->withoutGlobalScope('branch')->whereIn('id', $results->pluck('class_id'))->pluck('name', 'id');
         $sections = Section::query()->whereIn('id', $results->pluck('section_id')->filter())->pluck('name', 'id');
         $inst = $this->tenant->require();
-        $pdf = $request->boolean('pdf');
         $logo = null;
         if ($inst->logo_path && Storage::disk('local')->exists($inst->logo_path)) {
             $logo = $pdf ? 'data:'.(Storage::disk('local')->mimeType($inst->logo_path) ?: 'image/png').';base64,'.base64_encode(Storage::disk('local')->get($inst->logo_path)) : $inst->logoUrl();

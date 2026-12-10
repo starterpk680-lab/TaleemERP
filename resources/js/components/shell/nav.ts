@@ -160,8 +160,21 @@ export function tenantNav(slug: string): NavGroup[] {
 }
 
 export function portalNav(slug: string): NavGroup[] {
+    const p = (path = '') => tenantUrl(slug, path ? `portal/${path}` : 'portal');
     return [
-        { label: 'Portal', items: [{ title: 'Home', href: tenantUrl(slug, 'portal'), icon: House }] },
+        {
+            label: 'Portal',
+            items: [
+                { title: 'Home', href: p(), icon: House },
+                { title: 'Timetable', href: p('timetable'), icon: CalendarDays },
+                { title: 'Attendance', href: p('attendance'), icon: ClipboardCheck },
+                { title: 'Homework', href: p('homework'), icon: NotebookText, module: 'homework' },
+                { title: 'Results', href: p('results'), icon: Award, module: 'exams' },
+                { title: 'Fees', href: p('fees'), icon: Wallet, module: 'fees' },
+                { title: 'Notices', href: p('notices'), icon: Megaphone, module: 'communication' },
+                { title: 'Profile', href: p('profile'), icon: IdCard },
+            ],
+        },
         { label: 'Account', items: [{ title: 'My account', href: '/account', icon: UserCog }] },
     ];
 }

@@ -41,7 +41,7 @@ use App\Http\Controllers\Tenant\Hr\LeaveController;
 use App\Http\Controllers\Tenant\Hr\PayrollController;
 use App\Http\Controllers\Tenant\Hr\SalaryController;
 use App\Http\Controllers\Tenant\Hr\StaffProfileController;
-use App\Http\Controllers\Tenant\PortalController;
+use App\Http\Controllers\Tenant\Portal\PortalController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
 use App\Http\Controllers\Tenant\Students\DocumentController as StudentDocumentController;
@@ -72,8 +72,21 @@ Route::middleware('tenant')->group(function () {
         Route::get('/dashboard', DashboardController::class)
             ->middleware('permission:dashboard.view')->name('dashboard');
 
-        Route::get('/portal', PortalController::class)
-            ->middleware(['module:portal', 'permission:portal.access'])->name('portal');
+        // Student & parent portal (one child at a time, chosen from the user's own children).
+        Route::middleware(['module:portal', 'permission:portal.access'])->group(function () {
+            Route::get('/portal', [PortalController::class, 'home'])->name('portal');
+            Route::prefix('portal')->name('portal.')->group(function () {
+                Route::get('/timetable', [PortalController::class, 'timetablePage'])->name('timetable');
+                Route::get('/attendance', [PortalController::class, 'attendance'])->name('attendance');
+                Route::get('/homework', [PortalController::class, 'homework'])->name('homework');
+                Route::get('/results', [PortalController::class, 'results'])->name('results');
+                Route::get('/results/{exam}/report-card', [PortalController::class, 'reportCard'])->whereNumber('exam')->middleware('throttle:30,1')->name('report-card');
+                Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
+                Route::get('/receipts/{group}', [PortalController::class, 'receipt'])->where('group', '[A-Za-z0-9-]{1,60}')->middleware('throttle:30,1')->name('receipt');
+                Route::get('/notices', [PortalController::class, 'notices'])->name('notices');
+                Route::get('/profile', [PortalController::class, 'profile'])->name('profile');
+            });
+        });
 
         // Billing stays reachable in grace / locked / suspended states (see SubscriptionGate).
         Route::get('/billing', [BillingController::class, 'show'])->middleware('permission:billing.view')->name('billing');

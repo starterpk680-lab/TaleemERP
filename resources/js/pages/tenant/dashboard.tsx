@@ -1,10 +1,10 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import { BookOpen, CalendarDays, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, UserPlus, Users } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Award, BookOpen, CalendarDays, CalendarHeart, Megaphone, NotebookPen, NotebookText, Pin, ReceiptText, Search, CheckCircle2, Circle, GraduationCap, IdCard, Layers, School, Sparkles, UserCog, UserPlus, Users } from 'lucide-react';
 import { ActivityFeed } from '@/components/activity-feed';
 import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
 import { StatCard } from '@/components/stat-card';
 import { useBreadcrumbs } from '@/lib/page-meta';
-import { formatMoney } from '@/lib/format';
+import { formatDate, formatMoney } from '@/lib/format';
 import { tenantUrl } from '@/lib/urls';
 import type { ActivityItem } from '@/types';
 
@@ -25,6 +25,13 @@ type Props = {
     chartKind: 'students' | 'sections';
     canViewActivity: boolean;
     activity: ActivityItem[];
+    roleLabel: string | null;
+    quickSearch: boolean;
+    myWork: { marks: { exam_id: number; paper_id: number; exam: string; label: string; entered: number; students: number }[]; marksMore: number; homework: { id: number; title: string; class: string; due_on: string; checked: number }[]; canHomework: boolean } | null;
+    recentPayments: { group: string; receipt_no: string; student: string; amount: number; method: string }[] | null;
+    exams: { id: number; name: string; papers: number; entered: number; results: number; published: boolean; start_date: string | null }[] | null;
+    notices: { id: number; title: string; publish_on: string; is_pinned: boolean; audience: string }[] | null;
+    events: { id: number; title: string; type: string; starts_on: string; ends_on: string }[] | null;
 };
 
 function greeting(): string {
@@ -43,7 +50,7 @@ const CARDS = [
     ['users', 'User accounts', UserCog, 'warning', 'users'],
 ] as const;
 
-export default function TenantDashboard({ feesSummary, attendanceToday, stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
+export default function TenantDashboard({ feesSummary, attendanceToday, stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity, roleLabel, quickSearch, myWork, recentPayments, exams, notices, events }: Props) {
     const { auth, tenant } = usePage().props;
     const slug = tenant?.slug ?? '';
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
@@ -60,13 +67,19 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                     <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div className="space-y-2">
                             <p className="flex items-center gap-2 text-small font-medium text-accent"><Sparkles className="size-4" /> {greeting()}</p>
-                            <h1 className="text-h2 font-heading text-white">{auth.user?.name}</h1>
+                            <h1 className="text-h2 font-heading text-white">{auth.user?.name}{roleLabel && <span className="ml-2 align-middle text-small font-medium text-sidebar-foreground/70">{roleLabel}</span>}</h1>
                             <p className="max-w-xl text-sidebar-foreground/80">
                                 {tenant?.name}
                                 {activeBranch && branchCount > 1 ? <> · <span className="font-medium text-white">{activeBranch.name}</span></> : null}
                                 {session ? <> · Session <span className="font-medium text-white">{session.name}</span></> : null}
                             </p>
                         </div>
+                        {quickSearch && !showSetup && (
+                            <form onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q'); if (q) router.get(tenantUrl(slug, 'students'), { search: String(q) }); }} className="relative w-full sm:w-72">
+                                <Search className="absolute top-2.5 left-3 size-4 text-sidebar-foreground/60" />
+                                <input name="q" aria-label="Find a student" placeholder="Find a student (name, adm. no., phone)" className="h-9 w-full rounded-lg bg-white/10 pr-3 pl-9 text-small text-white ring-1 ring-white/15 outline-none placeholder:text-sidebar-foreground/60 focus:ring-white/40" />
+                            </form>
+                        )}
                         {showSetup && (
                             <div className="rounded-xl bg-white/10 px-4 py-3 text-small ring-1 ring-white/10">
                                 <p className="font-medium text-white">Setup {done} of {setup!.length} done</p>
@@ -88,6 +101,46 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
                     <div className="space-y-6 lg:col-span-3">
+                        {myWork && (myWork.marks.length > 0 || myWork.homework.length > 0 || myWork.canHomework) && (
+                            <section className="surface-card p-5">
+                                <h2 className="mb-3 text-h4 font-heading">My work</h2>
+                                {myWork.marks.length > 0 && (
+                                    <div className="mb-4">
+                                        <p className="mb-2 flex items-center gap-2 text-small font-medium"><NotebookPen className="size-4 text-primary" /> Marks to enter</p>
+                                        <ul className="divide-y rounded-lg border">{myWork.marks.map((m) => <li key={m.paper_id}><Link href={tenantUrl(slug, `exams/${m.exam_id}/papers/${m.paper_id}/marks`)} className="flex justify-between gap-2 px-3 py-2 text-small hover:bg-muted/40"><span><b>{m.label}</b> <span className="text-muted-foreground">· {m.exam}</span></span><span className="tabular-nums text-muted-foreground">{m.entered}/{m.students}</span></Link></li>)}</ul>
+                                        {myWork.marksMore > 0 && <p className="mt-1 text-xs text-muted-foreground">+{myWork.marksMore} more in Exams & marks</p>}
+                                    </div>
+                                )}
+                                {myWork.canHomework && (
+                                    <div>
+                                        <p className="mb-2 flex items-center justify-between gap-2 text-small font-medium"><span className="flex items-center gap-2"><NotebookText className="size-4 text-primary" /> My homework this week</span><Link href={tenantUrl(slug, 'homework')} className="font-normal text-primary hover:underline">Set homework</Link></p>
+                                        {myWork.homework.length === 0 ? <p className="text-small text-muted-foreground">No homework due around today.</p> : <ul className="divide-y rounded-lg border">{myWork.homework.map((h) => <li key={h.id}><Link href={tenantUrl(slug, `homework/${h.id}/check`)} className="flex justify-between gap-2 px-3 py-2 text-small hover:bg-muted/40"><span><b>{h.title}</b> <span className="text-muted-foreground">· {h.class}</span></span><span className="shrink-0 text-muted-foreground">due {formatDate(h.due_on)}{h.checked ? ` · ${h.checked} checked` : ''}</span></Link></li>)}</ul>}
+                                    </div>
+                                )}
+                                {myWork.marks.length === 0 && !myWork.canHomework && <p className="text-small text-muted-foreground">No marks waiting for you.</p>}
+                            </section>
+                        )}
+                        {mySchedule && (
+                            <section className="surface-card p-5">
+                                <h2 className="flex items-center gap-2 text-h4 font-heading"><CalendarDays className="size-5 text-primary" /> My lessons today · {today}</h2>
+                                {!workingToday ? (
+                                    <p className="mt-3 text-small text-muted-foreground">Today is not a working day.</p>
+                                ) : mySchedule.length === 0 ? (
+                                    <p className="mt-3 text-small text-muted-foreground">No lessons in the timetable for you today.</p>
+                                ) : (
+                                    <ul className="mt-3 divide-y">
+                                        {mySchedule.map((l, i) => (
+                                            <li key={i} className="flex items-center gap-4 py-2.5">
+                                                <span className="w-24 shrink-0 font-mono text-small text-muted-foreground">{l.time}</span>
+                                                <span className="flex-1 font-medium">{l.subject ?? '—'}</span>
+                                                <span className="text-small text-muted-foreground">{l.section}{l.room ? ` · ${l.room}` : ''}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
+
                         {feesSummary && (
                             <section className="surface-card p-5">
                                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -106,6 +159,18 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                                         {feesSummary.pendingExpenses > 0 && <Link href={tenantUrl(slug, 'accounts/expenses?status=pending')} className="text-primary hover:underline">{feesSummary.pendingExpenses} {feesSummary.pendingExpenses === 1 ? 'expense waits' : 'expenses wait'} for approval</Link>}
                                     </p>
                                 )}
+                            </section>
+                        )}
+                        {recentPayments && recentPayments.length > 0 && (
+                            <section className="surface-card p-5">
+                                <div className="mb-2 flex items-center justify-between"><h2 className="flex items-center gap-2 text-h4 font-heading"><ReceiptText className="size-5 text-primary" /> Today’s receipts</h2><Link href={tenantUrl(slug, 'fees/payments')} className="text-small text-primary hover:underline">All receipts</Link></div>
+                                <ul className="divide-y">{recentPayments.map((r) => <li key={r.group} className="flex justify-between gap-2 py-2 text-small"><a href={tenantUrl(slug, `fees/receipts/${r.group}`)} target="_blank" rel="noopener" className="min-w-0 hover:underline"><b>{r.receipt_no}</b> <span className="text-muted-foreground">· {r.student}</span></a><span className="shrink-0 tabular-nums">{formatMoney(r.amount)} <span className="text-muted-foreground">{r.method}</span></span></li>)}</ul>
+                            </section>
+                        )}
+                        {exams && exams.length > 0 && (
+                            <section className="surface-card p-5">
+                                <div className="mb-2 flex items-center justify-between"><h2 className="flex items-center gap-2 text-h4 font-heading"><Award className="size-5 text-primary" /> Exams</h2><Link href={tenantUrl(slug, 'exams')} className="text-small text-primary hover:underline">All exams</Link></div>
+                                <ul className="divide-y">{exams.map((e) => <li key={e.id}><Link href={tenantUrl(slug, `exams/${e.id}`)} className="flex flex-wrap justify-between gap-2 py-2 text-small hover:underline"><span className="font-medium">{e.name}</span><span className="text-muted-foreground">{e.papers} papers · {e.entered} marks · {e.published ? 'published' : e.results ? 'results calculated' : 'in progress'}</span></Link></li>)}</ul>
                             </section>
                         )}
                         {attendanceToday && attendanceToday.sections > 0 && (
@@ -131,7 +196,7 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                         {showSetup && (
                             <section className="surface-card p-5">
                                 <h2 className="text-h4 font-heading">Set up your institution</h2>
-                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Exam widgets appear when that module arrives.</p>
+                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go.</p>
                                 <ol className="mt-4 grid gap-2 sm:grid-cols-2">
                                     {setup!.map((s) => (
                                         <li key={s.key}>
@@ -145,27 +210,6 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                             </section>
                         )}
 
-                        {mySchedule && (
-                            <section className="surface-card p-5">
-                                <h2 className="flex items-center gap-2 text-h4 font-heading"><CalendarDays className="size-5 text-primary" /> My lessons today · {today}</h2>
-                                {!workingToday ? (
-                                    <p className="mt-3 text-small text-muted-foreground">Today is not a working day.</p>
-                                ) : mySchedule.length === 0 ? (
-                                    <p className="mt-3 text-small text-muted-foreground">No lessons in the timetable for you today.</p>
-                                ) : (
-                                    <ul className="mt-3 divide-y">
-                                        {mySchedule.map((l, i) => (
-                                            <li key={i} className="flex items-center gap-4 py-2.5">
-                                                <span className="w-24 shrink-0 font-mono text-small text-muted-foreground">{l.time}</span>
-                                                <span className="flex-1 font-medium">{l.subject ?? '—'}</span>
-                                                <span className="text-small text-muted-foreground">{l.section}{l.room ? ` · ${l.room}` : ''}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </section>
-                        )}
-
                         {classChart.length > 0 && (
                             <section className="surface-card p-5">
                                 <div className="mb-3 flex items-baseline justify-between">
@@ -176,17 +220,33 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                             </section>
                         )}
 
-                        {!showSetup && !mySchedule && classChart.length === 0 && (
+                        {!showSetup && !mySchedule && !myWork && !feesSummary && classChart.length === 0 && (
                             <section className="surface-card flex items-center gap-4 p-6">
                                 <Users className="size-8 text-primary" />
-                                <p className="text-muted-foreground">More widgets — exam results — appear here as those modules are added.</p>
+                                <p className="text-muted-foreground">Nothing needs your attention right now.</p>
                             </section>
                         )}
                     </div>
-                    <section className="surface-card p-5 lg:col-span-2">
-                        <h2 className="mb-3 text-h4 font-heading">Recent activity</h2>
-                        {canViewActivity ? <ActivityFeed items={activity} /> : <p className="text-small text-muted-foreground">Your role does not include the activity log.</p>}
-                    </section>
+                    <div className="space-y-6 lg:col-span-2">
+                        {notices && (
+                            <section className="surface-card p-5">
+                                <div className="mb-2 flex items-center justify-between"><h2 className="flex items-center gap-2 text-h4 font-heading"><Megaphone className="size-5 text-primary" /> Notices</h2><Link href={tenantUrl(slug, 'notices')} className="text-small text-primary hover:underline">All</Link></div>
+                                {notices.length === 0 ? <p className="text-small text-muted-foreground">No current notices.</p> : <ul className="divide-y">{notices.map((n) => <li key={n.id} className="flex justify-between gap-2 py-2 text-small"><span className="flex min-w-0 items-center gap-1.5">{n.is_pinned && <Pin className="size-3.5 shrink-0 text-primary" />}<span className="truncate">{n.title}</span></span><span className="shrink-0 text-muted-foreground">{formatDate(n.publish_on)}</span></li>)}</ul>}
+                            </section>
+                        )}
+                        {events && (
+                            <section className="surface-card p-5">
+                                <div className="mb-2 flex items-center justify-between"><h2 className="flex items-center gap-2 text-h4 font-heading"><CalendarHeart className="size-5 text-primary" /> Coming up</h2><Link href={tenantUrl(slug, 'calendar')} className="text-small text-primary hover:underline">Calendar</Link></div>
+                                {events.length === 0 ? <p className="text-small text-muted-foreground">Nothing in the next 30 days.</p> : <ul className="divide-y">{events.map((e) => <li key={e.id} className="flex justify-between gap-2 py-2 text-small"><span className="truncate">{e.title}</span><span className="shrink-0 text-muted-foreground">{formatDate(e.starts_on)}{e.ends_on !== e.starts_on ? ` – ${formatDate(e.ends_on)}` : ''}</span></li>)}</ul>}
+                            </section>
+                        )}
+                        {canViewActivity && (
+                            <section className="surface-card p-5">
+                                <h2 className="mb-3 text-h4 font-heading">Recent activity</h2>
+                                <ActivityFeed items={activity} />
+                            </section>
+                        )}
+                    </div>
                 </div>
             </div>
         </>

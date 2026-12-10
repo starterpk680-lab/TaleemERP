@@ -10,9 +10,9 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { useCurrentBreadcrumbs } from '@/lib/page-meta';
 
-type Props = { groups: NavGroup[]; subtitle?: string; headerActions?: ReactNode; children: ReactNode };
+type Props = { groups: NavGroup[]; subtitle?: string; headerActions?: ReactNode; bottomNav?: ReactNode; children: ReactNode };
 
-export function ShellLayout({ groups, subtitle, headerActions, children }: Props) {
+export function ShellLayout({ groups, subtitle, headerActions, bottomNav, children }: Props) {
     const { sidebarOpen, auth, branding } = usePage().props;
     const breadcrumbs = useCurrentBreadcrumbs();
     useFlashToast();
@@ -45,6 +45,7 @@ export function ShellLayout({ groups, subtitle, headerActions, children }: Props
                 <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                     <PageTransition>{children}</PageTransition>
                 </main>
+                {bottomNav}
             </SidebarInset>
         </SidebarProvider>
     );

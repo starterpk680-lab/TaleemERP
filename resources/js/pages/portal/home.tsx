@@ -1,58 +1,76 @@
-import { Head, usePage } from '@inertiajs/react';
-import { GraduationCap, Megaphone, NotebookText, Paperclip, Pin } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { Award, CalendarDays, ClipboardCheck, GraduationCap, Megaphone, NotebookText, Pin, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
-import { SectionCard } from '@/components/section-card';
-import { formatDate } from '@/lib/format';
-import { useBreadcrumbs } from '@/lib/page-meta';
+import { PortalPage, type PortalProps } from '@/components/portal/portal-page';
+import { formatDate, formatMoney } from '@/lib/format';
+import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
 
-type Props = {
-    children: { id: number; name: string }[];
-    notices: { id: number; title: string; body: string; publish_on: string; is_pinned: boolean; attachment: { name: string; url: string } | null }[];
-    homework: { id: number; title: string; description: string | null; due_on: string; subject: string | null; class: string | null }[];
+type Totals = { present: number; absent: number; late: number; leave: number; total: number; percent: number | null };
+type Props = PortalProps & {
+    summary: { attendance: Totals & { today: string | null }; fees: { balance: number; overdue: number; next_due: string | null } | null; result: { exam: string; percentage: number; grade: string; result: string; position: number | null } | null } | null;
+    today: { period: string | null; time: string; subject: string | null; teacher: string | null; room: string | null }[];
+    homework: { id: number; title: string; subject: string | null; due_on: string; check: string | null }[];
+    notices: { id: number; title: string; body: string; publish_on: string; is_pinned: boolean }[];
 };
 
-export default function PortalHome({ children, notices, homework }: Props) {
+function Tile({ href, icon: Icon, label, value, hint, tone }: { href: string; icon: typeof Award; label: string; value: ReactNode; hint?: ReactNode; tone?: string }) {
+    return (
+        <Link href={href} className="rounded-xl border bg-card p-4 transition hover:border-primary/40 hover:shadow-sm">
+            <span className="flex items-center justify-between text-small text-muted-foreground">{label}<Icon className={cn('size-5', tone ?? 'text-primary')} /></span>
+            <span className="mt-1 block text-2xl font-semibold tabular-nums">{value}</span>
+            {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+        </Link>
+    );
+}
+
+const todayLabel: Record<string, string> = { present: 'Present today', absent: 'Absent today', late: 'Late today', leave: 'On leave today' };
+
+export default function PortalHome({ portal, summary, today, homework, notices }: Props) {
     const { auth, tenant } = usePage().props;
-    useBreadcrumbs([{ title: tenant?.name ?? 'Portal' }, { title: 'Home' }]);
+    const slug = tenant?.slug ?? '';
+    const t = (p: string) => tenantUrl(slug, `portal/${p}`);
     const parent = auth.user?.user_type === 'parent';
+    const a = summary?.attendance;
 
     return (
-        <>
-            <Head title="Portal" />
-            <div className="space-y-6">
-                <PageHeader eyebrow={parent ? 'Parent portal' : 'Student portal'} title={`Assalam-o-Alaikum, ${auth.user?.name}`} description={children.length ? `${tenant?.name} · ${children.map((c) => c.name).join(', ')}` : tenant?.name} />
-                {children.length === 0 && <EmptyState icon={GraduationCap} title={parent ? 'Your children will appear here' : 'Your records will appear here'} description="Attendance, results, homework and fee status become visible once your school links your account." />}
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <SectionCard title={<span className="flex items-center gap-2"><Megaphone className="size-4" /> Notices</span>}>
-                        {notices.length === 0 ? <p className="text-small text-muted-foreground">No notices right now.</p> : (
-                            <ul className="space-y-4">
-                                {notices.map((n) => (
-                                    <li key={n.id}>
-                                        <p className="flex items-center gap-1.5 font-medium">{n.is_pinned && <Pin className="size-3.5 text-primary" />}{n.title}</p>
-                                        <p className="text-xs text-muted-foreground">{formatDate(n.publish_on)}</p>
-                                        <p dir="auto" className="mt-1 text-small whitespace-pre-line">{n.body}</p>
-                                        {n.attachment && <a href={n.attachment.url} target="_blank" rel="noopener" className="mt-1 inline-flex items-center gap-1 text-small text-primary hover:underline"><Paperclip className="size-3.5" />{n.attachment.name}</a>}
-                                    </li>
-                                ))}
-                            </ul>
+        <PortalPage title={`Assalam-o-Alaikum, ${auth.user?.name?.split(' ')[0] ?? ''}`} description={parent ? 'Parent portal' : 'Student portal'}>
+            {!portal.child ? <EmptyState icon={GraduationCap} title={parent ? 'No children linked yet' : 'Your record is not linked yet'} description="Ask the school office to link your account. Then attendance, homework, results and fees appear here." /> : (
+                <>
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <Tile href={t('attendance')} icon={ClipboardCheck} label="Attendance this month" value={a?.percent !== null && a?.percent !== undefined ? `${a.percent}%` : '—'} hint={a?.today ? todayLabel[a.today] : `${a?.absent ?? 0} absent`} tone={a?.today === 'absent' ? 'text-destructive' : undefined} />
+                        {portal.modules.fees && summary?.fees && <Tile href={t('fees')} icon={Wallet} label="Fee due" value={formatMoney(summary.fees.balance)} hint={summary.fees.overdue > 0 ? `${formatMoney(summary.fees.overdue)} overdue` : summary.fees.next_due ? `next due ${formatDate(summary.fees.next_due)}` : 'All paid'} tone={summary.fees.overdue > 0 ? 'text-destructive' : 'text-success'} />}
+                        {portal.modules.exams && <Tile href={t('results')} icon={Award} label="Latest result" value={summary?.result ? `${Number(summary.result.percentage)}%` : '—'} hint={summary?.result ? `${summary.result.exam} · ${summary.result.grade}${summary.result.position ? ` · position ${summary.result.position}` : ''}` : 'No results yet'} />}
+                        {portal.modules.homework && <Tile href={t('homework')} icon={NotebookText} label="Homework due" value={homework.length} hint={homework[0] ? `next: ${formatDate(homework[0].due_on)}` : 'Nothing due'} />}
+                    </div>
+
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <section className="rounded-xl border bg-card p-4">
+                            <h2 className="mb-3 flex items-center justify-between font-semibold"><span className="flex items-center gap-2"><CalendarDays className="size-4" /> Today’s classes</span><Link href={t('timetable')} className="text-small font-normal text-primary">Week</Link></h2>
+                            {today.length === 0 ? <p className="text-small text-muted-foreground">No classes on the timetable today.</p> : (
+                                <ul className="divide-y">{today.map((p, i) => <li key={i} className="flex justify-between gap-2 py-2 text-small"><span><b>{p.subject ?? p.period}</b>{p.teacher && <span className="text-muted-foreground"> · {p.teacher}</span>}</span><span className="text-muted-foreground tabular-nums">{p.time}</span></li>)}</ul>
+                            )}
+                        </section>
+                        {portal.modules.homework && (
+                            <section className="rounded-xl border bg-card p-4">
+                                <h2 className="mb-3 flex items-center justify-between font-semibold"><span className="flex items-center gap-2"><NotebookText className="size-4" /> Homework</span><Link href={t('homework')} className="text-small font-normal text-primary">All</Link></h2>
+                                {homework.length === 0 ? <p className="text-small text-muted-foreground">No homework due.</p> : (
+                                    <ul className="divide-y">{homework.map((h) => <li key={h.id} className="flex justify-between gap-2 py-2 text-small"><span><b>{h.title}</b>{h.subject && <span className="text-muted-foreground"> · {h.subject}</span>}</span><span className="shrink-0 text-muted-foreground">{formatDate(h.due_on)}</span></li>)}</ul>
+                                )}
+                            </section>
                         )}
-                    </SectionCard>
-                    <SectionCard title={<span className="flex items-center gap-2"><NotebookText className="size-4" /> Homework</span>}>
-                        {homework.length === 0 ? <p className="text-small text-muted-foreground">No homework due.</p> : (
-                            <ul className="divide-y">
-                                {homework.map((h) => (
-                                    <li key={h.id} className="py-2.5">
-                                        <p className="font-medium">{h.title}</p>
-                                        <p className="text-xs text-muted-foreground">{[h.subject, h.class].filter(Boolean).join(' · ')} · due {formatDate(h.due_on)}</p>
-                                        {h.description && <p dir="auto" className="mt-1 text-small whitespace-pre-line">{h.description}</p>}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </SectionCard>
-                </div>
-            </div>
-        </>
+                    </div>
+                </>
+            )}
+            {portal.modules.notices && (
+                <section className="rounded-xl border bg-card p-4">
+                    <h2 className="mb-3 flex items-center justify-between font-semibold"><span className="flex items-center gap-2"><Megaphone className="size-4" /> Notices</span><Link href={t('notices')} className="text-small font-normal text-primary">All</Link></h2>
+                    {notices.length === 0 ? <p className="text-small text-muted-foreground">No notices right now.</p> : (
+                        <ul className="space-y-3">{notices.map((n) => <li key={n.id}><p className="flex items-center gap-1.5 font-medium">{n.is_pinned && <Pin className="size-3.5 text-primary" />}{n.title}<span className="ml-auto text-xs font-normal text-muted-foreground">{formatDate(n.publish_on)}</span></p><p dir="auto" className="line-clamp-2 text-small text-muted-foreground">{n.body}</p></li>)}</ul>
+                    )}
+                </section>
+            )}
+        </PortalPage>
     );
 }

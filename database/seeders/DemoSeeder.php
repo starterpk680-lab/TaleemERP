@@ -40,6 +40,7 @@ use App\Models\Hr\SalaryAdvance;
 use App\Models\Hr\SalaryComponent;
 use App\Models\Institution;
 use App\Models\Role;
+use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
@@ -116,6 +117,7 @@ class DemoSeeder extends Seeder
                 $this->hr();
                 $this->exams($main);
                 $this->schoolLife($main);
+                $this->portalLogins($institution);
             });
         }
 
@@ -419,6 +421,25 @@ class DemoSeeder extends Seeder
             $item = new InventoryItem(['name' => $name, 'category' => $cat, 'unit' => $unit, 'min_stock' => $min, 'location' => 'Store room']);
             $item->forceFill(['branch_id' => $main->id, 'stock' => $stock])->save();
             InventoryMovement::query()->create(['item_id' => $item->id, 'type' => 'in', 'quantity' => $stock, 'date' => $today->subDays(30)->toDateString(), 'note' => 'Opening stock', 'created_by' => $owner->id]);
+        }
+    }
+
+    /** Local demo only: a parent login (mobile 0300-1112201) covering every child of that family, and one student login. */
+    private function portalLogins(Institution $institution): void
+    {
+        $guardian = Guardian::query()->whereHas('students')->withCount('students')->orderByDesc('students_count')->orderBy('id')->first();
+        if ($guardian && ! $guardian->user_id && $guardian->phone) {
+            $u = new User(['name' => $guardian->name, 'phone' => $guardian->phone, 'password' => 'password', 'user_type' => User::TYPE_PARENT, 'status' => 'active']);
+            $u->institution_id = $institution->id;
+            $u->save();
+            $guardian->forceFill(['user_id' => $u->id])->save();
+        }
+        $student = Student::query()->withoutGlobalScope('branch')->whereNull('user_id')->orderBy('id')->first();
+        if ($student) {
+            $u = new User(['name' => $student->name, 'username' => strtolower(preg_replace('/[^A-Za-z0-9]/', '', $student->admission_no)), 'password' => 'password', 'user_type' => User::TYPE_STUDENT, 'status' => 'active']);
+            $u->institution_id = $institution->id;
+            $u->save();
+            $student->forceFill(['user_id' => $u->id])->save();
         }
     }
 }

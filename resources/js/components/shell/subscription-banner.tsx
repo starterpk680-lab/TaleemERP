@@ -54,11 +54,12 @@ function Unit({ value, label }: { value: number; label: string }) {
  * - Grace (expired): red read-only bar on every page.
  */
 export function SubscriptionBanner() {
-    const { subscription, tenant } = usePage<{ subscription?: SubscriptionInfo }>().props;
+    const { subscription, tenant, auth } = usePage<{ subscription?: SubscriptionInfo }>().props;
     const can = useCan();
     const left = useCountdown(subscription?.status === 'grace' ? subscription.grace_ends_at : (subscription?.ends_at ?? null));
 
-    if (!subscription || !tenant) return null;
+    // Students and parents never see the school's billing state.
+    if (!subscription || !tenant || auth.user?.user_type === 'student' || auth.user?.user_type === 'parent') return null;
     const billing = tenantUrl(tenant.slug, 'billing');
     const canBill = can('billing.view');
 
