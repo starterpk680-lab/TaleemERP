@@ -31,6 +31,7 @@ use App\Http\Controllers\Tenant\Exams\MarksController;
 use App\Http\Controllers\Tenant\Exams\QuestionPaperController;
 use App\Http\Controllers\Tenant\Exams\ResultController;
 use App\Http\Controllers\Tenant\Extras\CertificateController;
+use App\Http\Controllers\Tenant\Extras\DiaryController;
 use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use App\Http\Controllers\Tenant\Extras\InventoryController;
@@ -81,6 +82,7 @@ Route::middleware('tenant')->group(function () {
                 Route::get('/timetable', [PortalController::class, 'timetablePage'])->name('timetable');
                 Route::get('/attendance', [PortalController::class, 'attendance'])->name('attendance');
                 Route::get('/homework', [PortalController::class, 'homework'])->name('homework');
+                Route::get('/diary', [PortalController::class, 'diary'])->name('diary');
                 Route::get('/results', [PortalController::class, 'results'])->name('results');
                 Route::get('/results/{exam}/report-card', [PortalController::class, 'reportCard'])->whereNumber('exam')->middleware('throttle:30,1')->name('report-card');
                 Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
@@ -382,6 +384,13 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/providers/{provider}/webhooks', [SmsSettingsController::class, 'registerWebhooks'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.webhooks');
                 Route::delete('/providers/{provider}', [SmsSettingsController::class, 'destroy'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.destroy');
             });
+        });
+
+        Route::prefix('diary')->name('diary.')->group(function () {
+            Route::get('/', [DiaryController::class, 'index'])->middleware('permission:diary.view|diary.create')->name('index');
+            Route::post('/', [DiaryController::class, 'store'])->middleware(['permission:diary.create', 'throttle:30,1'])->name('store');
+            Route::put('/{entry}', [DiaryController::class, 'update'])->middleware('permission:diary.edit|diary.create')->whereNumber('entry')->name('update');
+            Route::delete('/{entry}', [DiaryController::class, 'destroy'])->middleware('permission:diary.delete|diary.create')->whereNumber('entry')->name('destroy');
         });
 
         Route::middleware('module:homework')->prefix('homework')->name('homework.')->group(function () {

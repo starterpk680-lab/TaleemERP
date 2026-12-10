@@ -70,6 +70,9 @@ class PermissionRegistry
                 ...self::crud('subjects', 'subjects'),
                 'timetable.view' => 'View timetable',
                 'timetable.edit' => 'Edit timetable',
+                // Daily diary / classwork (core: every plan)
+                ...self::crud('diary', 'diary entries'),
+                'diary.all' => 'Manage the diary of all classes',
             ],
             'students' => [
                 ...self::crud('students', 'students'),

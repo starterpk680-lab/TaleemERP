@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\PortalController;
 use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\FileController;
 use Illuminate\Support\Facades\Route;
@@ -31,7 +32,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         // Everything that reads or changes school data also passes the subscription gate.
         Route::middleware('api.subscription')->group(function () {
-            // Phase 2+ endpoints go here.
+            // Parent / student app: own children only (404 for anyone else's).
+            Route::middleware(['module:portal', 'permission:portal.access'])->prefix('portal')->name('portal.')->group(function () {
+                Route::get('/notices', [PortalController::class, 'notices'])->name('notices');
+                Route::prefix('children/{child}')->whereNumber('child')->group(function () {
+                    Route::get('/summary', [PortalController::class, 'summary'])->name('summary');
+                    Route::get('/diary', [PortalController::class, 'diary'])->name('diary');
+                    Route::get('/homework', [PortalController::class, 'homework'])->name('homework');
+                    Route::get('/attendance', [PortalController::class, 'attendance'])->name('attendance');
+                    Route::get('/results', [PortalController::class, 'results'])->name('results');
+                    Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
+                    Route::get('/timetable', [PortalController::class, 'timetable'])->name('timetable');
+                });
+            });
         });
     });
 });
