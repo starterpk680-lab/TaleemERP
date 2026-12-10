@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * Users are NOT globally tenant-scoped (the auth guard and Super Admins must
@@ -37,6 +38,8 @@ class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use Auditable, HasFactory, Notifiable, SoftDeletes;
+
+    use HasApiTokens;
 
     public const TYPE_SUPER_ADMIN = 'super_admin';
 
@@ -264,5 +267,39 @@ class User extends Authenticatable implements MustVerifyEmail
     public function hasVerifiedEmail(): bool
     {
         return $this->email === null || $this->email_verified_at !== null;
+    }
+
+    protected static function booted(): void
+    {
+        // A new password, or an account that is no longer active, signs the
+        // person out of the mobile app everywhere (except the phone that just
+        // changed the password itself).
+        static::updated(function (self $user) {
+            if ($user->wasChanged('password') || ($user->wasChanged('status') && $user->status !== self::STATUS_ACTIVE)) {
+                $keep = $user->wasChanged('password') ? $user->currentAccessToken()?->getKey() : null;
+                $user->tokens()->when($keep, fn ($q) => $q->whereKeyNot($keep))->delete();
+            }
+        });
+    }
+
+    /** What the profile corner shows under the name: Owner, the user's roles, or the account type. */
+    public function roleLabel(): string
+    {
+        if ($this->isSuperAdmin()) {
+            return 'Super Admin';
+        }
+        if ($this->is_owner) {
+            return 'Owner / Admin';
+        }
+        if (in_array($this->user_type, [self::TYPE_STUDENT, self::TYPE_PARENT], true)) {
+            return $this->user_type === self::TYPE_PARENT ? 'Parent' : 'Student';
+        }
+        $roles = $this->roles()->where('roles.institution_id', $this->institution_id)->orderBy('roles.id')->pluck('roles.name');
+
+        return match (true) {
+            $roles->isEmpty() => 'Staff (no role yet)',
+            $roles->count() <= 2 => $roles->implode(' · '),
+            default => $roles->take(2)->implode(' · ').' +'.($roles->count() - 2),
+        };
     }
 }
