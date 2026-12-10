@@ -21,6 +21,7 @@ export type Tenant = {
     logo_url: string | null;
     status: string;
     modules?: string[];
+    attendance_mode?: 'daily' | 'period' | 'both';
 };
 
 export type BranchOption = { id: number; name: string; code: string; is_main: boolean };

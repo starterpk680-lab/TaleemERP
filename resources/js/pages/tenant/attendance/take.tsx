@@ -18,7 +18,7 @@ type Props = {
     date: string; today: string; workingDay: boolean; inSession: boolean; section: { id: number; name: string; class: string | null }; students: Student[]; recentDays: string[];
     sheet: { locked: boolean; by: string | null; at: string | null; updated_at: string | null } | null;
     edits: { id: number; student: string | null; from: string | null; to: string; reason: string; by: string | null; at: string | null }[];
-    can: { mark: boolean; editLocked: boolean }; allowLate: boolean; lockAfterSubmit: boolean; otherSections: { id: number; label: string }[];
+    can: { mark: boolean; editLocked: boolean }; mode: 'daily' | 'period' | 'both'; allowLate: boolean; lockAfterSubmit: boolean; otherSections: { id: number; label: string }[];
 };
 
 export default function TakeAttendance(p: Props) {
@@ -28,7 +28,7 @@ export default function TakeAttendance(p: Props) {
     useBreadcrumbs([{ title: 'Attendance', href: `${base}?date=${p.date}` }, { title }]);
     const statuses: Status[] = p.allowLate ? ['present', 'absent', 'late', 'leave'] : ['present', 'absent', 'leave'];
     const locked = p.sheet?.locked ?? false;
-    const editable = p.can.mark && p.inSession;
+    const editable = p.can.mark && p.inSession && p.mode !== 'period';
     const [remarkFor, setRemarkFor] = useState<number | null>(null);
 
     const form = useForm({
@@ -75,6 +75,7 @@ export default function TakeAttendance(p: Props) {
                     </div>
                 </div>
 
+                {p.mode === 'period' && <Alert><AlertDescription><span>This school takes attendance in every period. This day’s register is filled in automatically from the periods (present if the student was in any period). <Link href={`${base}/periods?date=${p.date}`} className="font-medium underline">Period attendance</Link></span></AlertDescription></Alert>}
                 {!p.inSession && <Alert variant="destructive"><AlertDescription>This date is outside the current academic session.</AlertDescription></Alert>}
                 {!p.workingDay && <Alert><TriangleAlert className="size-4" /><AlertDescription>Not a working day in Settings → School day. Mark only if school was open.</AlertDescription></Alert>}
                 {p.sheet && (

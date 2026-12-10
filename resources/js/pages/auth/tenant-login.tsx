@@ -28,7 +28,7 @@ export default function TenantLogin({ status }: { status?: string }) {
             {status && <div className="mb-5 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-small text-success">{status}</div>}
 
             <form onSubmit={submit} className="grid gap-5" noValidate>
-                <FormField label="Email, username or mobile" htmlFor="login" error={form.errors.login} required hint="Mobile can be written as 0300-1234567 or +92 300 1234567.">
+                <FormField label="Mobile, CNIC, username or email" htmlFor="login" error={form.errors.login} required hint={<>Mobile as 0300-1234567 or +92 300 1234567 · CNIC as 35202-1234567-1 (dashes optional).<span dir="rtl" lang="ur" className="mt-1 block font-urdu text-sm">موبائل نمبر، شناختی کارڈ نمبر یا یوزر نیم لکھیں</span></>}>
                     <Input
                         id="login"
                         autoComplete="username"

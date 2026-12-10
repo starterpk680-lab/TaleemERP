@@ -13,6 +13,7 @@ use App\Models\Attendance\AttendanceSheet;
 use App\Models\Attendance\StudentAttendance;
 use App\Models\Students\StudentEnrollment;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Attendance\PeriodAttendanceService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -122,6 +123,7 @@ class AttendanceController extends Controller
             'allowLate' => (bool) $s['allow_late'],
             'lockAfterSubmit' => (bool) $s['lock_after_submit'],
             'otherSections' => $this->otherSections($user, $session, $section->id),
+            'mode' => $s['mode'] ?? 'daily',
         ]);
     }
 
@@ -130,6 +132,9 @@ class AttendanceController extends Controller
         $session = AcademicSession::current() ?? abort(422, 'No current session.');
         abort_unless($this->attendance->inBranch($section), 404);
         abort_unless($this->attendance->canMark($request->user(), $section, $session), 403);
+        if (app(PeriodAttendanceService::class)->mode() === 'period') {
+            return back()->withErrors(['marks' => 'This school takes attendance in each period. The day’s register is filled in from the periods automatically.']);
+        }
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
             'marks' => ['required', 'array', 'max:500'],

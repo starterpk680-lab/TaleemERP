@@ -26,7 +26,7 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
     const path = url.split('?')[0];
 
     const visible = groups
-        .map((g) => ({ ...g, items: g.items.filter((i) => (!i.can || can(i.can)) && (!i.module || (props.tenant?.modules ?? []).includes(i.module))) }))
+        .map((g) => ({ ...g, items: g.items.filter((i) => (!i.can || can(i.can)) && (!i.module || (props.tenant?.modules ?? []).includes(i.module)) && (!i.periodMode || (props.tenant?.attendance_mode ?? 'daily') !== 'daily')) }))
         .filter((g) => g.items.length > 0);
     // A more specific item (e.g. “New admission”) wins over a prefix match (“All students”).
     const exact = visible.some((g) => g.items.some((i) => i.href === path));

@@ -21,7 +21,7 @@ type Settings = {
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
-    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean };
+    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both' };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur' };
 };
 type Props = {
@@ -244,6 +244,20 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                     <TabsContent value="attendance">
                         <SectionCard title="Attendance">
                             <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-2">
+                                    <legend className="mb-1 text-small font-medium">How is student attendance taken?</legend>
+                                    {([
+                                        ['daily', 'Once a day (overall)', 'The class teacher marks one register each morning.'],
+                                        ['period', 'In every period (teacher-wise)', 'Each subject teacher marks their own period from the timetable. The day’s register is filled in automatically: present if the student was in any period.'],
+                                        ['both', 'Both', 'The class teacher marks the day’s register and subject teachers mark their periods. Shows students who came to school but missed a class.'],
+                                    ] as const).map(([v, l, h]) => (
+                                        <label key={v} className={cn('flex cursor-pointer gap-3 rounded-lg border p-3 text-small', attendance.form.data.mode === v && 'border-primary bg-primary/5')}>
+                                            <input type="radio" name="att_mode" className="mt-1 accent-[var(--color-primary)]" checked={attendance.form.data.mode === v} onChange={() => attendance.form.setData('mode', v)} />
+                                            <span><span className="font-medium">{l}</span><span className="block text-muted-foreground">{h}</span></span>
+                                        </label>
+                                    ))}
+                                    {attendance.form.data.mode !== 'daily' && <p className="text-xs text-muted-foreground">Period attendance needs the timetable (Academics → Timetable) with a teacher for each period.</p>}
+                                </fieldset>
                                 <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
                                 <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
                                 <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />

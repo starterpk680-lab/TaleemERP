@@ -128,21 +128,26 @@ class GuardianController extends Controller
         if ($guardian->user_id !== null) {
             return back()->withErrors(['guardian' => "{$guardian->name} already has a parent login. It covers all of their children."]);
         }
-        if (! $guardian->phone) {
-            return back()->withErrors(['guardian' => 'Add the parent’s mobile number first — it is their login.']);
+        if (! $guardian->phone && ! $guardian->cnic) {
+            return back()->withErrors(['guardian' => 'Add the parent’s mobile number or CNIC first — they sign in with it.']);
         }
-        if (User::query()->where('institution_id', $this->tenant->id())->where('phone', $guardian->phone)->exists()) {
+        if ($guardian->phone && User::query()->where('institution_id', $this->tenant->id())->where('phone', $guardian->phone)->exists()) {
             return back()->withErrors(['guardian' => 'This mobile number is already used by another account in your institution.']);
+        }
+        if (! $guardian->phone && User::query()->where('institution_id', $this->tenant->id())->where('username', $guardian->cnic)->exists()) {
+            return back()->withErrors(['guardian' => 'This CNIC is already used by another account in your institution.']);
         }
 
         $password = Str::password(8, symbols: false);
-        $user = new User(['name' => $guardian->name, 'phone' => $guardian->phone, 'email' => null, 'password' => $password, 'user_type' => User::TYPE_PARENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
+        // Parents sign in with their mobile number or CNIC (whichever is easier for them).
+        $user = new User(['name' => $guardian->name, 'phone' => $guardian->phone, 'username' => $guardian->phone ? null : $guardian->cnic, 'email' => null, 'password' => $password, 'user_type' => User::TYPE_PARENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
         $user->institution_id = $this->tenant->id();
         $user->created_by = $request->user()->id;
         $user->save();
         $guardian->forceFill(['user_id' => $user->id])->save();
 
-        $request->session()->flash('credentials', ['name' => $guardian->name.' (parent)', 'login' => PhoneNumber::display($guardian->phone), 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $logins = array_filter([$guardian->phone ? PhoneNumber::display($guardian->phone) : null, $guardian->cnic ? substr($guardian->cnic, 0, 5).'-'.substr($guardian->cnic, 5, 7).'-'.substr($guardian->cnic, 12) : null]);
+        $request->session()->flash('credentials', ['name' => $guardian->name.' (parent)', 'login' => implode(' or CNIC ', $logins), 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->audit->log('parent_login_created', $user, "Parent portal login created for {$guardian->name}");
         $this->toast('Parent login created. It shows all of their children.');
 

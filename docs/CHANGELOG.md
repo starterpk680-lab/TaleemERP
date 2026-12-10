@@ -1,5 +1,21 @@
 # Changelog
 
+## Phase 11b — Family view, easy sign-in, attendance modes (10 Dec 2026)
+
+- **Family view:** a parent with several children in the school sees **all of them on the portal home**. Each child has a card with attendance, today's mark, fee due and latest result, plus links to that child's attendance, homework, results/report card, fees and timetable. The child switcher stays for the other pages.
+- **Easier sign-in:** parents, staff and students can sign in with whichever is easiest:
+  - mobile number in any format (`0300-1234567`, `03001234567`, `+92 300 1234567`, `923001234567`);
+  - CNIC (parents, staff) or B-form (students), with or without dashes;
+  - username or email.
+  - The login page has an Urdu hint.
+  - A parent without a mobile number can now get a portal login using their CNIC.
+- **Attendance modes** (Settings → Attendance):
+  - **Once a day:** as before.
+  - **In every period:** each subject teacher marks their own period from the timetable. The day's register is filled in automatically (present if in any period, leave if on leave all day, otherwise absent), so reports, the portal and absence SMS keep working. The daily register cannot be marked by hand in this mode.
+  - **Both:** the class teacher marks the day's register and subject teachers mark their periods. New **Missed classes** report lists students present in school but absent from a class (date range, section, teacher). A **Section register** shows each student's day mark against every period.
+- **Period attendance page:** "My periods" for teachers, or all periods for admins. The mark screen pre-fills from the day's register. Teachers can change their marks the same day only; after that, only users with "Edit locked attendance".
+- The teacher dashboard links each lesson to "Take attendance" when period attendance is on. The portal attendance page lists **classes missed this month**.
+
 ## Phase 11 — Portals & role dashboards (10 Dec 2026)
 
 - **Student & parent portal** (mobile-first, with a bottom tab bar on phones):

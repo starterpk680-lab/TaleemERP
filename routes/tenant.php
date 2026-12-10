@@ -13,6 +13,7 @@ use App\Http\Controllers\Tenant\Accounts\FinanceReportController;
 use App\Http\Controllers\Tenant\Accounts\IncomeController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceReportController;
+use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
 use App\Http\Controllers\Tenant\Attendance\StaffAttendanceController;
 use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchController;
@@ -217,6 +218,9 @@ Route::middleware('tenant')->group(function () {
             Route::get('/', [AttendanceController::class, 'index'])->middleware('permission:attendance.view|attendance.mark|attendance.mark_all')->name('index');
             Route::get('/sections/{section}', [AttendanceController::class, 'take'])->middleware('permission:attendance.mark|attendance.mark_all|attendance.reports')->whereNumber('section')->name('take');
             Route::post('/sections/{section}', [AttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'throttle:60,1'])->whereNumber('section')->name('store');
+            Route::get('/periods', [PeriodAttendanceController::class, 'index'])->middleware('permission:attendance.mark|attendance.mark_all|attendance.reports')->name('periods.index');
+            Route::get('/periods/{section}/{period}', [PeriodAttendanceController::class, 'take'])->middleware('permission:attendance.mark|attendance.mark_all|attendance.reports')->whereNumber(['section', 'period'])->name('periods.take');
+            Route::post('/periods/{section}/{period}', [PeriodAttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'throttle:60,1'])->whereNumber(['section', 'period'])->name('periods.store');
             Route::get('/staff', [StaffAttendanceController::class, 'index'])->middleware('permission:staff_attendance.view|staff_attendance.mark')->name('staff');
             Route::post('/staff', [StaffAttendanceController::class, 'store'])->middleware(['permission:staff_attendance.mark', 'throttle:60,1'])->name('staff.store');
             Route::get('/reports', [AttendanceReportController::class, 'index'])->middleware('permission:attendance.reports|staff_attendance.view')->name('reports');

@@ -6,11 +6,11 @@ import { addDays } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
 type Totals = { present: number; absent: number; late: number; leave: number; total: number; percent: number | null };
-type Props = PortalProps & { month: string; days: Record<string, { status: string; remark: string | null }>; monthTotals: Totals; sessionTotals: Totals | null; session: string | null; today: string };
+type Props = PortalProps & { missedPeriods: { date: string; period: string | null; subject: string | null }[] | null; month: string; days: Record<string, { status: string; remark: string | null }>; monthTotals: Totals; sessionTotals: Totals | null; session: string | null; today: string };
 const colors: Record<string, string> = { present: 'bg-success/15 text-success', absent: 'bg-destructive/15 text-destructive', late: 'bg-warning/20 text-amber-700', leave: 'bg-info/15 text-info' };
 const shift = (m: string, d: number) => { const [y, mo] = m.split('-').map(Number); const dt = new Date(y, mo - 1 + d, 1); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; };
 
-export default function PortalAttendance({ month, days, monthTotals, sessionTotals, session, today }: Props) {
+export default function PortalAttendance({ month, days, monthTotals, sessionTotals, session, today, missedPeriods }: Props) {
     const first = `${month}-01`;
     const offset = (new Date(`${first}T00:00:00`).getDay() + 6) % 7;
     const count = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
@@ -46,6 +46,12 @@ export default function PortalAttendance({ month, days, monthTotals, sessionTota
                 </div>
                 <p className="border-t px-3 py-2 text-xs text-muted-foreground">P present · A absent · L late · Lv leave. Days without a colour were holidays or not marked.</p>
             </div>
+            {missedPeriods && (
+                <section className="rounded-xl border bg-card p-4">
+                    <h2 className="mb-2 font-semibold">Classes missed in {label}</h2>
+                    {missedPeriods.length === 0 ? <p className="text-small text-muted-foreground">No periods missed.</p> : <ul className="divide-y">{missedPeriods.map((m, i) => <li key={i} className="flex justify-between gap-2 py-2 text-small"><span>{m.subject ?? m.period}<span className="text-muted-foreground"> · {m.period}</span></span><span className="text-muted-foreground">{new Date(`${m.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></li>)}</ul>}
+                </section>
+            )}
         </PortalPage>
     );
 }
