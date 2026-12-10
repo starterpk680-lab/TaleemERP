@@ -152,6 +152,11 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Mobile Phase 2 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh`. It creates the `diary_entries` table and gives existing staff roles the diary permissions.
+2. Scheduled diary entries are published by the every-minute cron. Without the cron they stay "Scheduled".
+
 ## Mobile Phase 1 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh`. It installs the new `laravel/sanctum` package and creates the `personal_access_tokens` table.

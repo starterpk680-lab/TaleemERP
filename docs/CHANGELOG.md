@@ -1,5 +1,17 @@
 # Changelog
 
+## Mobile Phase 2 (backend) — Diary module and parent app API (10 Dec 2026)
+
+- **Diary (daily classwork)** on the website (School life → Diary) for every plan:
+  - teachers write for the classes they teach; owners and Principals for any class;
+  - publish now, save a draft, or schedule for later (the every-minute cron publishes it);
+  - parents and students of that **section** get an in-app notification;
+  - parents see it on the portal (new Diary page) and in the app.
+- **Diary permissions** (`diary.view/create/edit/delete/all`) were added to the built-in Principal, Vice Principal, Teacher and Class Teacher roles of every existing school.
+- **`PortalData`** is now shared by the website portal and the API, so both always show the same numbers.
+- **`/api/v1/portal/*`** covers the parent app: summary, diary, homework, attendance, results, fees, timetable and notices. It returns only the user's own children (404 otherwise), uses ETags, and respects the plan modules.
+- **Tests:** `DiaryAndPortalApiTest` (6). Full suite 261 passed.
+
 ## Mobile Phase 1 (backend) — App sign-in API (10 Dec 2026)
 
 - `/api/v1` for the Android apps, using Laravel Sanctum device tokens:
