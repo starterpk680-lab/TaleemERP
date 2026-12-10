@@ -58,10 +58,11 @@ export function SubscriptionBanner() {
     const can = useCan();
     const left = useCountdown(subscription?.status === 'grace' ? subscription.grace_ends_at : (subscription?.ends_at ?? null));
 
-    // Students and parents never see the school's billing state.
-    if (!subscription || !tenant || auth.user?.user_type === 'student' || auth.user?.user_type === 'parent') return null;
+    // Only the school's owner/admin (whoever can see billing) sees the trial
+    // and renewal banner. Teachers, other staff, students and parents never do.
+    const canBill = can('billing.view') || Boolean(auth.user?.is_owner);
+    if (!subscription || !tenant || !canBill || auth.user?.user_type === 'student' || auth.user?.user_type === 'parent') return null;
     const billing = tenantUrl(tenant.slug, 'billing');
-    const canBill = can('billing.view');
 
     if (subscription.status === 'grace') {
         return (

@@ -100,15 +100,13 @@ To upload a backup you downloaded earlier, put it in `~/taleemerp/storage/app/ba
 
 ## 9. Updating the application
 
-After a pull request is merged into `main` and the **Release** build on GitHub Actions is green:
+Updates install themselves: after a pull request is merged into `main`, GitHub builds the release and the server's auto-update cron job installs it within about 5 minutes (DEPLOYMENT.md §6). To update by hand instead: `bash ~/taleemerp/deploy/update.sh`.
 
-```bash
-bash ~/taleemerp/deploy/update.sh
-```
-
-It takes a backup, puts the site in maintenance mode for a minute, pulls the `release` branch, runs migrations and permission sync, copies the public files, and brings the site back. Check **System status** afterwards (the release field shows the new commit).
+An update takes a backup, puts the site in maintenance mode for a minute, pulls the `release` branch, runs migrations and permission sync, copies the public files, and brings the site back. Check **System status** afterwards (the release field shows the new commit).
 
 If an update goes wrong: `php artisan up` brings the site back; to go back to the previous code, `git reset --hard <previous-commit>` in `~/taleemerp`, then run `composer install …` and `php artisan optimize` as in `update.sh`. If a migration damaged data, restore the backup taken by the update (section 8).
+
+To move to another host or domain, follow [MOVING_HOSTING.md](MOVING_HOSTING.md): one export command on the old server, one import command on the new one.
 
 ## 10. Security duties
 

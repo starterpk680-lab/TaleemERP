@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 
 class RestoreDatabase extends Command
 {
-    protected $signature = 'taleem:restore {file? : Backup file name (see taleem:restore --list)} {--list : List available backups} {--force : Skip the confirmation}';
+    protected $signature = 'taleem:restore {file? : Backup file name (see taleem:restore --list)} {--list : List available backups} {--force : Skip the confirmation} {--connection= : Database connection to restore into (default: main)}';
 
     protected $description = 'Restore the main database from a taleem:backup file (replaces current data)';
 
@@ -27,7 +27,7 @@ class RestoreDatabase extends Command
             return self::FAILURE;
         }
         @set_time_limit(0);
-        $count = $backups->restore($file);
+        $count = $backups->restore($file, $this->option('connection') ?: null);
         $this->info("Restored {$file} ({$count} statements). Run php artisan optimize:clear afterwards.");
 
         return self::SUCCESS;

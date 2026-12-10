@@ -75,22 +75,27 @@ cp taleemerp/deploy/public_html-index.php public_html/index.php
 
 Open `https://yourdomain.store` — you should see the TaleemERP home page, and `https://yourdomain.store/up` should say the application is up.
 
-## 6. (Optional) Automatic deploys from GitHub
+## 6. Automatic updates
 
-Add these in GitHub → repository **Settings → Secrets and variables → Actions**:
+Add a **second cron job** in hPanel → Advanced → Cron Jobs, set to **every 5 minutes**:
 
-| Secret | Example |
-|---|---|
-| `HOSTINGER_SSH_HOST` | `123.45.67.89` |
-| `HOSTINGER_SSH_PORT` | `65002` |
-| `HOSTINGER_SSH_USER` | `u123456789` |
-| `HOSTINGER_SSH_KEY` | a private key; add its public key in hPanel → SSH Access |
-| `HOSTINGER_APP_PATH` | `/home/u123456789/domains/yourdomain.store/taleemerp` |
-| `HOSTINGER_WEB_PATH` | `/home/u123456789/domains/yourdomain.store/public_html` |
+```
+bash /home/u123456789/taleemerp/deploy/auto-update.sh >> /home/u123456789/taleemerp/storage/logs/auto-update.log 2>&1
+```
 
-and a repository **variable** `APP_URL` = `https://yourdomain.store`. From then on, every push to `main` that passes CI builds the assets, uploads them, runs migrations and checks `/up`. Your `.env` and uploaded files are never touched.
+From then on, when a pull request is merged into `main` and CI passes:
 
-## Updating later
+1. GitHub builds the `release` branch (a few minutes).
+2. Within 5 minutes the server notices and runs `update.sh` by itself: backup, maintenance mode, new code, migrations, public files, back online.
+
+You never have to type the update command. Notes:
+
+- Check it worked: **Admin → System status → Release** shows the new commit. The log is in `storage/logs/auto-update.log`.
+- To pause automatic updates (e.g. during exams week): `touch ~/taleemerp/storage/framework/auto-update.off`. To resume: `rm ~/taleemerp/storage/framework/auto-update.off`.
+- `git fetch` must work without asking for a password (it does if you cloned with an SSH deploy key or a saved token). Test it once: `cd ~/taleemerp && git fetch origin release`.
+- **Optional, instant instead of within 5 minutes:** add repository secrets `HOSTINGER_SSH_HOST`, `HOSTINGER_SSH_PORT`, `HOSTINGER_SSH_USER` and `HOSTINGER_SSH_KEY` (GitHub → Settings → Secrets and variables → Actions). The *Deploy to Hostinger* workflow then runs the same script right after the release build.
+
+## Updating by hand (if ever needed)
 
 ```bash
 bash ~/taleemerp/deploy/update.sh
@@ -101,7 +106,7 @@ bash ~/taleemerp/deploy/update.sh
 hPanel → **Advanced → Cron Jobs** → every minute:
 
 ```
-/usr/bin/php /home/u123456789/domains/yourdomain.store/taleemerp/artisan schedule:run
+/usr/bin/php /home/u123456789/taleemerp/artisan schedule:run
 ```
 
 ## 8. Optional second database for logs
@@ -146,6 +151,12 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 2. Run `bash ~/taleemerp/deploy/update.sh`. It creates the fee and accounts tables, and its `composer install` step installs `mpdf/mpdf` (PDF receipts).
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
+
+## Phase 12b upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` one last time by hand.
+2. Add the auto-update cron job (section 6). Future updates install themselves.
+3. Moving host or domain later: see [MOVING_HOSTING.md](MOVING_HOSTING.md).
 
 ## Phase 12 upgrade notes
 
