@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { m } from 'motion/react';
 import { CheckCircle2, Mail, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ export default function RegisterDone({ reference }: { reference: string | null }
                     <CheckCircle2 className="size-8" />
                 </m.div>
                 <h1 className="mt-6 text-h2 font-heading">Application received</h1>
-                <p className="mt-3 text-muted-foreground">Thank you! Our team will review your application and contact you shortly. Your free trial starts as soon as it's approved.</p>
+                <p className="mt-3 text-muted-foreground">Thank you! Our team will review your application and contact you shortly. Once approved, you get an email link to set your password — your free trial starts the first time you sign in.</p>
                 <div className="surface-card mt-8 grid gap-3 p-5 text-left text-small">
                     <p className="flex items-center gap-2">
                         <Mail className="size-4 text-primary" /> A confirmation has been sent to your email.
@@ -20,10 +20,15 @@ export default function RegisterDone({ reference }: { reference: string | null }
                     <p className="flex items-center gap-2">
                         <Phone className="size-4 text-primary" /> Keep your phone nearby — we may call to confirm a few details.
                     </p>
-                    {reference && <p className="text-muted-foreground">Reference: <span className="font-mono text-foreground">{reference}</span></p>}
+                    {reference && (
+                        <p className="text-muted-foreground">
+                            Your application number: <span className="font-mono font-semibold text-foreground">{reference}</span>
+                            <span className="mt-0.5 block text-xs">Keep it in case you call or message us about your application. It is also in your email.</span>
+                        </p>
+                    )}
                 </div>
                 <Button asChild variant="outline" className="mt-8">
-                    <Link href="/">Back to home</Link>
+                    <a href="/">Back to home</a>
                 </Button>
             </div>
         </>

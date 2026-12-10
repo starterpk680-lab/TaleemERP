@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CalendarRange, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
@@ -13,7 +13,7 @@ import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 
-type Session = { id: number; name: string; starts_on: string; ends_on: string; is_current: boolean; subjects: number };
+type Session = { id: number; name: string; starts_on: string; ends_on: string; is_current: boolean; subjects: number; classes_ready: number; classes_total: number };
 
 /** Suggest the next session: "2026-27" from April to March by default. */
 function suggest(): { name: string; starts_on: string; ends_on: string } {
@@ -65,7 +65,19 @@ export default function Sessions({ sessions, can }: { sessions: Session[]; can: 
                                     </div>
                                     {s.is_current && <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-semibold text-primary"><CheckCircle2 className="size-3.5" /> Current</span>}
                                 </div>
-                                <p className="mt-3 text-small text-muted-foreground">{s.subjects} class subject assignments</p>
+                                <div className="mt-3 rounded-lg bg-muted/50 p-2.5 text-small">
+                                    <p className="font-medium">
+                                        Subjects set for {s.classes_ready} of {s.classes_total} classes
+                                    </p>
+                                    <p className="text-muted-foreground">
+                                        {s.subjects} subject{s.subjects === 1 ? '' : 's'} assigned in total. Each class needs its subjects (and teachers) for this session before timetable, exams and report cards.{' '}
+                                        {s.classes_ready < s.classes_total && (
+                                            <Link href={tenantUrl(tenant?.slug ?? '', 'academics/class-subjects')} className="font-medium text-primary hover:underline">
+                                                Assign subjects →
+                                            </Link>
+                                        )}
+                                    </p>
+                                </div>
                                 <div className="mt-4 flex flex-wrap gap-2">
                                     {can.edit && !s.is_current && <Button size="sm" variant="soft" onClick={() => makeCurrent(s)}>Make current</Button>}
                                     {can.edit && <Button size="sm" variant="outline" onClick={() => open(s)}><Pencil /> Edit</Button>}

@@ -10,6 +10,7 @@ export type AuthUser = {
     phone: string | null;
     user_type: 'super_admin' | 'staff' | 'teacher' | 'student' | 'parent';
     is_owner: boolean;
+    role_label?: string;
     is_super_admin: boolean;
 };
 

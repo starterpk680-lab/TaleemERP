@@ -25,9 +25,9 @@ type Emp = {
     employment_type: string; joining_date: string | null; leaving_date: string | null; qualification: string | null; address: string | null; is_teacher: boolean; status: string;
     user: { id: number; login: string | null; status: string } | null;
 };
-type Props = { items: Paginated<Emp>; filters: { search: string; status: string; role: string }; types: Record<string, string>; statuses: Record<string, string>; counts: { active: number; teachers: number }; can: { create: boolean; edit: boolean; delete: boolean; users: boolean } };
+type Props = { items: Paginated<Emp>; filters: { search: string; status: string; role: string }; types: Record<string, string>; statuses: Record<string, string>; counts: { active: number; teachers: number }; can: { create: boolean; edit: boolean; delete: boolean; users: boolean; salary: boolean } };
 
-const blank = { employee_no: '', name: '', father_name: '', cnic: '', phone: '', email: '', designation: '', employment_type: 'permanent', joining_date: '', qualification: '', address: '', is_teacher: true, status: 'active', leaving_date: '' };
+const blank = { employee_no: '', name: '', father_name: '', cnic: '', phone: '', email: '', designation: '', employment_type: 'permanent', joining_date: '', qualification: '', address: '', is_teacher: true, status: 'active', leaving_date: '', monthly_salary: '' };
 const fmtCnic = (c: string | null) => (c && c.length === 13 ? `${c.slice(0, 5)}-${c.slice(5, 12)}-${c.slice(12)}` : c ?? '');
 const DESIGNATIONS = ['Principal', 'Vice Principal', 'Teacher', 'Senior Teacher', 'Subject Specialist', 'Coordinator', 'Accountant', 'Clerk', 'Receptionist', 'Librarian', 'Lab Assistant', 'Peon', 'Guard', 'Driver'];
 
@@ -44,13 +44,13 @@ export default function Employees({ items, filters, types, statuses, counts, can
         form.clearErrors();
         form.setData(e === 'new' ? { ...blank } : {
             employee_no: e.employee_no, name: e.name, father_name: e.father_name ?? '', cnic: fmtCnic(e.cnic), phone: e.phone ?? '', email: e.email ?? '', designation: e.designation ?? '',
-            employment_type: e.employment_type, joining_date: e.joining_date ?? '', qualification: e.qualification ?? '', address: e.address ?? '', is_teacher: e.is_teacher, status: e.status, leaving_date: e.leaving_date ?? '',
+            employment_type: e.employment_type, joining_date: e.joining_date ?? '', qualification: e.qualification ?? '', address: e.address ?? '', is_teacher: e.is_teacher, status: e.status, leaving_date: e.leaving_date ?? '', monthly_salary: '',
         });
         setEditing(e);
     };
     const save = (ev: FormEvent) => {
         ev.preventDefault();
-        form.transform((d) => ({ ...d, joining_date: d.joining_date || null, leaving_date: d.leaving_date || null }));
+        form.transform((d) => ({ ...d, joining_date: d.joining_date || null, leaving_date: d.leaving_date || null, monthly_salary: d.monthly_salary || null }));
         const opts = { preserveScroll: true, onSuccess: () => setEditing(null) };
         editing === 'new' ? form.post(base, opts) : form.put(`${base}/${(editing as Emp).id}`, opts);
     };
@@ -116,8 +116,16 @@ export default function Employees({ items, filters, types, statuses, counts, can
                             <FormField label="Employment type" htmlFor="e_type" error={form.errors.employment_type}><NativeSelect id="e_type" value={form.data.employment_type} onChange={(e) => form.setData('employment_type', e.target.value)}>{Object.entries(types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect></FormField>
                             <FormField label="Joining date" htmlFor="e_join" error={form.errors.joining_date}><Input id="e_join" type="date" value={form.data.joining_date} onChange={(e) => form.setData('joining_date', e.target.value)} /></FormField>
                             <FormField label="Status" htmlFor="e_status" error={form.errors.status}><NativeSelect id="e_status" value={form.data.status} onChange={(e) => form.setData('status', e.target.value)}>{Object.entries(statuses).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect></FormField>
+                            {editing === 'new' && can.salary && (
+                                <FormField label="Monthly salary (basic)" htmlFor="e_salary" error={form.errors.monthly_salary} hint="Optional. Allowances and changes later on the staff profile → Salary.">
+                                    <Input id="e_salary" type="number" min={0} inputMode="numeric" placeholder="e.g. 35000" value={form.data.monthly_salary} onChange={(e) => form.setData('monthly_salary', e.target.value)} />
+                                </FormField>
+                            )}
                             {form.data.status !== 'active' && <FormField label="Leaving date" htmlFor="e_leave" error={form.errors.leaving_date} required><Input id="e_leave" type="date" value={form.data.leaving_date} onChange={(e) => form.setData('leaving_date', e.target.value)} /></FormField>}
                         </div>
+                        {editing === 'new' && !can.salary && !(tenant?.modules ?? []).includes('payroll') && (
+                            <p className="rounded-lg bg-muted/60 p-2.5 text-small text-muted-foreground">Salary and payroll are part of the Growth plan. Upgrade on the Subscription page to record salaries and print payslips.</p>
+                        )}
                         <FormField label="Address" htmlFor="e_addr" error={form.errors.address}><Textarea id="e_addr" className="min-h-16" value={form.data.address} onChange={(e) => form.setData('address', e.target.value)} /></FormField>
                         <label className="flex items-center justify-between gap-4 rounded-lg border p-3 text-small"><span><span className="font-medium">Teaches classes</span><span className="block text-muted-foreground">Shows this person in teacher lists for subjects and the timetable.</span></span><Switch checked={form.data.is_teacher} onCheckedChange={(c) => form.setData('is_teacher', c)} /></label>
                         <DialogFooter><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>

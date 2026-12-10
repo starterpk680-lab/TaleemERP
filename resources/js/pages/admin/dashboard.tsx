@@ -1,8 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
-import { AlarmClock, Building2, CircleCheck, CirclePause, ClipboardList, FileQuestion, Hourglass, Receipt, Users, type LucideIcon } from 'lucide-react';
+import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import { ArrowRight, AlarmClock, Building2, CircleCheck, CirclePause, ClipboardList, FileQuestion, Hourglass, Receipt, Users, type LucideIcon } from 'lucide-react';
 import { ActivityFeed } from '@/components/activity-feed';
 import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
-import { PageHeader } from '@/components/page-header';
+import { HeroBanner, heroLinkClass, heroPrimaryClass } from '@/components/dashboard/hero-banner';
 import { StatCard } from '@/components/stat-card';
 import { StatusBadge } from '@/components/status-badge';
 import { formatDate, timeAgo } from '@/lib/format';
@@ -39,14 +39,32 @@ function ActionTile({ href, icon: Icon, label, count }: { href: string; icon: Lu
     );
 }
 
+function greeting(): string {
+    const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Karachi' }).format(new Date()));
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 export default function AdminDashboard({ stats, growth, byPlan, pending, expiringSoon, activity }: Props) {
+    // Keep the numbers live: new applications and payments appear without refreshing.
+    // Polling pauses automatically while the tab is in the background.
+    usePoll(30000, { only: ['stats', 'pending', 'activity'] });
     useBreadcrumbs([{ title: 'Platform' }, { title: 'Dashboard' }]);
+    const { auth } = usePage().props;
 
     return (
         <>
             <Head title="Super Admin" />
             <div className="space-y-6 lg:space-y-8">
-                <PageHeader eyebrow="Super Admin" title="Platform overview" description="Live figures from every institution on TaleemERP." />
+                <HeroBanner
+                    eyebrow={<>{greeting()}, <span className="font-semibold text-white">{auth.user?.name}</span> · Super Admin</>}
+                    meta="Platform overview — live figures from every institution on TaleemERP."
+                    actions={
+                        <>
+                            <Link href="/admin/applications" className={heroPrimaryClass}><ClipboardList className="size-4" /> Review applications{stats.pending_applications ? ` (${stats.pending_applications})` : ''}</Link>
+                            <Link href="/admin/payments" className={heroLinkClass}>Payments to verify <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>
+                        </>
+                    }
+                />
 
                 <div className="grid gap-3 sm:grid-cols-3">
                     <ActionTile href="/admin/applications" icon={ClipboardList} label="Applications to review" count={stats.pending_applications} />

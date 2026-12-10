@@ -33,7 +33,9 @@ function Check({ icon, title, ok, children }: { icon: ReactNode; title: string; 
     );
 }
 
-export default function SystemStatus({ checks, backups, errors, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string }[]; app: AppInfo }) {
+type Slow = { at: string; method: string; path: string; status: number; ms: number; db_ms: number; queries: number };
+
+export default function SystemStatus({ checks, backups, errors, slow, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string }[]; slow: Slow[]; app: AppInfo }) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'System status' }]);
     const [busy, setBusy] = useState(false);
     const s = checks.scheduler.age_seconds;
@@ -97,6 +99,31 @@ export default function SystemStatus({ checks, backups, errors, app }: { checks:
                         </dl>
                     </SectionCard>
                 </div>
+
+                <SectionCard title={<span className="flex items-center gap-2"><TimerReset className="size-4 text-primary" /> Slow pages</span>} description="Requests that took longer than 1.5 seconds on this server. “Database” is the part spent in queries; the rest is PHP and the hosting itself.">
+                    {slow.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No slow requests recorded. If pages feel slow but nothing shows here, the delay is in the network or the browser, not the server.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead className="text-left text-xs text-muted-foreground">
+                                    <tr><th className="py-1.5 pr-3 font-medium">When</th><th className="pr-3 font-medium">Page</th><th className="pr-3 text-right font-medium">Total</th><th className="pr-3 text-right font-medium">Database</th><th className="text-right font-medium">Queries</th></tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {slow.map((r, i) => (
+                                        <tr key={i}>
+                                            <td className="py-1.5 pr-3 whitespace-nowrap text-muted-foreground">{when(r.at)}</td>
+                                            <td className="pr-3 font-mono text-xs break-all">{r.method} {r.path} <span className="text-muted-foreground">({r.status})</span></td>
+                                            <td className="pr-3 text-right tabular-nums">{(r.ms / 1000).toFixed(1)} s</td>
+                                            <td className="pr-3 text-right tabular-nums">{(r.db_ms / 1000).toFixed(1)} s</td>
+                                            <td className="text-right tabular-nums">{r.queries}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </SectionCard>
 
                 <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest error lines from the application log (messages only).">
                     {errors.length === 0 ? (

@@ -1,6 +1,6 @@
 import { localToday } from '@/lib/dates';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Building, CalendarClock, Copy, FileUp, ShieldAlert, Smartphone } from 'lucide-react';
+import { Building, CalendarClock, Copy, FileUp, Lock, ShieldAlert, Smartphone } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data/data-table';
@@ -27,6 +27,7 @@ type Props = {
     accounts: Partial<Record<'jazzcash_number' | 'jazzcash_title' | 'easypaisa_number' | 'easypaisa_title' | 'bank_name' | 'bank_title' | 'bank_account' | 'bank_iban' | 'instructions', string>>;
     methods: Record<string, string>;
     canPay: boolean;
+    feature: { name: string; description: string; plans: string[] } | null;
     payments: { uuid: string; amount: number; method: string; transaction_ref: string; duration_days: number; paid_on: string; status: string; verification_notes: string | null; created_at: string }[];
 };
 
@@ -40,7 +41,7 @@ function CopyValue({ value }: { value: string }) {
     );
 }
 
-export default function Billing({ subscription: s, plan, usage, plans, accounts, methods, canPay, payments }: Props) {
+export default function Billing({ subscription: s, plan, usage, plans, accounts, methods, canPay, payments, feature }: Props) {
     useBreadcrumbs([{ title: 'Subscription' }]);
     const { tenant } = usePage().props;
     const slug = tenant?.slug ?? '';
@@ -91,6 +92,17 @@ export default function Billing({ subscription: s, plan, usage, plans, accounts,
             <Head title="Subscription" />
             <div className="space-y-6">
                 <PageHeader title="Subscription" description="Your plan, usage and payments. Your data is never deleted, even if a payment is late." />
+
+                {feature && (
+                    <div className="flex gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                        <Lock className="mt-0.5 size-5 shrink-0 text-primary" />
+                        <div className="text-small">
+                            <p className="font-semibold">{feature.name} is not in your current plan{plan ? ` (${plan.name})` : ''}.</p>
+                            <p className="text-muted-foreground">{feature.description}</p>
+                            {feature.plans.length > 0 && <p className="mt-1">Included in: <b>{feature.plans.join(', ')}</b>. Choose that plan below when you pay, or contact us to switch.</p>}
+                        </div>
+                    </div>
+                )}
 
                 <div className={`surface-card overflow-hidden ${blocked || s.status === 'grace' ? 'ring-2 ring-destructive/40' : s.expiring ? 'ring-2 ring-warning/50' : ''}`}>
                     <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">

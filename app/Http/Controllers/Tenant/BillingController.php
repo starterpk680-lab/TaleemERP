@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Core\Files\FileStorage;
+use App\Core\Permissions\PermissionRegistry;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Settings\PlatformSettings;
 use App\Core\Subscription\PlanLimits;
@@ -45,6 +46,8 @@ class BillingController extends Controller
             'usage' => $limits->usage($institution),
             'plans' => Plan::query()->active()->where(fn ($q) => $q->where('is_public', true)->orWhere('id', $institution->plan_id))->orderBy('sort_order')->get(['id', 'name', 'duration_days']),
             'accounts' => array_filter($accounts),
+            // "Which plan has this feature?" when an owner clicks a locked menu item.
+            'feature' => $this->featureInfo((string) $request->query('feature', ''), $institution),
             'methods' => SubscriptionPayment::METHODS,
             'canPay' => $request->user()->hasPermission('billing.pay'),
             'payments' => SubscriptionPayment::query()->where('institution_id', $institution->id)->latest()->limit(30)->get()
@@ -55,6 +58,19 @@ class BillingController extends Controller
                     'created_at' => $p->created_at?->toIso8601String(),
                 ]),
         ]);
+    }
+
+    /** @return array{name: string, description: string, plans: list<string>}|null */
+    private function featureInfo(string $key, $institution): ?array
+    {
+        $module = PermissionRegistry::modules()[$key] ?? null;
+        if ($module === null || $institution->hasModule($key)) {
+            return null;
+        }
+        $plans = Plan::query()->active()->where('is_public', true)->orderBy('sort_order')->get()
+            ->filter(fn (Plan $p) => in_array($key, $p->moduleKeys(), true))->pluck('name')->values()->all();
+
+        return ['name' => $module['name'], 'description' => $module['description'], 'plans' => $plans];
     }
 
     public function storePayment(Request $request, FileStorage $files): RedirectResponse

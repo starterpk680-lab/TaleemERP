@@ -144,8 +144,7 @@ class ApplicationService
         $token = Password::broker('invites')->createToken($owner);
         $url = route('welcome.show', ['token' => $token, 'email' => $owner->email]);
 
-        $trialEnds = $this->subscriptions->stateFor($result['institution'])->endsAt?->timezone(config('taleem.timezone'))->format('d M Y');
-        $this->notifySafely(fn () => $owner->notify(new ApplicationApproved($result['institution'], $url, $trialEnds)));
+        $this->notifySafely(fn () => $owner->notify(new ApplicationApproved($result['institution'], $url, (int) $input['trial_days'])));
 
         $this->audit->log('application_approved', $application, "Approved {$application->institution_name}", institutionId: $result['institution']->id, userId: $by->id);
 

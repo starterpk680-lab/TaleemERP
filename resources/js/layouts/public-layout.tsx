@@ -11,9 +11,9 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         <div className="relative min-h-dvh overflow-x-clip bg-background">
             <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(50rem_22rem_at_80%_-10%,color-mix(in_oklab,var(--primary)_16%,transparent),transparent_70%)]" aria-hidden />
             <header className="relative mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-                <Link href="/">
+                <a href="/">
                     <Logo />
-                </Link>
+                </a>
                 <div className="flex items-center gap-1">
                     <Link href="/login" className="rounded-lg px-3 py-2 text-small font-medium text-muted-foreground hover:text-foreground">
                         Sign in

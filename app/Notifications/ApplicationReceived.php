@@ -28,6 +28,6 @@ class ApplicationReceived extends Notification implements ShouldQueue
             ->greeting('Assalam-o-Alaikum '.$this->application->contact_person.',')
             ->line('Thank you for registering **'.$this->application->institution_name.'** with TaleemERP.')
             ->line('Our team will review your application and may call you on '.PhoneNumber::display($this->application->phone).'. Your free trial starts as soon as your account is approved.')
-            ->line('Reference: '.$this->application->uuid);
+            ->line('Your application reference: **'.$this->application->reference().'** — quote it if you contact us.');
     }
 }

@@ -102,6 +102,8 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // A slow or unreachable logs database must not hold up sign-in for long.
+            'options' => extension_loaded('pdo_mysql') ? [PDO::ATTR_TIMEOUT => 3] : [],
         ],
 
         'pgsql' => [

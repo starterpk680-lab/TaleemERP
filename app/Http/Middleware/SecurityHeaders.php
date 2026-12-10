@@ -22,6 +22,11 @@ class SecurityHeaders
             $response->headers->set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
         }
 
+        // Signed-in pages must not be shown again from the browser cache after sign-out.
+        if ($request->user() && ! $response->headers->has('Content-Disposition')) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        }
+
         if ($request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }

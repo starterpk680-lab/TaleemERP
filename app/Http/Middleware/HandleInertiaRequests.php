@@ -7,7 +7,9 @@ use App\Core\Branding\Branding;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Communication\UserNotification;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -22,6 +24,13 @@ class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     public function share(Request $request): array
     {
+        // Encrypt signed-in pages kept in browser history, so "Back" after
+        // sign-out cannot show them (the key is cleared on logout). Needs a
+        // secure context (https or localhost).
+        if ($request->user() && ($request->isSecure() || str_starts_with((string) config('app.url'), 'https://') || in_array($request->getHost(), ['localhost', '127.0.0.1'], true))) {
+            Inertia::encryptHistory();
+        }
+
         $user = $request->user();
 
         return [
@@ -41,6 +50,7 @@ class HandleInertiaRequests extends Middleware
                     'user_type' => $user->user_type,
                     'is_owner' => (bool) $user->is_owner,
                     'is_super_admin' => $user->isSuperAdmin(),
+                    'role_label' => $this->roleLabel($user),
                 ] : null,
                 // Convenience for the UI only; the server re-checks every action.
                 'can' => fn () => $user ? array_keys($user->effectivePermissions()) : [],
@@ -76,5 +86,26 @@ class HandleInertiaRequests extends Middleware
                 : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
+    }
+
+    /** What the profile corner shows under the name: Owner, the user's roles, or the account type. */
+    private function roleLabel(User $user): string
+    {
+        if ($user->isSuperAdmin()) {
+            return 'Super Admin';
+        }
+        if ($user->is_owner) {
+            return 'Owner / Admin';
+        }
+        if (in_array($user->user_type, [User::TYPE_STUDENT, User::TYPE_PARENT], true)) {
+            return $user->user_type === User::TYPE_PARENT ? 'Parent' : 'Student';
+        }
+        $roles = $user->roles()->where('roles.institution_id', $user->institution_id)->orderBy('roles.id')->pluck('roles.name');
+
+        return match (true) {
+            $roles->isEmpty() => 'Staff (no role yet)',
+            $roles->count() <= 2 => $roles->implode(' · '),
+            default => $roles->take(2)->implode(' · ').' +'.($roles->count() - 2),
+        };
     }
 }

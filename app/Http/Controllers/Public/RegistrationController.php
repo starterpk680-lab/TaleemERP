@@ -63,7 +63,7 @@ class RegistrationController extends Controller
         }
 
         $application = $this->applications->submit($data, $request->ip(), $request->userAgent());
-        $request->session()->flash('application_ref', $application->uuid);
+        $request->session()->flash('application_ref', $application->reference());
 
         return redirect()->route('register.done');
     }

@@ -89,6 +89,19 @@ class StudentsTest extends TestCase
 
     // ── Admission ─────────────────────────────────────────────────────
 
+    public function test_the_same_child_cannot_be_admitted_twice_by_mistake(): void
+    {
+        $this->admit(['b_form_no' => '35202-7654321-1']);
+        // Same B-Form: always refused.
+        $this->post($this->url('students'), $this->payload(['name' => 'Someone Else', 'b_form_no' => '3520276543211']))->assertSessionHasErrors('b_form_no');
+        // Same name + father: needs "admit anyway".
+        $this->post($this->url('students'), $this->payload())->assertSessionHasErrors('duplicate');
+        $this->post($this->url('students'), $this->payload(['confirm_duplicate' => true]))->assertSessionHasNoErrors();
+        // A different date of birth is a different child.
+        $this->post($this->url('students'), $this->payload(['date_of_birth' => '2015-01-01']))->assertSessionHasNoErrors();
+        $this->assertSame(3, $this->inTenant(fn () => Student::query()->withoutGlobalScope('branch')->count()));
+    }
+
     public function test_admission_numbers_rolls_and_both_phone_formats(): void
     {
         $first = $this->admit();
