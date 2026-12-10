@@ -1,5 +1,17 @@
 # Changelog
 
+## Mobile Phase 3 (backend) — Homework hand-in and teacher review (10 Dec 2026)
+
+- **Homework hand-in.** When setting homework, the teacher picks what parents can send: nothing (checked in class), a written answer, photos, a PDF, or any of these. They can also allow sending again before checking.
+- **Parents and students hand in** from the portal (website) and the app: text, up to 5 photos or PDFs. The website shrinks big photos before upload and shows upload progress; the server resizes photos again.
+- **Teacher review** on the homework check page: a "Handed in / To check / Returned / Completed" bar, each student's work with photos, history of versions, and **Mark complete** or **Return for correction** (a note is required). The homework list shows "N to check".
+- Marking complete ticks the student Done (or Late, if handed in after the due date) in the class check list. Returning clears the tick.
+- Notifications: the teacher who set the homework is told when work arrives; the family is told when it is checked or returned. Notifications never change the hand-in's status.
+- **Safe retries for the app:** `Idempotency-Key` header support, so a hand-in sent twice on a weak network is saved once.
+- Hand-in files can be opened only by the school's staff and the child's own family.
+- **New tables:** `homework_submissions`, `homework_submission_events`, `api_idempotency_keys`; `homework` gained `submission_type` and `allow_resubmit`.
+- **Tests:** `HomeworkSubmissionTest` (4). Full suite 265 passed.
+
 ## Mobile Phase 2 (backend) — Diary module and parent app API (10 Dec 2026)
 
 - **Diary (daily classwork)** on the website (School life → Diary) for every plan:

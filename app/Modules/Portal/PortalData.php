@@ -11,6 +11,7 @@ use App\Models\Communication\Notice;
 use App\Models\Exams\ExamResult;
 use App\Models\Extras\Homework;
 use App\Models\Extras\HomeworkCheck;
+use App\Models\Extras\HomeworkSubmission;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Fees\FeePayment;
 use App\Models\StoredFile;
@@ -20,6 +21,7 @@ use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Attendance\PeriodAttendanceService;
 use App\Modules\Communication\NotificationService;
+use App\Modules\Homework\SubmissionService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -93,9 +95,12 @@ class PortalData
             ->where('due_on', '>=', $from)->when($to, fn ($q) => $q->where('due_on', '<=', $to))
             ->with('subject:id,name')->orderBy($to ? 'due_on' : 'due_on', $to ? 'desc' : 'asc')->limit($limit)->get();
         $checks = HomeworkCheck::query()->whereIn('homework_id', $rows->pluck('id'))->where('student_id', $child->id)->pluck('status', 'homework_id');
+        $subs = HomeworkSubmission::query()->whereIn('homework_id', $rows->pluck('id'))->where('student_id', $child->id)->get()->keyBy('homework_id');
+        $subFiles = app(SubmissionService::class)->filesFor($subs->values());
         $files = StoredFile::query()->whereIn('uuid', $rows->flatMap(fn ($h) => $h->attachments ?? [])->unique())->where('institution_id', $this->tenant->id())->get(['uuid', 'original_name'])->keyBy('uuid');
 
         return $rows->map(fn ($h) => ['id' => $h->id, 'title' => $h->title, 'description' => $h->description, 'subject' => $h->subject?->name, 'assigned_on' => $h->assigned_on->toDateString(), 'due_on' => $h->due_on->toDateString(), 'check' => $checks[$h->id] ?? null,
+            'submission_type' => $h->submission_type ?: 'none', 'allow_resubmit' => (bool) $h->allow_resubmit, 'submission' => SubmissionService::row($subs->get($h->id), $fileRoute, $subFiles),
             'attachments' => collect($h->attachments ?? [])->map(fn ($u) => $files->get($u))->filter()->map(fn ($f) => ['name' => $f->original_name, 'url' => route($fileRoute, ['uuid' => $f->uuid])])->values()])->all();
     }
 

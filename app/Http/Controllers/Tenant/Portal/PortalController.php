@@ -16,10 +16,12 @@ use App\Models\Exams\ExamResult;
 use App\Models\Fees\FeePayment;
 use App\Models\Students\Student;
 use App\Modules\Diary\DiaryService;
+use App\Modules\Homework\SubmissionService;
 use App\Modules\Portal\PortalData;
 use App\Modules\Portal\PortalService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Inertia\Inertia;
@@ -109,6 +111,23 @@ class PortalController extends Controller
             'past' => $this->data->homeworkRows($child, LocalDate::today()->subDays(30)->toDateString(), 50, LocalDate::today()->subDay()->toDateString()),
             'today' => LocalDate::today()->toDateString(),
         ]);
+    }
+
+    /** Parent/student hands in homework from the website (same rules as the app). */
+    public function submitHomework(Request $request, int $homework, SubmissionService $submissions): RedirectResponse
+    {
+        abort_unless($this->tenant->require()->hasModule('homework'), 404);
+        $child = $this->requireChild($request);
+        $h = $submissions->homeworkForChild($child, $homework);
+        $data = $request->validate([
+            'body' => ['nullable', 'string', 'max:5000'],
+            'files' => ['nullable', 'array', 'max:'.SubmissionService::MAX_FILES],
+            'files.*' => ['file', 'max:8192'],
+        ]);
+        $s = $submissions->submit($h, $child, $request->user(), $data['body'] ?? null, (array) $request->file('files', []));
+        $this->toast($s->version > 1 ? 'Corrected work sent to the teacher.' : 'Homework handed in. The teacher will check it.');
+
+        return back();
     }
 
     public function results(Request $request): Response

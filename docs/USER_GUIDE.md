@@ -37,7 +37,7 @@ Follow the checklist on the dashboard, in this order:
 | Staff attendance, leave, salary | HR → Staff attendance / Leave / Payroll |
 | Exams, marks entry, results, report cards | Exams → create exam → marks entry → calculate → publish → print report cards |
 | Daily diary (classwork) | School life → Diary → Write diary: publish now, save a draft, or schedule for later. Parents of that section are notified. |
-| Homework | Homework → add for a section; mark done/late per student |
+| Homework | Homework → add for a section; choose whether parents hand in (text, photos or PDF); open **Check** to see the work, then **Mark complete** or **Return for correction** with a note; mark done/late per student |
 | Send a notice or SMS | Communication → Notices / Send message |
 | Library, inventory, certificates, events | Their own menu items (depending on plan) |
 

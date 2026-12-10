@@ -14,6 +14,7 @@ use App\Modules\Fees\InvoiceService;
 use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -121,3 +122,8 @@ Schedule::call(fn () => app(DiaryService::class)->releaseDue())
     ->name('diary-release')
     ->everyMinute()
     ->withoutOverlapping(5);
+
+// Remembered app request keys (safe retries) are only needed for a short while.
+Schedule::call(fn () => DB::table('api_idempotency_keys')->where('created_at', '<', now()->subDays(2))->delete())
+    ->name('prune-idempotency-keys')
+    ->dailyAt('21:20');

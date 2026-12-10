@@ -19,11 +19,18 @@ class Homework extends Model
 
     protected $table = 'homework';
 
-    protected $fillable = ['session_id', 'class_id', 'section_id', 'subject_id', 'title', 'description', 'assigned_on', 'due_on', 'attachments', 'created_by'];
+    public const SUBMISSION_TYPES = ['none' => 'No hand-in (checked in class)', 'text' => 'Written answer', 'photo' => 'Photo of the work', 'document' => 'PDF / document', 'any' => 'Text, photos or files'];
+
+    protected $fillable = ['session_id', 'class_id', 'section_id', 'subject_id', 'title', 'description', 'assigned_on', 'due_on', 'attachments', 'submission_type', 'allow_resubmit', 'created_by'];
 
     protected function casts(): array
     {
-        return ['assigned_on' => 'date', 'due_on' => 'date', 'attachments' => 'array'];
+        return ['assigned_on' => 'date', 'due_on' => 'date', 'attachments' => 'array', 'allow_resubmit' => 'boolean'];
+    }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(HomeworkSubmission::class);
     }
 
     public function schoolClass(): BelongsTo

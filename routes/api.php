@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PortalController;
 use App\Http\Controllers\Api\V1\SchoolController;
+use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\FileController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                     Route::get('/summary', [PortalController::class, 'summary'])->name('summary');
                     Route::get('/diary', [PortalController::class, 'diary'])->name('diary');
                     Route::get('/homework', [PortalController::class, 'homework'])->name('homework');
+                    Route::get('/homework/{homework}/submission', [SubmissionController::class, 'show'])->whereNumber('homework')->name('submission.show');
+                    Route::post('/homework/{homework}/submission', [SubmissionController::class, 'store'])->whereNumber('homework')->middleware(['api.idempotent', 'throttle:20,1'])->name('submission.store');
                     Route::get('/attendance', [PortalController::class, 'attendance'])->name('attendance');
                     Route::get('/results', [PortalController::class, 'results'])->name('results');
                     Route::get('/fees', [PortalController::class, 'fees'])->name('fees');

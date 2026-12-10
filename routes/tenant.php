@@ -82,6 +82,7 @@ Route::middleware('tenant')->group(function () {
                 Route::get('/timetable', [PortalController::class, 'timetablePage'])->name('timetable');
                 Route::get('/attendance', [PortalController::class, 'attendance'])->name('attendance');
                 Route::get('/homework', [PortalController::class, 'homework'])->name('homework');
+                Route::post('/homework/{homework}/submission', [PortalController::class, 'submitHomework'])->whereNumber('homework')->middleware('throttle:20,1')->name('homework.submit');
                 Route::get('/diary', [PortalController::class, 'diary'])->name('diary');
                 Route::get('/results', [PortalController::class, 'results'])->name('results');
                 Route::get('/results/{exam}/report-card', [PortalController::class, 'reportCard'])->whereNumber('exam')->middleware('throttle:30,1')->name('report-card');
@@ -399,6 +400,7 @@ Route::middleware('tenant')->group(function () {
             Route::put('/{homework}', [HomeworkController::class, 'update'])->middleware('permission:homework.edit|homework.create')->whereNumber('homework')->name('update');
             Route::delete('/{homework}', [HomeworkController::class, 'destroy'])->middleware('permission:homework.delete|homework.create')->whereNumber('homework')->name('destroy');
             Route::get('/{homework}/check', [HomeworkController::class, 'check'])->middleware('permission:homework.view|homework.create')->whereNumber('homework')->name('check');
+            Route::post('/submissions/{submission}/review', [HomeworkController::class, 'review'])->middleware('permission:homework.create|homework.edit')->whereNumber('submission')->name('submission.review');
             Route::post('/{homework}/check', [HomeworkController::class, 'saveChecks'])->middleware('permission:homework.create|homework.edit')->whereNumber('homework')->name('check.save');
         });
 
