@@ -23,6 +23,10 @@ use App\Http\Controllers\Tenant\EmployeeController;
 use App\Http\Controllers\Tenant\Fees\CollectionController;
 use App\Http\Controllers\Tenant\Fees\InvoiceController;
 use App\Http\Controllers\Tenant\Fees\ScholarshipController;
+use App\Http\Controllers\Tenant\Hr\LeaveController;
+use App\Http\Controllers\Tenant\Hr\PayrollController;
+use App\Http\Controllers\Tenant\Hr\SalaryController;
+use App\Http\Controllers\Tenant\Hr\StaffProfileController;
 use App\Http\Controllers\Tenant\PortalController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
@@ -113,6 +117,10 @@ Route::middleware('tenant')->group(function () {
         Route::post('/staff', [EmployeeController::class, 'store'])->middleware('permission:employees.create')->name('staff.store');
         Route::put('/staff/{employee}', [EmployeeController::class, 'update'])->middleware('permission:employees.edit')->name('staff.update');
         Route::delete('/staff/{employee}', [EmployeeController::class, 'destroy'])->middleware('permission:employees.delete')->name('staff.destroy');
+        Route::get('/staff/{employee}', [StaffProfileController::class, 'show'])->middleware('permission:employees.view')->whereNumber('employee')->name('staff.show');
+        Route::post('/staff/{employee}/photo', [StaffProfileController::class, 'photo'])->middleware('permission:employees.edit')->whereNumber('employee')->name('staff.photo');
+        Route::post('/staff/{employee}/documents', [StaffProfileController::class, 'storeDocument'])->middleware('permission:employees.edit')->whereNumber('employee')->name('staff.documents.store');
+        Route::delete('/staff/{employee}/documents/{document}', [StaffProfileController::class, 'destroyDocument'])->middleware('permission:employees.edit')->whereNumber(['employee', 'document'])->name('staff.documents.destroy');
 
         Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view')->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->middleware('permission:users.create')->name('users.create');
@@ -230,6 +238,43 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/income-categories', [IncomeController::class, 'storeCategory'])->middleware('permission:income.create')->name('income.categories');
                 Route::get('/cashbook', [FinanceReportController::class, 'cashbook'])->middleware('permission:cashbook.view')->name('cashbook');
                 Route::get('/reports', [FinanceReportController::class, 'reports'])->middleware('permission:fees.reports|accounts.reports')->name('reports');
+            });
+        });
+
+        // ---- Phase 8: HR & payroll
+        Route::middleware('module:payroll')->group(function () {
+            Route::put('/staff/{employee}/salary', [SalaryController::class, 'update'])->middleware('permission:employees.salary.edit')->whereNumber('employee')->name('staff.salary');
+
+            Route::prefix('payroll')->name('payroll.')->group(function () {
+                Route::get('/', [PayrollController::class, 'index'])->middleware('permission:payroll.view')->name('index');
+                Route::post('/', [PayrollController::class, 'store'])->middleware('permission:payroll.generate')->name('store');
+                Route::get('/runs/{run}', [PayrollController::class, 'show'])->middleware('permission:payroll.view')->whereNumber('run')->name('show');
+                Route::post('/runs/{run}/regenerate', [PayrollController::class, 'store'])->middleware('permission:payroll.generate')->whereNumber('run')->name('regenerate');
+                Route::post('/runs/{run}/finalize', [PayrollController::class, 'finalize'])->middleware('permission:payroll.finalize')->whereNumber('run')->name('finalize');
+                Route::post('/runs/{run}/reopen', [PayrollController::class, 'reopen'])->middleware('permission:payroll.finalize')->whereNumber('run')->name('reopen');
+                Route::post('/runs/{run}/pay', [PayrollController::class, 'pay'])->middleware(['permission:payroll.pay', 'throttle:30,1'])->whereNumber('run')->name('pay');
+                Route::get('/runs/{run}/payslips', [PayrollController::class, 'payslips'])->middleware('permission:payroll.view')->whereNumber('run')->name('payslips');
+                Route::get('/runs/{run}/export', [PayrollController::class, 'export'])->middleware('permission:payroll.view')->whereNumber('run')->name('export');
+                Route::put('/payslips/{payslip}', [PayrollController::class, 'adjust'])->middleware('permission:payroll.generate')->whereNumber('payslip')->name('payslips.adjust');
+                Route::post('/payments/{payment}/reverse', [PayrollController::class, 'reverse'])->middleware('permission:payroll.pay')->whereNumber('payment')->name('payments.reverse');
+
+                Route::get('/components', [SalaryController::class, 'components'])->middleware('permission:employees.salary.edit')->name('components');
+                Route::post('/components', [SalaryController::class, 'storeComponent'])->middleware('permission:employees.salary.edit')->name('components.store');
+                Route::put('/components/{component}', [SalaryController::class, 'updateComponent'])->middleware('permission:employees.salary.edit')->whereNumber('component')->name('components.update');
+                Route::delete('/components/{component}', [SalaryController::class, 'destroyComponent'])->middleware('permission:employees.salary.edit')->whereNumber('component')->name('components.destroy');
+                Route::get('/advances', [SalaryController::class, 'advances'])->middleware('permission:employees.salary.view')->name('advances');
+                Route::post('/advances', [SalaryController::class, 'storeAdvance'])->middleware('permission:employees.salary.edit')->name('advances.store');
+                Route::post('/advances/{advance}/cancel', [SalaryController::class, 'cancelAdvance'])->middleware('permission:employees.salary.edit')->whereNumber('advance')->name('advances.cancel');
+            });
+
+            Route::prefix('leave')->name('leave.')->group(function () {
+                Route::get('/', [LeaveController::class, 'index'])->middleware('permission:leave.view|leave.apply|leave.approve')->name('index');
+                Route::post('/', [LeaveController::class, 'store'])->middleware(['permission:leave.apply|leave.approve', 'throttle:30,1'])->name('store');
+                Route::post('/{leave}/decide', [LeaveController::class, 'decide'])->middleware('permission:leave.approve')->whereNumber('leave')->name('decide');
+                Route::post('/{leave}/cancel', [LeaveController::class, 'cancel'])->middleware('permission:leave.apply|leave.approve')->whereNumber('leave')->name('cancel');
+                Route::post('/types', [LeaveController::class, 'saveType'])->middleware('permission:leave.approve')->name('types.store');
+                Route::put('/types/{type}', [LeaveController::class, 'saveType'])->middleware('permission:leave.approve')->whereNumber('type')->name('types.update');
+                Route::get('/payslips/{payslip}', [PayrollController::class, 'mine'])->middleware('permission:leave.apply|leave.view|payroll.view')->whereNumber('payslip')->name('my-payslip');
             });
         });
 

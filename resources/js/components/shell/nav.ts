@@ -1,4 +1,4 @@
-import { ArrowUpCircle, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -100,6 +100,15 @@ export function tenantNav(slug: string): NavGroup[] {
                 { title: 'Student attendance', href: t('attendance'), icon: ClipboardCheck, can: ['attendance.view', 'attendance.mark', 'attendance.mark_all'], module: 'attendance', prefix: true },
                 { title: 'Staff attendance', href: t('attendance/staff'), icon: UserCheck, can: ['staff_attendance.view', 'staff_attendance.mark'], module: 'attendance' },
                 { title: 'Attendance reports', href: t('attendance/reports'), icon: BarChart3, can: ['attendance.reports', 'staff_attendance.view'], module: 'attendance' },
+            ],
+        },
+        {
+            label: 'HR & payroll',
+            items: [
+                { title: 'Payroll', href: t('payroll'), icon: Calculator, can: ['payroll.view'], module: 'payroll', prefix: true },
+                { title: 'Leave', href: t('leave'), icon: CalendarOff, can: ['leave.view', 'leave.apply', 'leave.approve'], module: 'payroll' },
+                { title: 'Salary advances', href: t('payroll/advances'), icon: Banknote, can: ['employees.salary.view'], module: 'payroll' },
+                { title: 'Salary components', href: t('payroll/components'), icon: Coins, can: ['employees.salary.edit'], module: 'payroll' },
             ],
         },
         {

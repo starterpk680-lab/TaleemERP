@@ -147,3 +147,9 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Phase 8 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` (new HR & payroll tables; extra columns on `employees` and `staff_attendance`). There are no new packages.
+2. Before the first payroll, set each person's salary (Staff → open a person → Salary) and review **Settings → Payroll**.
+3. For staff to see **My leave & pay**, their user account must be linked to their staff record (Users → create the login from the staff list).
+

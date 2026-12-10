@@ -1,5 +1,26 @@
 # Changelog
 
+## Phase 8 — HR & payroll (10 Dec 2026)
+
+- **Staff profile** (Staff → open a person): personal and job details, gender/DOB, other mobile, department, emergency contact, photo. Salary payment method and bank account (the account number is shown in full only to people who can see salaries). Documents (CNIC, CV, degrees, contract…), six months of attendance, leave balance, payslips and advances.
+- **Salary structure**: basic salary plus allowances/deductions from **salary components**, each either a fixed amount or a % of basic. Defaults: house rent, conveyance, medical, EOBI, provident fund, income tax; add your own. Every change needs a reason and an effective date and is kept in an **append-only salary history**.
+- **Advances**: give an advance with a monthly installment and a start month. It is suggested in payroll automatically and recorded as recovered only when payroll is finalized; it closes when fully recovered. It appears in the cashbook as money out, and can be cancelled only before any recovery.
+- **Monthly payroll** (Payroll → prepare a month):
+  - **Draft**: built from current salaries, attendance and advances. Recalculate as often as needed; bonus, one-off deductions and advance amounts are kept.
+  - **Finalize**: locks amounts and records advance recoveries. It can be reopened while nothing is paid.
+  - **Pay**: full or partial, cash/bank/wallet with reference. Payments are never edited: reverse them with a reason.
+  - **Absence deduction** (Settings → Payroll): on/off, based on basic or gross, divided by days in month, 30, or working days. Optionally every N late marks count as one day. Half days count as ½; unpaid leave is deducted. **Only days actually marked in staff attendance are deducted**; unmarked days are shown as a warning, never deducted.
+  - Mid-month joiners and leavers are prorated. Staff without a salary are skipped and named.
+- **Payslips**: A4 print and PDF, one or all at once. **Exports**: payroll register and a bank transfer sheet (Excel/CSV).
+- **Leave**:
+  - Leave types with a yearly allowance, paid or unpaid (defaults: casual 10, sick 8, unpaid).
+  - Staff apply for themselves (working days counted; half day allowed). The balance check stops over-use, and overlapping applications are refused.
+  - Approvers approve, reject (with a reason), cancel, or record leave on someone's behalf and approve it at once.
+  - Approved leave is marked in **staff attendance** automatically (never over a day already marked present); cancelling removes those marks.
+- **My leave & pay**: staff with a login see their own leave balance, applications and finalized payslips.
+- **Cashbook and financial summary** now include salaries paid and salary advances (reversals as money back).
+- 183 automated tests (9 new).
+
 ## Phase 7 — Fees & accounts (9 Dec 2026)
 
 - **Fee generation**:

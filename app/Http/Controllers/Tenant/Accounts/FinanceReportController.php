@@ -9,6 +9,7 @@ use App\Models\Accounts\Expense;
 use App\Models\Accounts\Income;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Fees\FeePayment;
+use App\Models\Hr\SalaryPayment;
 use App\Modules\Fees\CashbookService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
@@ -160,17 +161,18 @@ class FinanceReportController extends Controller
         ];
     }
 
-    /** Month by month: fees + other income − expenses. */
+    /** Month by month: fees + other income − expenses − salaries paid. */
     private function summary(string $from, string $to): array
     {
         $fees = FeePayment::query()->where('status', 'valid')->whereBetween('paid_on', [$from, $to])->selectRaw("DATE_FORMAT(paid_on, '%Y-%m') k, sum(amount) a")->groupBy('k')->pluck('a', 'k');
         $other = Income::query()->whereBetween('received_on', [$from, $to])->selectRaw("DATE_FORMAT(received_on, '%Y-%m') k, sum(amount) a")->groupBy('k')->pluck('a', 'k');
         $exp = Expense::query()->where('status', 'approved')->whereBetween('spent_on', [$from, $to])->selectRaw("DATE_FORMAT(spent_on, '%Y-%m') k, sum(amount) a")->groupBy('k')->pluck('a', 'k');
+        $sal = SalaryPayment::query()->where('status', 'valid')->whereBetween('paid_on', [$from, $to])->selectRaw("DATE_FORMAT(paid_on, '%Y-%m') k, sum(amount) a")->groupBy('k')->pluck('a', 'k');
         $months = collect(CarbonPeriod::create(CarbonImmutable::parse($from)->startOfMonth(), '1 month', CarbonImmutable::parse($to)->startOfMonth()))->map(fn ($d) => $d->format('Y-m'));
-        $rows = $months->map(fn ($m) => ['key' => $m, 'fees' => (float) ($fees[$m] ?? 0), 'other' => (float) ($other[$m] ?? 0), 'expenses' => (float) ($exp[$m] ?? 0), 'net' => round((float) ($fees[$m] ?? 0) + (float) ($other[$m] ?? 0) - (float) ($exp[$m] ?? 0), 2)])->values();
+        $rows = $months->map(fn ($m) => ['key' => $m, 'fees' => (float) ($fees[$m] ?? 0), 'other' => (float) ($other[$m] ?? 0), 'expenses' => (float) ($exp[$m] ?? 0), 'salaries' => (float) ($sal[$m] ?? 0), 'net' => round((float) ($fees[$m] ?? 0) + (float) ($other[$m] ?? 0) - (float) ($exp[$m] ?? 0) - (float) ($sal[$m] ?? 0), 2)])->values();
         $billed = (float) FeeInvoice::query()->where('status', '!=', 'cancelled')->whereBetween('issue_date', [$from, $to])->sum('total');
 
-        return ['rows' => $rows, 'fees' => $rows->sum('fees'), 'other' => $rows->sum('other'), 'expenses' => $rows->sum('expenses'), 'net' => round($rows->sum('net'), 2), 'billed' => $billed,
+        return ['rows' => $rows, 'fees' => $rows->sum('fees'), 'other' => $rows->sum('other'), 'expenses' => $rows->sum('expenses'), 'salaries' => $rows->sum('salaries'), 'net' => round($rows->sum('net'), 2), 'billed' => $billed,
             'outstanding' => round((float) FeeInvoice::query()->open()->sum(DB::raw('total - paid')), 2)];
     }
 
@@ -182,7 +184,7 @@ class FinanceReportController extends Controller
             'defaulters' => [['Student', 'Admission no.', 'Father', 'Class', 'Parent mobile', 'Unpaid invoices', 'Oldest due', 'Balance'], collect($d['rows'])->map(fn ($r) => [$r['student']['name'] ?? '', $r['student']['admission_no'] ?? '', $r['student']['father_name'] ?? '', $r['class'], $r['phone'] ?? '', $r['invoices'], $r['oldest'], $r['balance']])],
             'expenses' => [['Category', 'Entries', 'Amount'], collect($d['byCategory'])->map(fn ($r) => [$r['name'], $r['count'], $r['amount']])],
             'income' => [['Category', 'Entries', 'Amount'], collect([['Student fees', '', $d['fees']]])->merge(collect($d['byCategory'])->map(fn ($r) => [$r['name'], $r['count'], $r['amount']]))],
-            'summary' => [['Month', 'Fees collected', 'Other income', 'Expenses', 'Net'], collect($d['rows'])->map(fn ($r) => [$r['key'], $r['fees'], $r['other'], $r['expenses'], $r['net']])],
+            'summary' => [['Month', 'Fees collected', 'Other income', 'Expenses', 'Salaries paid', 'Net'], collect($d['rows'])->map(fn ($r) => [$r['key'], $r['fees'], $r['other'], $r['expenses'], $r['salaries'], $r['net']])],
         };
     }
 

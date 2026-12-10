@@ -5,6 +5,7 @@ namespace App\Models\Attendance;
 use App\Core\Tenancy\BelongsToBranch;
 use App\Core\Tenancy\BelongsToTenant;
 use App\Models\Employee;
+use App\Models\Hr\LeaveApplication;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -23,6 +24,11 @@ class StaffAttendance extends Model
     protected function casts(): array
     {
         return ['date' => 'date'];
+    }
+
+    public function leaveApplication(): BelongsTo
+    {
+        return $this->belongsTo(LeaveApplication::class);
     }
 
     public function employee(): BelongsTo
