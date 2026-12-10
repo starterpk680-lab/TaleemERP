@@ -19,7 +19,7 @@ export default defineConfig({
         rollupOptions: {
             output: {
                 manualChunks(id: string) {
-                    if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) return 'charts';
+                    // recharts/d3 are left to automatic splitting: only chart pages import them, so they load on demand.
                     if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion')) return 'motion';
                     if (id.includes('node_modules/@radix-ui')) return 'radix';
                     if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react';

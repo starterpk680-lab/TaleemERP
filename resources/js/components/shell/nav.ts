@@ -1,4 +1,4 @@
-import { Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -51,6 +51,7 @@ export function adminNav(): NavGroup[] {
             items: [
                 { title: 'Appearance', href: adminUrl('appearance'), icon: Paintbrush, can: ['platform.appearance.edit'] },
                 { title: 'Settings', href: adminUrl('settings'), icon: Settings, can: ['platform.settings.edit'] },
+                { title: 'System status', href: adminUrl('system'), icon: Activity, can: ['platform.settings.edit'] },
                 { title: 'UI kit', href: adminUrl('ui-kit'), icon: Palette },
                 { title: 'My account', href: '/account', icon: UserCog },
             ],
@@ -61,7 +62,7 @@ export function adminNav(): NavGroup[] {
 export function tenantNav(slug: string): NavGroup[] {
     const t = (path: string) => tenantUrl(slug, path);
     return [
-        { label: 'Overview', items: [{ title: 'Dashboard', href: t('dashboard'), icon: LayoutDashboard, can: ['dashboard.view'] }] },
+        { label: 'Overview', items: [{ title: 'Dashboard', href: t('dashboard'), icon: LayoutDashboard, can: ['dashboard.view'] }, { title: 'Reports', href: t('reports'), icon: BarChart3, prefix: true, can: ['reports.view', 'students.view', 'attendance.reports', 'staff_attendance.view', 'fees.reports', 'accounts.reports', 'results.calculate', 'report_cards.print', 'payroll.view', 'leave.approve', 'messages.send', 'messages.bulk', 'library.view', 'inventory.view'] }] },
         {
             label: 'Academics',
             items: [

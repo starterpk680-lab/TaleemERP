@@ -8,6 +8,9 @@ WEB="${WEB_ROOT:-$HOME/domains/taleemerp.store/public_html}"
 cd "$APP"
 php artisan down --retry=15 || true
 
+# Safety copy of the database before anything changes (skipped on a fresh install).
+php artisan taleem:backup --keep=14 || echo "! Pre-update backup skipped"
+
 git fetch origin release
 git reset --hard origin/release
 
@@ -16,6 +19,8 @@ if [ ! -f public/build/manifest.json ]; then
   php artisan up
   exit 1
 fi
+
+git rev-parse --short HEAD > REVISION
 
 # Hostinger disables proc_open, so Composer cannot run its post-install scripts.
 composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts

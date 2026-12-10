@@ -80,3 +80,22 @@ Logged: logins (success/failure), logouts, password changes, role/permission cha
 - Static analysis: Larastan level 6+, ESLint security rules.
 - Manual (Phase 12): OWASP checklist walk-through, IDOR attempts, privilege escalation attempts, session tests, header scan (securityheaders.com), dependency review.
 - Any critical finding blocks the phase from being declared complete.
+
+## 5. Phase 12 security review (10 Dec 2026)
+
+OWASP Top 10 (2021) walk-through:
+
+| Risk | Status |
+|---|---|
+| A01 Broken access control | Every tenant route has `auth`, `tenant`, `subscription` and a `permission:` check, and every admin route needs `platform` — enforced by `SecurityMatrixTest`, which reads the live route list (only home, login and the user's own notifications are exempt). Users without permissions and parent/student logins get 403/404 on every staff page; another school's owner gets 404. Tenant and branch global scopes plus `TenantRules::exists` validation cover IDOR (tenant isolation tests in every module suite). Tenant ID is never taken from the request. |
+| A02 Cryptographic failures | HTTPS + HSTS in production, secure/HttpOnly/SameSite cookies, bcrypt passwords, webhook and calendar tokens compared with `hash_equals`. Backups stay in private storage and download only for Super Admins. |
+| A03 Injection | Eloquent/query builder bindings everywhere; report sorting and search are client-side, report filters are validated and cast. Backup names are whitelisted by regex before touching the filesystem. |
+| A04 Insecure design | Money is reversed, not deleted; locked attendance; audit log is append-only. |
+| A05 Security misconfiguration | Security headers (nosniff, frame options, referrer, permissions policy, CSP `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`); System status warns when debug is on or mail is not configured; directory listing off. |
+| A06 Vulnerable components | `composer audit`: no advisories. `npm audit --omit=dev`: 0 vulnerabilities. Both run in CI. |
+| A07 Identification & authentication | Login throttled (5 attempts, tested), forced password change for new logins, session regeneration on login, password reset tokens expire. |
+| A08 Software & data integrity | Releases built by GitHub Actions from reviewed `main`; `update.sh` takes a backup before migrating. |
+| A09 Logging & monitoring | Audit log for sign-ins, money, roles, impersonation, backups; System status shows errors, cron, queue and backup age; token-protected `/health/{token}` for uptime monitors. |
+| A10 SSRF | Only outbound calls are to SMS/WhatsApp gateways configured by the school; no user-supplied URL fetching. |
+
+Manual checks done: cross-tenant URL tampering (404), role escalation by URL (403), backup path traversal (`..%2F.env` → 404), login brute force (throttled), cookie flags and response headers inspected. No critical findings open.

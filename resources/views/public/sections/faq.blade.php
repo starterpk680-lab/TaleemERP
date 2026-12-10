@@ -22,12 +22,12 @@
                         @foreach ($faqs as $i => $f)
                             @php $fid = $sid.'-'.$loop->parent->index.'-'.$i; $open = $loop->parent->first && $i === 0; @endphp
                             <div class="reveal mk-faq rounded-2xl border bg-background transition-colors" style="--rd: {{ min($i, 4) * 0.03 }}s">
-                                <h4>
+                                <h3>
                                     <button type="button" id="faq-q{{ $fid }}" aria-controls="faq-a{{ $fid }}" aria-expanded="{{ $open ? 'true' : 'false' }}" class="flex w-full items-center justify-between gap-4 p-5 text-left font-heading font-semibold">
                                         {{ $f['q'] }}
                                         <span class="mk-faq-icon flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-all duration-300"><x-icon name="chevron-down" class="size-4" /></span>
                                     </button>
-                                </h4>
+                                </h3>
                                 <div id="faq-a{{ $fid }}" role="region" aria-labelledby="faq-q{{ $fid }}" class="mk-collapse {{ $open ? 'is-open' : '' }}">
                                     <div class="overflow-hidden"><p class="px-5 pb-5 leading-relaxed whitespace-pre-line text-muted-foreground">{{ $f['a'] }}</p></div>
                                 </div>

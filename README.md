@@ -5,7 +5,9 @@ Laravel 13 · Inertia 3 · React 19 · TypeScript · Tailwind CSS 4 · MariaDB.
 
 ## Status
 
-**Phase 1 — Foundation: complete.** See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) for all phases and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for what each phase delivered.
+**Phases 1–12 complete — ready for production launch.** See [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md) for all phases and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for what each phase delivered.
+
+Guides: [Owner & Super Admin manual](docs/ADMIN_MANUAL.md) · [School user guide](docs/USER_GUIDE.md) · [Launch checklist](docs/LAUNCH_CHECKLIST.md)
 
 ## Local development
 

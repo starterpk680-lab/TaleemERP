@@ -71,3 +71,6 @@ jobs:
 
       - name: Dependency audit
         run: composer audit --no-interaction || true
+
+      - name: JavaScript dependency audit
+        run: npm audit --omit=dev --audit-level=high || true
