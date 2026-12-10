@@ -1,5 +1,26 @@
 # Changelog
 
+## Phase 11 — Portals & role dashboards (10 Dec 2026)
+
+- **Student & parent portal** (mobile-first, with a bottom tab bar on phones):
+  - **Home:** attendance this month (and today's mark), fee due/overdue, latest result, homework due, today's classes, notices.
+  - **Timetable:** weekly grid on desktop, day tabs on phones.
+  - **Attendance:** month calendar (P/A/L/Lv), month and session percentages.
+  - **Homework:** due and last 30 days, with the teacher's done/late/not-done mark and attachments.
+  - **Results:** published exams only, subject marks, positions, remarks, report card print/PDF.
+  - **Fees:** statement with overdue status and item details; receipt PDF download (a family receipt only if every child on it is yours).
+  - **Notices, Profile** (student details, guardians, school contact).
+- **Child switcher:** a parent login shows only the children linked to that parent. The choice is remembered, and any other child id returns 404. A student login shows only themselves.
+- **Fix:** parent/student logins created from the student profile had no role, so the portal refused them. Portal users now always get portal access, and never any staff permission, whatever roles are attached.
+- Students and parents no longer see the school's subscription/trial banner.
+- **Role dashboards** are driven by permissions and teaching assignments, not role names:
+  - **Teacher:** marks still to enter for my subjects, my homework this week with check counts, today's lessons first.
+  - **Accountant / front desk:** today's receipts.
+  - **Principal / exam controller:** exam progress (papers, marks entered, calculated/published).
+  - **Everyone with access:** current notices, the next 30 days of events, a quick student search, and the role name in the header.
+- Report card and receipt rendering is shared between staff screens and the portal.
+- Demo: a parent login (mobile `0300-1112201`, password `password`) covering that family's children, and a student login (`adm00001`).
+
 ## Phase 10 — Communication & optional modules (10 Dec 2026)
 
 - **SMS gateways** (Communication → SMS settings). Passwords and API keys are stored encrypted; they are never shown again, and leaving a field empty keeps the saved value.

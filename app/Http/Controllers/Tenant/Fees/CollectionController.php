@@ -149,7 +149,7 @@ class CollectionController extends Controller
         return response($mpdf->Output('', 'S'), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="receipt-'.preg_replace('/[^A-Za-z0-9-]/', '', $group).'.pdf"']);
     }
 
-    private function receiptData(string $group, InstitutionSettings $settings, ?string $size): array
+    public function receiptData(string $group, InstitutionSettings $settings, ?string $size): array
     {
         $payments = FeePayment::query()->where('receipt_group', $group)->with(['allocations.invoice.items', 'student.currentEnrollment.schoolClass:id,name', 'student.currentEnrollment.section:id,name', 'student.guardians', 'receiver:id,name'])->orderBy('id')->get();
         abort_if($payments->isEmpty(), 404);

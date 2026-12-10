@@ -147,6 +147,11 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Phase 11 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh`. There are no migrations or packages in this phase.
+2. Parent and student logins already created now open the portal. Give parents their mobile number and the one-time password from the student profile; they must change it on first sign-in.
+
 ## Phase 10 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh` (new tables for messages, notices, notifications, homework, library, certificates, inventory and events; 2 new permissions). There are no new packages.

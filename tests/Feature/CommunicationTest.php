@@ -233,7 +233,7 @@ class CommunicationTest extends TestCase
         $this->postJson($this->url('notifications/read'))->assertOk();
         $this->getJson($this->url('notifications'))->assertJsonPath('unread', 0);
         // Portal: parent sees the public notice, not the staff one or the scheduled one.
-        $this->get($this->url('portal'))->assertOk()->assertInertia(fn (Assert $a) => $a->has('notices', 1)->where('notices.0.title', 'Winter vacation')->has('children', 1));
+        $this->get($this->url('portal'))->assertOk()->assertInertia(fn (Assert $a) => $a->has('notices', 1)->where('notices.0.title', 'Winter vacation')->has('portal.children', 1));
         $this->get($this->url('notices'))->assertForbidden();
 
         // The scheduled notice is announced by the daily job on its day.

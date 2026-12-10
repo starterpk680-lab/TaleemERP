@@ -18,13 +18,20 @@ use App\Models\Attendance\AttendanceSheet;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Communication\Notice;
 use App\Models\Employee;
+use App\Models\Exams\Exam;
+use App\Models\Exams\ExamMark;
+use App\Models\Exams\ExamPaper;
+use App\Models\Extras\Event;
+use App\Models\Extras\Homework;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Fees\FeePayment;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Exams\ExamService;
 use App\Support\LocalDate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -144,7 +151,9 @@ class DashboardController extends Controller
             ];
         }
 
-        return Inertia::render('tenant/dashboard', [
+        $extra = $this->roleWidgets($request, $session);
+
+        return Inertia::render('tenant/dashboard', $extra + [
             'feesSummary' => $feesSummary,
             'attendanceToday' => $attendanceToday,
             'stats' => $stats,
@@ -164,5 +173,76 @@ class DashboardController extends Controller
                 'user' => $names[$log->user_id] ?? null, 'created_at' => $log->created_at?->toIso8601String(),
             ]),
         ]);
+    }
+
+    /**
+     * Widgets that depend on what the person does (teacher, accountant, principal,
+     * receptionist) — chosen from permissions and teaching assignments, not role names.
+     */
+    private function roleWidgets(Request $request, ?AcademicSession $session): array
+    {
+        $u = $request->user();
+        $inst = app(TenantContext::class)->require();
+        $can = fn (string ...$p) => $u->is_owner || $u->hasAnyPermission($p);
+        $today = LocalDate::today();
+        $out = [
+            'roleLabel' => $u->is_owner ? 'Owner' : ($u->roles()->where('roles.institution_id', $inst->id)->orderBy('roles.id')->value('roles.name') ?? null),
+            'quickSearch' => $can('students.view'),
+            'myWork' => null, 'recentPayments' => null, 'exams' => null, 'notices' => null, 'events' => null,
+        ];
+
+        // Teacher: marks still to enter for my subjects, and my homework to check.
+        $employee = $u->employee;
+        if ($employee && $session) {
+            $marks = [];
+            if ($inst->hasModule('exams') && $u->hasPermission('marks.enter') && ! $u->hasPermission('marks.enter_all')) {
+                $service = app(ExamService::class);
+                foreach (Exam::query()->where('session_id', $session->id)->whereNull('published_at')->latest('id')->limit(5)->get() as $exam) {
+                    $ids = $service->enterablePaperIds($u, $exam) ?? collect();
+                    foreach (ExamPaper::query()->whereIn('id', $ids)->with(['subject:id,name', 'schoolClass:id,name'])->withCount(['marks as entered' => fn ($q) => $q->where(fn ($x) => $x->whereNotNull('marks')->orWhere('is_absent', true))])->get() as $p) {
+                        $students = $service->roster($exam, $p->class_id)->count();
+                        if ($students > $p->entered) {
+                            $marks[] = ['exam_id' => $exam->id, 'paper_id' => $p->id, 'exam' => $exam->name, 'label' => ($p->schoolClass?->name ?? '').' · '.($p->subject?->name ?? ''), 'entered' => $p->entered, 'students' => $students];
+                        }
+                    }
+                }
+            }
+            $homework = [];
+            if ($inst->hasModule('homework') && $can('homework.create')) {
+                $homework = Homework::query()->where('created_by', $u->id)->whereBetween('due_on', [$today->subDays(3)->toDateString(), $today->addDays(3)->toDateString()])
+                    ->with(['schoolClass:id,name', 'section:id,name'])->withCount(['checks as checked'])->orderBy('due_on')->limit(6)->get()
+                    ->map(fn ($h) => ['id' => $h->id, 'title' => $h->title, 'class' => trim(($h->schoolClass?->name ?? '').($h->section ? ' – '.$h->section->name : '')), 'due_on' => $h->due_on->toDateString(), 'checked' => $h->checked])->all();
+            }
+            if ($marks || $homework || $u->hasPermission('marks.enter') || $can('homework.create')) {
+                $out['myWork'] = ['marks' => array_slice($marks, 0, 8), 'marksMore' => max(0, count($marks) - 8), 'homework' => $homework, 'canHomework' => $inst->hasModule('homework') && $can('homework.create')];
+            }
+        }
+
+        // Accountant / front desk: today's receipts.
+        if ($inst->hasModule('fees') && $can('fees.collect', 'fees.view')) {
+            $out['recentPayments'] = FeePayment::query()->where('status', 'valid')->whereDate('paid_on', $today->toDateString())->with('student:id,name,admission_no')->latest('id')->limit(30)->get()
+                ->groupBy('receipt_group')->take(6)->map(fn ($g) => ['group' => $g->first()->receipt_group, 'receipt_no' => $g->first()->receipt_no, 'student' => $g->pluck('student.name')->unique()->implode(', '), 'amount' => round($g->sum('amount'), 2), 'method' => FeePayment::METHODS[$g->first()->method] ?? $g->first()->method])->values()->all();
+        }
+
+        // Principal / exam controller: exam progress this session.
+        if ($inst->hasModule('exams') && $session && $can('results.calculate', 'results.publish')) {
+            $out['exams'] = Exam::query()->where('session_id', $session->id)->withCount(['papers', 'results'])->latest('id')->limit(4)->get()->map(function ($e) {
+                $paperIds = $e->papers()->pluck('id');
+                $entered = ExamMark::query()->whereIn('paper_id', $paperIds)->where(fn ($q) => $q->whereNotNull('marks')->orWhere('is_absent', true))->count();
+
+                return ['id' => $e->id, 'name' => $e->name, 'papers' => $e->papers_count, 'entered' => $entered, 'results' => $e->results_count, 'published' => $e->published_at !== null, 'start_date' => $e->start_date?->toDateString()];
+            })->all();
+        }
+
+        if ($inst->hasModule('communication') && $can('notices.view', 'notices.create')) {
+            $out['notices'] = Notice::query()->forBranch(app(BranchContext::class)->id())->live()->orderByDesc('is_pinned')->orderByDesc('publish_on')->limit(4)->get()
+                ->map(fn ($n) => ['id' => $n->id, 'title' => $n->title, 'publish_on' => $n->publish_on->toDateString(), 'is_pinned' => $n->is_pinned, 'audience' => $n->audience])->all();
+        }
+        if ($inst->hasModule('events') && $can('events.view', 'events.create')) {
+            $out['events'] = Event::query()->forBranch(app(BranchContext::class)->id())->where('ends_on', '>=', $today->toDateString())->where('starts_on', '<=', $today->addDays(30)->toDateString())->orderBy('starts_on')->limit(5)->get()
+                ->map(fn ($e) => ['id' => $e->id, 'title' => $e->title, 'type' => $e->type, 'starts_on' => $e->starts_on->toDateString(), 'ends_on' => $e->ends_on->toDateString()])->all();
+        }
+
+        return $out;
     }
 }

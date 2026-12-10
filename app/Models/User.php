@@ -222,6 +222,11 @@ class User extends Authenticatable implements MustVerifyEmail
             return $this->permissionCache = array_fill_keys($names, true);
         }
 
+        // Students and parents only ever get the portal, whatever roles are attached.
+        if ($this->isPortalUser()) {
+            return $this->permissionCache = in_array('portal', $enabled, true) ? ['portal.access' => true] : [];
+        }
+
         $fromRoles = Permission::query()
             ->join('permission_role', 'permission_role.permission_id', '=', 'permissions.id')
             ->join('role_user', 'role_user.role_id', '=', 'permission_role.role_id')
