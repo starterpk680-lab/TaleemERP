@@ -18,7 +18,7 @@ type Props = {
     activeBranch: { id: number; name: string; code: string } | null;
     branchCount: number;
     setup: { key: string; label: string; done: boolean; href: string }[] | null;
-    mySchedule: { time: string; subject: string | null; section: string | null; room: string | null }[] | null;
+    mySchedule: { time: string; subject: string | null; section: string | null; room: string | null; section_id: number; period_id: number; marked: boolean }[] | null;
     today: string;
     workingToday: boolean;
     classChart: { class: string; sections?: number; boys?: number; girls?: number }[];
@@ -134,6 +134,7 @@ export default function TenantDashboard({ feesSummary, attendanceToday, stats, s
                                                 <span className="w-24 shrink-0 font-mono text-small text-muted-foreground">{l.time}</span>
                                                 <span className="flex-1 font-medium">{l.subject ?? '—'}</span>
                                                 <span className="text-small text-muted-foreground">{l.section}{l.room ? ` · ${l.room}` : ''}</span>
+                                                {(tenant?.attendance_mode ?? 'daily') !== 'daily' && <Link href={tenantUrl(slug, `attendance/periods/${l.section_id}/${l.period_id}`)} className={`rounded-md border px-2 py-0.5 text-xs ${l.marked ? 'text-success' : 'border-primary text-primary'}`}>{l.marked ? 'Marked' : 'Take attendance'}</Link>}
                                             </li>
                                         ))}
                                     </ul>

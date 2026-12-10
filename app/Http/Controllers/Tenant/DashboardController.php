@@ -15,6 +15,7 @@ use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Accounts\Expense;
 use App\Models\Attendance\AttendanceSheet;
+use App\Models\Attendance\PeriodAttendanceSheet;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\AuditLog;
 use App\Models\Branch;
@@ -71,7 +72,8 @@ class DashboardController extends Controller
         $mySchedule = $employee && $session
             ? TimetableEntry::query()->where('session_id', $session->id)->where('teacher_id', $employee->id)->where('day_of_week', $today)
                 ->with(['period', 'subject:id,name', 'section.schoolClass:id,name'])->get()->sortBy(fn ($e) => $e->period?->sort_order)->values()
-                ->map(fn ($e) => ['time' => substr((string) $e->period?->starts_at, 0, 5).'–'.substr((string) $e->period?->ends_at, 0, 5), 'subject' => $e->subject?->name, 'section' => $e->section?->label(), 'room' => $e->room])
+                ->map(fn ($e) => ['time' => substr((string) $e->period?->starts_at, 0, 5).'–'.substr((string) $e->period?->ends_at, 0, 5), 'subject' => $e->subject?->name, 'section' => $e->section?->label(), 'room' => $e->room, 'section_id' => $e->section_id, 'period_id' => $e->period_id,
+                    'marked' => PeriodAttendanceSheet::query()->where('section_id', $e->section_id)->where('period_id', $e->period_id)->whereDate('date', LocalDate::today()->toDateString())->exists()])
             : null;
 
         // Setup checklist for owners/admins until the basics are in place.

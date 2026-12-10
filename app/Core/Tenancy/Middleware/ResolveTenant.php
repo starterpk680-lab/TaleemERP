@@ -2,6 +2,7 @@
 
 namespace App\Core\Tenancy\Middleware;
 
+use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Institution;
 use Closure;
@@ -55,6 +56,8 @@ class ResolveTenant
             'logo_url' => $institution->logoUrl(),
             'status' => $institution->status,
             'modules' => $institution->enabledModules(),
+            // daily | period | both (Settings → Attendance)
+            'attendance_mode' => app(InstitutionSettings::class)->get($institution, 'attendance.mode', 'daily'),
         ]);
 
         return $next($request);

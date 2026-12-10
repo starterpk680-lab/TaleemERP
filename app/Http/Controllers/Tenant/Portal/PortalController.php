@@ -12,6 +12,7 @@ use App\Http\Controllers\Tenant\Fees\CollectionController;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\Period;
 use App\Models\Academics\TimetableEntry;
+use App\Models\Attendance\PeriodAttendance;
 use App\Models\Attendance\StudentAttendance;
 use App\Models\Branch;
 use App\Models\Communication\Notice;
@@ -25,6 +26,7 @@ use App\Models\StoredFile;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Attendance\PeriodAttendanceService;
 use App\Modules\Communication\NotificationService;
 use App\Modules\Portal\PortalService;
 use App\Support\LocalDate;
@@ -76,17 +78,12 @@ class PortalController extends Controller
         $inst = $this->tenant->require();
         $today = LocalDate::today();
         $e = $child->currentEnrollment;
-        $att = app(AttendanceService::class)->studentTotals($child->id, $today->startOfMonth()->toDateString(), $today->toDateString());
-        $todayMark = StudentAttendance::query()->where('student_id', $child->id)->whereDate('date', $today->toDateString())->value('status');
-        $fees = $inst->hasModule('fees') ? $this->feeTotals($child) : null;
-        $latest = $inst->hasModule('exams') ? $this->publishedResults($child)->first() : null;
+        $children = $this->portal->children($request->user());
 
         return $this->page($request, 'portal/home', $child, [
-            'summary' => [
-                'attendance' => $att + ['today' => $todayMark],
-                'fees' => $fees,
-                'result' => $latest ? ['exam' => $latest->exam->name, 'percentage' => $latest->percentage, 'grade' => $latest->grade, 'result' => $latest->result, 'position' => $latest->position_class] : null,
-            ],
+            'summary' => $this->summary($child),
+            // Every child of the family at a glance (parents with more than one child).
+            'family' => $children->count() > 1 ? $children->map(fn ($c) => PortalService::childRow($c) + $this->summary($c) + ['homework_due' => $inst->hasModule('homework') ? count($this->homeworkRows($c, $today->toDateString(), 50)) : null])->values() : [],
             'today' => $e ? $this->timetable($child, (int) $today->isoWeekday()) : [],
             'homework' => $inst->hasModule('homework') ? $this->homeworkRows($child, $today->toDateString(), 5) : [],
             'notices' => $this->noticeRows($request, collect([$child]), 3),
@@ -134,6 +131,12 @@ class PortalController extends Controller
             'sessionTotals' => $session ? $service->studentTotals($child->id, $session->starts_on->toDateString(), LocalDate::today()->toDateString()) : null,
             'session' => $session?->name,
             'today' => LocalDate::today()->toDateString(),
+            // Period-wise attendance: classes missed this month (Settings → Attendance mode).
+            'missedPeriods' => app(PeriodAttendanceService::class)->enabled()
+                ? PeriodAttendance::query()->where('student_id', $child->id)->whereBetween('date', [$month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()])->where('status', 'absent')
+                    ->with(['sheet' => fn ($q) => $q->withoutGlobalScope('branch')->with(['period', 'subject:id,name'])])->orderBy('date')->get()
+                    ->map(fn ($r) => ['date' => $r->date->toDateString(), 'period' => $r->sheet?->period?->name, 'subject' => $r->sheet?->subject?->name])->values()
+                : null,
         ]);
     }
 
@@ -252,6 +255,20 @@ class PortalController extends Controller
     }
 
     /* ---------------------------------------------------------------- helpers */
+
+    private function summary(Student $child): array
+    {
+        $inst = $this->tenant->require();
+        $today = LocalDate::today();
+        $att = app(AttendanceService::class)->studentTotals($child->id, $today->startOfMonth()->toDateString(), $today->toDateString());
+        $latest = $inst->hasModule('exams') ? $this->publishedResults($child)->first() : null;
+
+        return [
+            'attendance' => $att + ['today' => StudentAttendance::query()->where('student_id', $child->id)->whereDate('date', $today->toDateString())->value('status')],
+            'fees' => $inst->hasModule('fees') ? $this->feeTotals($child) : null,
+            'result' => $latest ? ['exam' => $latest->exam->name, 'percentage' => $latest->percentage, 'grade' => $latest->grade, 'result' => $latest->result, 'position' => $latest->position_class] : null,
+        ];
+    }
 
     private function feeTotals(Student $child): array
     {

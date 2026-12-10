@@ -58,6 +58,7 @@ class InstitutionSettings
                 'lock_after_submit' => true,
                 'allow_late' => true,
                 'notify_absent' => false,
+                'mode' => 'daily', // daily = one register a day · period = each period's teacher · both
             ],
             'payroll' => [
                 'absent_deduction' => true,
@@ -119,6 +120,7 @@ class InstitutionSettings
                 'lock_after_submit' => ['boolean'],
                 'allow_late' => ['boolean'],
                 'notify_absent' => ['boolean'],
+                'mode' => ['sometimes', 'required', 'in:daily,period,both'],
             ],
             'payroll' => [
                 'absent_deduction' => ['boolean'],

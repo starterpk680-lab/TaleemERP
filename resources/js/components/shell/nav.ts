@@ -1,4 +1,4 @@
-import { Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -11,6 +11,8 @@ export type NavItem = {
     prefix?: boolean;
     /** Only shown when the institution has this module. */
     module?: string;
+    /** Only shown when the school takes period-wise attendance (Settings → Attendance). */
+    periodMode?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -98,6 +100,7 @@ export function tenantNav(slug: string): NavGroup[] {
             label: 'Attendance',
             items: [
                 { title: 'Student attendance', href: t('attendance'), icon: ClipboardCheck, can: ['attendance.view', 'attendance.mark', 'attendance.mark_all'], module: 'attendance', prefix: true },
+                { title: 'Period attendance', href: t('attendance/periods'), icon: Timer, can: ['attendance.mark', 'attendance.mark_all', 'attendance.reports'], module: 'attendance', periodMode: true, prefix: true },
                 { title: 'Staff attendance', href: t('attendance/staff'), icon: UserCheck, can: ['staff_attendance.view', 'staff_attendance.mark'], module: 'attendance' },
                 { title: 'Attendance reports', href: t('attendance/reports'), icon: BarChart3, can: ['attendance.reports', 'staff_attendance.view'], module: 'attendance' },
             ],
