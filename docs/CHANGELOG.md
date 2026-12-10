@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 12b — Auto-update, easy hosting moves (10 Dec 2026)
+
+- **Automatic updates:** one cron job (`deploy/auto-update.sh`, every 5 minutes) installs each new release by itself after a PR is merged. It has a pause switch and a log. The GitHub *Deploy* workflow is now an optional instant trigger for the same script.
+- **Moving host or domain:** `deploy/export-site.sh` makes one file with the database, logs database, uploaded files and `.env`. `deploy/import-site.sh` restores it on the new server. Tested end to end into empty databases, with identical counts. `update.sh` now finds the website folder from `APP_URL`, so a domain change needs no script edits. Guide: `docs/MOVING_HOSTING.md`.
+- `taleem:backup` / `taleem:restore` accept `--connection=logs`.
+- The trial/renewal banner is now shown only to the school owner and users given the billing permission. Teachers and other staff no longer see it.
+
 ## Phase 12 — Reports, performance, security & launch readiness (10 Dec 2026)
 
 - **Reports hub** (Overview → Reports): 19 reports across students, attendance, fees, accounts, exams, HR, communication and library/inventory.
