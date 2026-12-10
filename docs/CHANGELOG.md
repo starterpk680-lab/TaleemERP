@@ -1,5 +1,34 @@
 # Changelog
 
+## Phase 9 — Examinations & question papers (10 Dec 2026)
+
+- **Urdu spike result**: browser printing uses the bundled **Noto Nastaliq Urdu** web font (SIL OFL, `public/fonts/`) and shows true Nastaliq. mPDF cannot shape Nastaliq fonts (Noto Nastaliq fails on GPOS lookups; Gulzar runs out of memory), so the server-generated "Quick PDF" shows Urdu in **Naskh** (mPDF's bundled XB Riyaz). The print page explains this to users: use **Print → Save as PDF** for Nastaliq.
+- **Exams** (Examinations → Exams & marks): term exams, class tests, monthly tests and finals per session, with dates and date-sheet instructions.
+- **Date sheet**: "Add classes" adds every subject of the chosen classes from Academics → Class subjects, with their default total marks. Set the date, time, room, total and pass marks per paper. Print or download a PDF for all classes or one class.
+- **Marks entry grid**: autosaves about a second after typing. Use Enter/↓/↑ to move between students and **A** to mark absent. Marks are checked against the paper total on the screen and on the server. Shows live entered/average/highest/passed figures and an optional remark per student. Works on phones. Warns before you leave with unsaved marks.
+- **Who can enter marks**: teachers enter marks only for the subjects they teach (Class subjects → teacher); `marks.enter_all` can enter any subject.
+- **Results**:
+  - Calculates totals, percentage, grade (Settings → Grading) and pass/fail per subject. Pass marks come from the paper, or the pass % if the paper has none.
+  - Overall result can follow either rule: fail any subject, or overall % only.
+  - Optional subjects a student did not take are left out of their total. Absent counts as zero and as a failed subject. A missing mark makes the result **Incomplete**.
+  - Positions in class and section use competition ranking for ties (1, 1, 3). They can be limited to students who pass.
+  - Attendance from the start of the session to the end of the exam is included.
+- **Publish / unpublish**: publishing locks marks, recalculation, paper totals and deleting the exam. Report cards are marked "Provisional" until results are published.
+- **Report cards**: single, selected or a whole class, as print or PDF. Each shows subject marks, totals, grade, result, position "of N", attendance, the grading scale, remarks and signature lines. Class teachers (or anyone who can calculate results) add remarks from the results page. The class result sheet can be exported to Excel.
+- **Student profile → Academics** now lists exam results with links to report cards.
+- **Question paper editor** (Examinations → Question papers):
+  - Header with logo, exam heading, time allowed, date, name/roll lines and instructions. Papers are split into sections with an attempt note and instructions.
+  - Question types: MCQ (2–6 options), true/false, fill in the blank, short, long, match the columns, and other. Each question can have marks, an image and answer lines.
+  - Small rich-text editor: bold, italic, underline, superscript/subscript and lists. It pastes as plain text, and the server cleans the content to an allow-list.
+  - **Optional Urdu text** (RTL, Nastaliq) can be added to the header, sections, questions, options and matching rows, with an "Urdu first" option.
+  - Questions can be dragged, or moved with buttons, within and between sections, and duplicated.
+  - Live scaled **A4 preview** with approximate page breaks. On phones, Edit and Preview are separate tabs.
+  - Autosaves, with Ctrl/Cmd+S to save now. Detects when someone else saved first, so a newer version is not overwritten.
+  - Papers can be marked draft or final, duplicated, printed or downloaded as PDF.
+- **Settings → Grading**: new "A student fails when" rule and "Positions only for students who pass".
+- **Fix**: red (destructive) alerts across the app had near-invisible text; they now use readable red on a light red background.
+- Demo data: a published first-term exam with marks and results, an upcoming monthly test, and a sample bilingual Science paper.
+
 ## Phase 8 — HR & payroll (10 Dec 2026)
 
 - **Staff profile** (Staff → open a person): personal and job details, gender/DOB, other mobile, department, emergency contact, photo. Salary payment method and bank account (the account number is shown in full only to people who can see salaries). Documents (CNIC, CV, degrees, contract…), six months of attendance, leave balance, payslips and advances.

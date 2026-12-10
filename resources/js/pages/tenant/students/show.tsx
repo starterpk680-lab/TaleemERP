@@ -38,6 +38,7 @@ type Props = {
     student: Student; current: { id: number; session: string; class: string; section: string; class_id: number; section_id: number; roll_no: number | null } | null;
     enrollments: { id: number; session: string; class: string; roll_no: number | null; status: string; enrolled_on: string | null; left_on: string | null }[];
     guardians: G[]; siblings: FamilyChild[]; documents: Doc[]; documentTypes: Record<string, string>; fees: Fee[] | null; feeHistory: FeeHist[]; feeHeads: FeeHeadOption[]; history: Hist[];
+    results: { exam_id: number; exam: string; session: string | null; date: string | null; published: boolean; obtained: number; total: number; percentage: number; grade: string; result: string; position: number | null }[] | null;
     attendance: { session: string | null; totals: AttTotals; months: (AttTotals & { month: string })[]; recent: { date: string; status: string; remark: string | null }[] } | null;
     ledger: Ledger | null;
     classes: ClassOption[]; transferBranches: { id: number; name: string; classes: ClassOption[] }[];
@@ -173,8 +174,27 @@ export default function StudentShow(props: Props) {
                                     ))}
                                 </ul>
                             )}
-                            <p className="mt-4 text-small text-muted-foreground">Exam results and report cards appear here once the Examinations module is in use.</p>
                         </SectionCard>
+                        {props.results !== null && (
+                            <SectionCard title="Exam results" description="Results from every exam, newest first." className="mt-4">
+                                {props.results.length === 0 ? <p className="text-small text-muted-foreground">No exam results yet.</p> : (
+                                    <ul className="divide-y">
+                                        {props.results.map((r) => (
+                                            <li key={r.exam_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                                                <span><Link href={tenantUrl(slug, `exams/${r.exam_id}/results`)} className="font-medium hover:underline">{r.exam}</Link><span className="block text-small text-muted-foreground">{r.session}{r.date ? ` · ${formatDate(r.date)}` : ''}{r.published ? '' : ' · not published'}</span></span>
+                                                <span className="flex items-center gap-3 text-small tabular-nums">
+                                                    <span>{Number(r.obtained)}/{Number(r.total)} · {Number(r.percentage)}%</span>
+                                                    <span className="font-semibold">{r.grade}</span>
+                                                    {r.position && <span className="text-muted-foreground">Pos. {r.position}</span>}
+                                                    <StatusBadge status={r.result} />
+                                                    <a href={tenantUrl(slug, `exams/${r.exam_id}/report-cards?student=${student.id}`)} target="_blank" rel="noopener" className="text-primary hover:underline">Report card</a>
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </SectionCard>
+                        )}
                     </TabsContent>
 
                     {props.fees !== null && (

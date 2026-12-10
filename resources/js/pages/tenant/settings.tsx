@@ -20,7 +20,7 @@ type Settings = {
     students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
-    grading: { pass_percentage: number; scale: { grade: string; min: number }[] };
+    grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean };
 };
@@ -198,6 +198,13 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                             <form onSubmit={grading.submit} className="grid gap-4" noValidate>
                                 <fieldset disabled={!canEdit} className="grid gap-4">
                                     <FormField label="Pass percentage" htmlFor="g_p" error={err(grading.form, 'pass_percentage')} className="max-w-48"><Input id="g_p" type="number" min={1} max={100} value={grading.form.data.pass_percentage} onChange={(e) => grading.form.setData('pass_percentage', Number(e.target.value))} /></FormField>
+                                    <FormField label="A student fails when" htmlFor="g_fr" error={err(grading.form, 'fail_rule')} className="max-w-md">
+                                        <NativeSelect id="g_fr" value={grading.form.data.fail_rule} onChange={(e) => grading.form.setData('fail_rule', e.target.value as 'any_subject' | 'percentage')}>
+                                            <option value="any_subject">They fail any subject, or the overall percentage is below the pass mark</option>
+                                            <option value="percentage">Only the overall percentage is below the pass mark</option>
+                                        </NativeSelect>
+                                    </FormField>
+                                    <Toggle label="Positions only for students who pass" hint="When off, failing students also get a class position." checked={grading.form.data.position_pass_only} onChange={(v) => grading.form.setData('position_pass_only', v)} disabled={!canEdit} />
                                     <div className="overflow-hidden rounded-lg border">
                                         <div className="grid grid-cols-[1fr_1fr_auto] gap-2 bg-muted/60 px-3 py-2 text-small font-medium"><span>Grade</span><span>Minimum %</span><span className="w-9" /></div>
                                         {grading.form.data.scale.map((row, i) => (

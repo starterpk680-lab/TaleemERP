@@ -147,6 +147,13 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Phase 9 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` (new tables: `exams`, `exam_papers`, `exam_marks`, `exam_results`, `question_papers`). There are no new packages. The Urdu web font ships in `public/fonts/noto-nastaliq-urdu.woff2`.
+2. Set the teacher for each subject in **Academics → Class subjects**: teachers can enter marks only for those subjects.
+3. Review **Settings → Grading** (pass %, grade scale, fail rule, positions) before calculating the first results.
+4. Server PDFs are written to `storage/app/mpdf` (already used by payslips); keep it writable.
+
 ## Phase 8 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh` (new HR & payroll tables; extra columns on `employees` and `staff_attendance`). There are no new packages.

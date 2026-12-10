@@ -18,6 +18,11 @@ use App\Models\Accounts\IncomeCategory;
 use App\Models\Attendance\StaffAttendance;
 use App\Models\Branch;
 use App\Models\Employee;
+use App\Models\Exams\Exam;
+use App\Models\Exams\ExamMark;
+use App\Models\Exams\ExamPaper;
+use App\Models\Exams\ExamResult;
+use App\Models\Exams\QuestionPaper;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
 use App\Models\Fees\FeeInvoice;
@@ -28,6 +33,8 @@ use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Exams\ExamService;
+use App\Modules\Exams\QuestionPaperContent;
 use App\Modules\Fees\InvoiceService;
 use App\Modules\Fees\PaymentService;
 use App\Modules\Hr\LeaveService;
@@ -97,6 +104,7 @@ class DemoSeeder extends Seeder
                 $this->attendance();
                 $this->fees();
                 $this->hr();
+                $this->exams($main);
             });
         }
 
@@ -292,5 +300,70 @@ class DemoSeeder extends Seeder
         ['run' => $run] = $payroll->generate($today->subMonthNoOverflow()->format('Y-m'), $owner);
         $payroll->finalize($run, $owner);
         $payroll->pay($run->fresh(), $run->payslips()->pluck('id')->mapWithKeys(fn ($id) => [$id => null])->all(), ['paid_on' => $today->subMonthNoOverflow()->endOfMonth()->toDateString(), 'method' => 'bank', 'reference' => 'Salary transfer'], $owner);
+    }
+
+    /** Local demo only: a published term exam with marks and results, an open monthly test, and a sample question paper. */
+    private function exams(Branch $main): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        $service = app(ExamService::class);
+        $today = LocalDate::today();
+        $term = new Exam(['session_id' => $session->id, 'name' => 'First term exam', 'type' => 'term', 'start_date' => $today->subDays(40)->toDateString(), 'end_date' => $today->subDays(33)->toDateString(), 'instructions' => 'Reach school 15 minutes before each paper. Bring your own stationery.', 'created_by' => $owner->id]);
+        $term->forceFill(['branch_id' => $main->id])->save();
+        mt_srand(7);
+        foreach (SchoolClass::query()->withoutGlobalScope('branch')->where('branch_id', $main->id)->ordered()->get() as $class) {
+            $day = $today->subDays(40);
+            foreach ($service->classSubjects($term, $class->id) as $s) {
+                $paper = ExamPaper::query()->create(['exam_id' => $term->id, 'class_id' => $class->id, 'subject_id' => $s['subject_id'], 'total_marks' => $s['total'], 'date' => $day->toDateString(), 'start_time' => '08:30', 'end_time' => '11:00']);
+                $day = $day->addDay();
+                foreach ($service->roster($term, $class->id) as $i => $e) {
+                    $absent = mt_rand(1, 100) <= 3;
+                    $ability = 45 + ($e->student_id * 37) % 50;
+                    ExamMark::query()->create(['paper_id' => $paper->id, 'student_id' => $e->student_id, 'is_absent' => $absent, 'marks' => $absent ? null : max(0, min($s['total'], round($s['total'] * ($ability + mt_rand(-15, 12)) / 100))), 'entered_by' => $owner->id]);
+                }
+            }
+        }
+        $service->calculate($term);
+        ExamResult::query()->where('exam_id', $term->id)->where('result', 'pass')->orderByDesc('percentage')->limit(3)->update(['remarks' => 'Excellent work. Keep it up!']);
+        $service->publish($term, $owner);
+
+        $monthly = new Exam(['session_id' => $session->id, 'name' => 'Monthly test', 'type' => 'monthly', 'start_date' => $today->addDays(10)->toDateString(), 'end_date' => $today->addDays(12)->toDateString(), 'created_by' => $owner->id]);
+        $monthly->forceFill(['branch_id' => $main->id])->save();
+        if ($first = SchoolClass::query()->withoutGlobalScope('branch')->where('branch_id', $main->id)->ordered()->first()) {
+            foreach ($service->classSubjects($monthly, $first->id)->take(3) as $i => $s) {
+                ExamPaper::query()->create(['exam_id' => $monthly->id, 'class_id' => $first->id, 'subject_id' => $s['subject_id'], 'total_marks' => 25, 'date' => $today->addDays(10 + $i)->toDateString(), 'start_time' => '09:00', 'end_time' => '10:00']);
+            }
+        }
+
+        $class = SchoolClass::query()->withoutGlobalScope('branch')->where('branch_id', $main->id)->ordered()->first();
+        $subject = Subject::query()->where('name', 'like', '%Science%')->first() ?? Subject::query()->first();
+        $c = new QuestionPaperContent($main->institution_id);
+        ['content' => $content, 'total' => $total] = $c->content(['sections' => [
+            ['title' => 'Section A — Objective', 'title_ur' => 'حصہ اول — معروضی', 'instructions' => 'Choose the correct answer.', 'questions' => [
+                ['type' => 'mcq', 'marks' => 1, 'text' => 'Which gas do plants take in from the air?', 'text_ur' => 'پودے ہوا سے کون سی گیس لیتے ہیں؟', 'options' => [['text' => 'Oxygen', 'text_ur' => 'آکسیجن'], ['text' => 'Carbon dioxide', 'text_ur' => 'کاربن ڈائی آکسائیڈ'], ['text' => 'Nitrogen', 'text_ur' => 'نائٹروجن'], ['text' => 'Hydrogen', 'text_ur' => 'ہائیڈروجن']]],
+                ['type' => 'mcq', 'marks' => 1, 'text' => 'Water boils at ____ °C at sea level.', 'options' => [['text' => '90'], ['text' => '100'], ['text' => '110'], ['text' => '120']]],
+                ['type' => 'true_false', 'marks' => 1, 'text' => 'The Sun is a star.', 'text_ur' => 'سورج ایک ستارہ ہے۔'],
+                ['type' => 'fill_blank', 'marks' => 1, 'text' => 'The chemical formula of water is H<sub>2</sub>O and it is made of ______ and oxygen.'],
+            ]],
+            ['title' => 'Section B — Short questions', 'title_ur' => 'حصہ دوم — مختصر سوالات', 'attempt' => 'Attempt any three questions.', 'questions' => [
+                ['type' => 'short', 'marks' => 3, 'text' => 'What is photosynthesis? Write its word equation.', 'text_ur' => 'ضیائی تالیف کیا ہے؟ اس کی لفظی مساوات لکھیں۔', 'lines' => 4],
+                ['type' => 'short', 'marks' => 3, 'text' => 'Name the three states of matter with one example of each.', 'lines' => 4],
+                ['type' => 'short', 'marks' => 3, 'text' => 'Why do we see lightning before we hear thunder?', 'lines' => 4],
+                ['type' => 'matching', 'marks' => 4, 'text' => 'Match column A with column B.', 'pairs' => [['left' => 'Heart', 'right' => 'Breathing'], ['left' => 'Lungs', 'right' => 'Pumps blood'], ['left' => 'Stomach', 'right' => 'Thinking'], ['left' => 'Brain', 'right' => 'Digests food']]],
+            ]],
+            ['title' => 'Section C — Long question', 'title_ur' => 'حصہ سوم — تفصیلی سوال', 'questions' => [
+                ['type' => 'long', 'marks' => 8, 'text' => 'Describe the water cycle. Draw a labelled diagram.', 'text_ur' => 'آبی چکر بیان کریں اور نامزد شکل بنائیں۔', 'lines' => 10],
+            ]],
+        ]]);
+        $qp = new QuestionPaper([
+            'title' => ($class?->name ? $class->name.' ' : '').($subject?->name ?? 'Science').' — Monthly test', 'class_id' => $class?->id, 'subject_id' => $subject?->id, 'exam_id' => $monthly->id,
+            'header' => $c->header(['exam_title' => 'Monthly Test', 'time_allowed' => '1 hour', 'show_logo' => true, 'show_student_fields' => true, 'instructions' => 'Attempt all questions in Sections A and C. Write neatly.', 'instructions_ur' => 'حصہ اول اور سوم کے تمام سوالات حل کریں۔ صاف لکھیں۔']),
+            'content' => $content, 'total_marks' => $total, 'status' => 'draft', 'created_by' => $owner->id, 'updated_by' => $owner->id,
+        ]);
+        $qp->forceFill(['branch_id' => $main->id])->save();
     }
 }

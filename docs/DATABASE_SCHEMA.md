@@ -373,6 +373,16 @@ Previous-absence counts for the marking screen come from one grouped query on `s
 
 ---
 
+## 11b. Examinations (Phase 9, as built)
+
+| Table | Key columns |
+|---|---|
+| `exams` | institution, branch, session, name, type (term/test/monthly/final), start/end date, instructions, published_at/by, soft deletes |
+| `exam_papers` | exam, class, subject, date, start/end time, total_marks, pass_marks (null = pass %), room · unique (exam, class, subject) |
+| `exam_marks` | paper, student, marks (null = not entered), is_absent, remark, entered_by · unique (paper, student) |
+| `exam_results` | exam, student, class, section, obtained, total, percentage, grade, result (pass/fail/incomplete), failed_subjects, position_class, position_section, subjects JSON, attendance JSON, remarks, calculated_at · unique (exam, student) |
+| `question_papers` | institution, branch, title, class, subject, exam, header JSON, content JSON (sections → questions), total_marks, status (draft/final), created_by/updated_by, soft deletes |
+
 ## 12. Optional modules *(T)*
 
 | Module | Tables |

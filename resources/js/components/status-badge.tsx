@@ -43,6 +43,13 @@ const map: Record<string, [string, keyof typeof tones]> = {
     cancelled: ['Cancelled', 'neutral'],
     reversed: ['Reversed', 'danger'],
     valid: ['Valid', 'success'],
+    // exams
+    draft: ['Draft', 'warning'],
+    final: ['Final', 'success'],
+    published: ['Published', 'success'],
+    pass: ['Pass', 'success'],
+    fail: ['Fail', 'danger'],
+    incomplete: ['Incomplete', 'neutral'],
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
