@@ -9,6 +9,7 @@ use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Middleware\Api\ApiSubscription;
 use App\Http\Middleware\Api\ApiTenant;
+use App\Http\Middleware\Api\Idempotent;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\EnsurePasswordIsFresh;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -80,6 +81,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'api.tenant' => ApiTenant::class,
             'api.subscription' => ApiSubscription::class,
+            'api.idempotent' => Idempotent::class,
             'active' => EnsureUserIsActive::class,
             'platform' => EnsurePlatformAdmin::class,
             'tenant' => ResolveTenant::class,

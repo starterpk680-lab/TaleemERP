@@ -59,3 +59,19 @@ All of these need a token, the `portal` module and `portal.access` (parents and 
 | GET | `/portal/notices` | Notices for the whole family. Needs `communication`. |
 
 Attachment URLs point to `/api/v1/files/{uuid}` and need the token.
+
+## Endpoints (Phase 3): homework hand-in
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/portal/children/{child}/homework/{homework}/submission` | Hand in (multipart): `body` (text, up to 5000 chars) and/or `files[]` (up to 5; PDF, JPG, PNG, WebP; 8 MB each). Returns `201` the first time, `200` for a later version. |
+| GET | `/portal/children/{child}/homework/{homework}/submission` | The latest hand-in plus its `history` (handed in, returned, handed in again, completed). |
+
+- Each homework in `/homework` and `/summary` now carries `submission_type` (`none`, `text`, `photo`, `document`, `any`), `allow_resubmit`, and `submission` (status, body, files, version, teacher's `feedback`, or `null`).
+- Statuses: `submitted` → teacher marks `completed`, or `returned` with a note → family sends `resubmitted` → … A completed hand-in is closed.
+- If `allow_resubmit` is off, the family can send again only after the teacher returns the work.
+- The homework must be set for the child's own class and section; anything else is **404**.
+- Photos are re-encoded and resized on the server (longest side 1600 px). The app should already shrink them before upload.
+- **Safe retries:** send an `Idempotency-Key` header (8–64 letters, digits, `-` or `_`, e.g. a UUID made once per hand-in). If the same key arrives again (a retry after a dropped connection), the first answer is returned with `Idempotent-Replayed: true` and nothing is created twice. Only successful answers are remembered (for 2 days), so a failed hand-in can be fixed and sent again with the same key.
+- Notifications (teacher on hand-in; family on review) are separate from the status: a failed notification never changes the hand-in.
+- Hand-in files (`purpose = submission`) open only for the school's staff and that child's own family.

@@ -49,6 +49,8 @@ return [
         // purpose => [allowed extensions, max kilobytes]
         'image' => ['extensions' => ['jpg', 'jpeg', 'png', 'webp'], 'max_kb' => 2048],
         'document' => ['extensions' => ['pdf', 'jpg', 'jpeg', 'png'], 'max_kb' => 5120],
+        // Homework hand-ins from parents/students (photos are re-encoded and resized on upload)
+        'submission' => ['extensions' => ['pdf', 'jpg', 'jpeg', 'png', 'webp'], 'max_kb' => 8192],
         'import' => ['extensions' => ['csv', 'xlsx'], 'max_kb' => 10240],
         'logo' => ['extensions' => ['png', 'jpg', 'jpeg', 'webp'], 'max_kb' => 1024],
         // Public website (served from /media/{uuid}, platform files only)

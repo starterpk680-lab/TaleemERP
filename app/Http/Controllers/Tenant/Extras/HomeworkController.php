@@ -13,10 +13,12 @@ use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
 use App\Models\Extras\Homework;
 use App\Models\Extras\HomeworkCheck;
+use App\Models\Extras\HomeworkSubmission;
 use App\Models\StoredFile;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Communication\NotificationService;
+use App\Modules\Homework\SubmissionService;
 use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,7 +67,7 @@ class HomeworkController extends Controller
         $mine = $this->myClassIds($u, $session);
         $classes = SchoolClass::query()->ordered()->where('status', 'active')->when($mine !== null, fn ($q) => $q->whereIn('id', $mine))->with('sections:id,class_id,name')->get(['id', 'name']);
         $from = $request->query('from') ?: LocalDate::today()->subDays(14)->toDateString();
-        $q = Homework::query()->with(['schoolClass:id,name', 'section:id,name', 'subject:id,name', 'author:id,name'])->withCount(['checks as done_count' => fn ($x) => $x->whereIn('status', ['done', 'late'])])
+        $q = Homework::query()->with(['schoolClass:id,name', 'section:id,name', 'subject:id,name', 'author:id,name'])->withCount(['checks as done_count' => fn ($x) => $x->whereIn('status', ['done', 'late']), 'submissions as waiting_count' => fn ($x) => $x->whereIn('status', [HomeworkSubmission::SUBMITTED, HomeworkSubmission::RESUBMITTED])])
             ->where('due_on', '>=', $from)
             ->when($mine !== null, fn ($x) => $x->where(fn ($y) => $y->whereIn('class_id', $mine)->orWhere('created_by', $u->id)))
             ->when($request->integer('class'), fn ($x, $c) => $x->where('class_id', $c))
@@ -75,11 +77,13 @@ class HomeworkController extends Controller
             'homework' => $q->paginate(30)->withQueryString()->through(fn (Homework $h) => [
                 'id' => $h->id, 'title' => $h->title, 'description' => $h->description, 'class_id' => $h->class_id, 'section_id' => $h->section_id, 'subject_id' => $h->subject_id,
                 'class' => $h->schoolClass?->name, 'section' => $h->section?->name, 'subject' => $h->subject?->name,
-                'assigned_on' => $h->assigned_on->toDateString(), 'due_on' => $h->due_on->toDateString(), 'author' => $h->author?->name, 'done' => $h->done_count,
+                'assigned_on' => $h->assigned_on->toDateString(), 'due_on' => $h->due_on->toDateString(), 'author' => $h->author?->name, 'done' => $h->done_count, 'waiting' => $h->waiting_count,
+                'submission_type' => $h->submission_type ?: 'none', 'allow_resubmit' => (bool) $h->allow_resubmit,
                 'attachments' => $this->files($h->attachments ?? []), 'can_manage' => $this->canManage($u, $h),
             ]),
             'classes' => $classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'sections' => $c->sections->map->only(['id', 'name'])]),
             'subjects' => Subject::query()->orderBy('name')->get(['id', 'name']),
+            'submissionTypes' => collect(Homework::SUBMISSION_TYPES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'filters' => ['class' => $request->integer('class') ?: null, 'from' => $from],
             'today' => LocalDate::today()->toDateString(),
             'can' => ['create' => $u->is_owner || $u->hasPermission('homework.create'), 'delete' => $u->is_owner || $u->hasPermission('homework.delete')],
@@ -100,6 +104,8 @@ class HomeworkController extends Controller
             $limits->assertCanStore($this->tenant->require(), $f->getSize(), 'files');
             $uuids[] = $files->store($f, 'document', 'files')->uuid;
         }
+        $data['submission_type'] ??= 'none';
+        $data['allow_resubmit'] = (bool) ($data['allow_resubmit'] ?? true);
         $h = Homework::query()->create(collect($data)->except('files')->all() + ['session_id' => $session->id, 'attachments' => $uuids, 'created_by' => $request->user()->id]);
         $n = $notifications->notify($notifications->portalUserIds(null, [$h->class_id], true, true), 'homework', 'Homework: '.$h->title, 'Due '.$h->due_on->format('d M').' · '.($h->subject?->name ?? $h->schoolClass?->name), route('tenant.portal', ['institution' => $this->tenant->require()->slug]));
         $this->toast('Homework set.'.($n ? " {$n} students/parents notified in the app." : ''));
@@ -112,6 +118,8 @@ class HomeworkController extends Controller
         abort_unless($this->canManage($request->user(), $homework), 403);
         $data = $this->validated($request, true);
         $this->assertClass($request->user(), $data['class_id'], $data['section_id'] ?? null, AcademicSession::current());
+        $data['submission_type'] ??= $homework->submission_type;
+        $data['allow_resubmit'] = array_key_exists('allow_resubmit', $data) && $data['allow_resubmit'] !== null ? (bool) $data['allow_resubmit'] : $homework->allow_resubmit;
         $homework->update($data);
         $this->toast('Homework updated.');
 
@@ -128,7 +136,7 @@ class HomeworkController extends Controller
     }
 
     /** Who did it: roster with done / late / not done. */
-    public function check(Request $request, Homework $homework): Response
+    public function check(Request $request, Homework $homework, SubmissionService $submissions): Response
     {
         $u = $request->user();
         $mine = $this->myClassIds($u, AcademicSession::current());
@@ -140,10 +148,15 @@ class HomeworkController extends Controller
             ->filter(fn ($e) => $e->student && $e->student->status === 'active')
             ->sortBy(fn ($e) => sprintf('%s|%06d|%s', $e->section?->name, $e->roll_no ?? 999999, $e->student->name))->values();
         $checks = HomeworkCheck::query()->where('homework_id', $homework->id)->get()->keyBy('student_id');
+        $subs = HomeworkSubmission::query()->where('homework_id', $homework->id)->with(['events.user:id,name', 'submitter:id,name'])->get()->keyBy('student_id');
+        $subFiles = $submissions->filesFor($subs->values()->flatMap(fn ($x) => $x->events->concat([$x])));
 
         return Inertia::render('tenant/homework/check', [
-            'homework' => ['id' => $homework->id, 'title' => $homework->title, 'description' => $homework->description, 'class' => $homework->schoolClass?->name, 'section' => $homework->section?->name, 'subject' => $homework->subject?->name, 'due_on' => $homework->due_on->toDateString(), 'attachments' => $this->files($homework->attachments ?? [])],
-            'students' => $roster->map(fn ($e) => ['id' => $e->student_id, 'name' => $e->student->name, 'roll_no' => $e->roll_no, 'section' => $e->section?->name, 'status' => $checks->get($e->student_id)?->status, 'remark' => $checks->get($e->student_id)?->remark]),
+            'homework' => ['id' => $homework->id, 'title' => $homework->title, 'description' => $homework->description, 'class' => $homework->schoolClass?->name, 'section' => $homework->section?->name, 'subject' => $homework->subject?->name, 'due_on' => $homework->due_on->toDateString(), 'attachments' => $this->files($homework->attachments ?? []), 'submission_type' => $homework->submission_type ?: 'none'],
+            'students' => $roster->map(fn ($e) => ['id' => $e->student_id, 'name' => $e->student->name, 'roll_no' => $e->roll_no, 'section' => $e->section?->name, 'status' => $checks->get($e->student_id)?->status, 'remark' => $checks->get($e->student_id)?->remark,
+                'submission' => $this->submissionRow($subs->get($e->student_id), $subFiles)]),
+            'submissionType' => $homework->submission_type ?: 'none',
+            'submissionCounts' => ['waiting' => $subs->filter->awaitingReview()->count(), 'returned' => $subs->where('status', HomeworkSubmission::RETURNED)->count(), 'completed' => $subs->where('status', HomeworkSubmission::COMPLETED)->count(), 'total' => $subs->count()],
             'canCheck' => $u->is_owner || $u->hasAnyPermission(['homework.create', 'homework.edit']),
         ]);
     }
@@ -175,6 +188,38 @@ class HomeworkController extends Controller
         return back();
     }
 
+    /** Teacher accepts a hand-in (complete) or sends it back with a note (return). */
+    public function review(Request $request, HomeworkSubmission $submission, SubmissionService $submissions): RedirectResponse
+    {
+        $u = $request->user();
+        $homework = $submission->homework;
+        abort_unless($homework, 404);
+        $mine = $this->myClassIds($u, AcademicSession::current());
+        abort_unless($mine === null || $mine->contains($homework->class_id) || $homework->created_by === $u->id, 403);
+        $data = $request->validate(['action' => ['required', Rule::in(['complete', 'return'])], 'feedback' => ['nullable', 'string', 'max:1000']]);
+        $submissions->review($submission, $u, $data['action'], $data['feedback'] ?? null);
+        $this->toast($data['action'] === 'complete' ? 'Marked complete. The family has been told.' : 'Returned for correction. The family has been told.');
+
+        return back();
+    }
+
+    private function submissionRow(?HomeworkSubmission $s, array $files): ?array
+    {
+        if (! $s) {
+            return null;
+        }
+        $file = fn ($u) => isset($files[$u]) ? ['name' => $files[$u]->original_name, 'url' => route('files.show', ['uuid' => $u]), 'mime' => $files[$u]->mime] : null;
+
+        return [
+            'id' => $s->id, 'status' => $s->status, 'status_label' => HomeworkSubmission::LABELS[$s->status] ?? $s->status,
+            'body' => $s->body, 'version' => $s->version, 'by' => $s->submitter?->name,
+            'submitted_at' => $s->submitted_at?->toIso8601String(), 'late' => $s->submitted_at && LocalDate::of($s->submitted_at)->greaterThan($s->homework?->due_on ?? now()),
+            'feedback' => $s->feedback,
+            'attachments' => collect($s->attachments ?? [])->map($file)->filter()->values(),
+            'history' => $s->events->map(fn ($e) => ['action' => $e->action, 'by' => $e->user?->name, 'note' => $e->note, 'at' => $e->created_at?->toIso8601String(), 'attachments' => collect($e->attachments ?? [])->map($file)->filter()->values()])->values(),
+        ];
+    }
+
     private function assertClass(User $u, int $classId, ?int $sectionId, ?AcademicSession $session): void
     {
         abort_unless(SchoolClass::query()->whereKey($classId)->exists(), 404);
@@ -204,6 +249,8 @@ class HomeworkController extends Controller
             'assigned_on' => ['required', 'date_format:Y-m-d'],
             'due_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:assigned_on'],
             'files' => [$update ? 'prohibited' : 'nullable', 'array', 'max:3'], 'files.*' => ['file', 'max:5120'],
+            'submission_type' => ['nullable', Rule::in(array_keys(Homework::SUBMISSION_TYPES))],
+            'allow_resubmit' => ['nullable', 'boolean'],
         ]);
     }
 }
