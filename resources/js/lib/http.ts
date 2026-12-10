@@ -35,3 +35,26 @@ export async function uploadFile<T = { uuid: string; url: string }>(url: string,
     }
     return res.json() as Promise<T>;
 }
+
+/** Send JSON (autosave endpoints). Throws HttpError with the first validation message. */
+export async function sendJson<T = unknown>(url: string, method: 'POST' | 'PUT', data: unknown): Promise<T> {
+    const res = await fetch(url, {
+        method,
+        body: JSON.stringify(data),
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    if (!res.ok) {
+        let message = res.status === 419 ? 'Your session expired. Reload the page and sign in again.' : res.status === 403 ? 'You are not allowed to do this.' : 'Could not save. Check your connection and try again.';
+        let errors: Record<string, string[]> = {};
+        try {
+            const json = await res.json();
+            errors = json.errors ?? {};
+            message = (Object.values(errors)[0] as string[] | undefined)?.[0] ?? json.message ?? message;
+        } catch {
+            /* not JSON */
+        }
+        throw Object.assign(new HttpError(message, res.status), { errors });
+    }
+    return res.json() as Promise<T>;
+}

@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { FileQuestion, NotebookPen, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -100,6 +100,13 @@ export function tenantNav(slug: string): NavGroup[] {
                 { title: 'Student attendance', href: t('attendance'), icon: ClipboardCheck, can: ['attendance.view', 'attendance.mark', 'attendance.mark_all'], module: 'attendance', prefix: true },
                 { title: 'Staff attendance', href: t('attendance/staff'), icon: UserCheck, can: ['staff_attendance.view', 'staff_attendance.mark'], module: 'attendance' },
                 { title: 'Attendance reports', href: t('attendance/reports'), icon: BarChart3, can: ['attendance.reports', 'staff_attendance.view'], module: 'attendance' },
+            ],
+        },
+        {
+            label: 'Examinations',
+            items: [
+                { title: 'Exams & marks', href: t('exams'), icon: NotebookPen, can: ['exams.view', 'marks.enter', 'marks.enter_all', 'results.calculate', 'report_cards.print'], module: 'exams', prefix: true },
+                { title: 'Question papers', href: t('question-papers'), icon: FileQuestion, can: ['question_papers.view'], module: 'exams', prefix: true },
             ],
         },
         {

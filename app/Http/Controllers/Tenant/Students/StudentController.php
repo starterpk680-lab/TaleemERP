@@ -13,6 +13,7 @@ use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Attendance\StudentAttendance;
+use App\Models\Exams\ExamResult;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Fees\FeePayment;
@@ -144,6 +145,7 @@ class StudentController extends Controller
             'feeHeads' => $hasFees ? app(FeeProfileService::class)->heads() : [],
             'ledger' => $hasFees && ($u->is_owner || $u->hasPermission('fees.view')) ? $this->ledger($student) : null,
             'attendance' => $this->attendanceSummary($request, $student),
+            'results' => $this->resultHistory($request, $student),
             'history' => $student->history()->with('user:id,name')->get()->map(fn ($h) => ['id' => $h->id, 'action' => $h->action, 'details' => $h->details, 'reason' => $h->reason, 'effective_on' => $h->effective_on?->toDateString(), 'by' => $h->user?->name]),
             'classes' => $this->classOptions(),
             'transferBranches' => $this->transferTargets(),
@@ -307,6 +309,25 @@ class StudentController extends Controller
     }
 
     /** Session attendance for the profile tab: totals, per month, recent absences. */
+    /** Exam results across sessions (Examinations module). */
+    private function resultHistory(Request $request, Student $student): ?array
+    {
+        $u = $request->user();
+        if (! $this->tenant->require()->hasModule('exams') || ! ($u->is_owner || $u->hasAnyPermission(['exams.view', 'results.calculate', 'report_cards.print']))) {
+            return null;
+        }
+
+        return ExamResult::query()->where('student_id', $student->id)
+            ->with(['exam' => fn ($q) => $q->withoutGlobalScope('branch')->with('session:id,name')])
+            ->get()->filter(fn ($r) => $r->exam !== null)
+            ->sortByDesc(fn ($r) => ($r->exam->start_date?->toDateString() ?? '').sprintf('%010d', $r->exam_id))->values()
+            ->map(fn ($r) => [
+                'exam_id' => $r->exam_id, 'exam' => $r->exam->name, 'session' => $r->exam->session?->name, 'date' => $r->exam->start_date?->toDateString(),
+                'published' => $r->exam->isPublished(), 'obtained' => $r->obtained, 'total' => $r->total, 'percentage' => $r->percentage, 'grade' => $r->grade,
+                'result' => $r->result, 'position' => $r->position_class, 'branch_match' => (int) $r->exam->branch_id === (int) $student->branch_id,
+            ])->all();
+    }
+
     private function attendanceSummary(Request $request, Student $student): ?array
     {
         $institution = $this->tenant->require();

@@ -51,6 +51,8 @@ class InstitutionSettings
                     ['grade' => 'A+', 'min' => 90], ['grade' => 'A', 'min' => 80], ['grade' => 'B', 'min' => 70],
                     ['grade' => 'C', 'min' => 60], ['grade' => 'D', 'min' => 50], ['grade' => 'E', 'min' => 40], ['grade' => 'F', 'min' => 0],
                 ],
+                'fail_rule' => 'any_subject',   // any_subject | percentage
+                'position_pass_only' => true,   // positions only for students who passed
             ],
             'attendance' => [
                 'lock_after_submit' => true,
@@ -105,6 +107,8 @@ class InstitutionSettings
             ],
             'grading' => [
                 'pass_percentage' => ['required', 'integer', 'between:1,100'],
+                'fail_rule' => ['sometimes', 'required', 'in:any_subject,percentage'],
+                'position_pass_only' => ['sometimes', 'boolean'],
                 'scale' => ['required', 'array', 'min:2', 'max:15'],
                 'scale.*.grade' => ['required', 'string', 'max:5', 'distinct'],
                 'scale.*.min' => ['required', 'integer', 'between:0,100', 'distinct'],

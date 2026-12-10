@@ -20,6 +20,10 @@ use App\Http\Controllers\Tenant\BranchSwitchController;
 use App\Http\Controllers\Tenant\BrandingController as TenantBrandingController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\EmployeeController;
+use App\Http\Controllers\Tenant\Exams\ExamController;
+use App\Http\Controllers\Tenant\Exams\MarksController;
+use App\Http\Controllers\Tenant\Exams\QuestionPaperController;
+use App\Http\Controllers\Tenant\Exams\ResultController;
 use App\Http\Controllers\Tenant\Fees\CollectionController;
 use App\Http\Controllers\Tenant\Fees\InvoiceController;
 use App\Http\Controllers\Tenant\Fees\ScholarshipController;
@@ -275,6 +279,45 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/types', [LeaveController::class, 'saveType'])->middleware('permission:leave.approve')->name('types.store');
                 Route::put('/types/{type}', [LeaveController::class, 'saveType'])->middleware('permission:leave.approve')->whereNumber('type')->name('types.update');
                 Route::get('/payslips/{payslip}', [PayrollController::class, 'mine'])->middleware('permission:leave.apply|leave.view|payroll.view')->whereNumber('payslip')->name('my-payslip');
+            });
+        });
+
+        // ---- Phase 9: examinations & question papers
+        Route::middleware('module:exams')->group(function () {
+            Route::prefix('exams')->name('exams.')->group(function () {
+                $any = 'permission:exams.view|marks.enter|marks.enter_all|results.calculate|report_cards.print';
+                Route::get('/', [ExamController::class, 'index'])->middleware($any)->name('index');
+                Route::post('/', [ExamController::class, 'store'])->middleware('permission:exams.create')->name('store');
+                Route::get('/{exam}', [ExamController::class, 'show'])->middleware($any)->whereNumber('exam')->name('show');
+                Route::put('/{exam}', [ExamController::class, 'update'])->middleware('permission:exams.edit')->whereNumber('exam')->name('update');
+                Route::delete('/{exam}', [ExamController::class, 'destroy'])->middleware('permission:exams.delete')->whereNumber('exam')->name('destroy');
+                Route::post('/{exam}/classes', [ExamController::class, 'addClasses'])->middleware('permission:exams.edit')->whereNumber('exam')->name('classes');
+                Route::post('/{exam}/papers', [ExamController::class, 'storePaper'])->middleware('permission:exams.edit')->whereNumber('exam')->name('papers.store');
+                Route::put('/{exam}/papers/{paper}', [ExamController::class, 'updatePaper'])->middleware('permission:exams.edit')->whereNumber(['exam', 'paper'])->name('papers.update');
+                Route::delete('/{exam}/papers/{paper}', [ExamController::class, 'destroyPaper'])->middleware('permission:exams.edit')->whereNumber(['exam', 'paper'])->name('papers.destroy');
+                Route::get('/{exam}/date-sheet', [ExamController::class, 'dateSheet'])->middleware($any)->whereNumber('exam')->name('date-sheet');
+                Route::post('/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:results.publish')->whereNumber('exam')->name('publish');
+                Route::post('/{exam}/unpublish', [ExamController::class, 'unpublish'])->middleware('permission:results.publish')->whereNumber('exam')->name('unpublish');
+
+                Route::get('/{exam}/papers/{paper}/marks', [MarksController::class, 'sheet'])->middleware('permission:marks.enter|marks.enter_all')->whereNumber(['exam', 'paper'])->name('marks');
+                Route::post('/{exam}/papers/{paper}/marks', [MarksController::class, 'save'])->middleware(['permission:marks.enter|marks.enter_all', 'throttle:120,1'])->whereNumber(['exam', 'paper'])->name('marks.save');
+
+                Route::get('/{exam}/results', [ResultController::class, 'index'])->middleware('permission:results.calculate|results.publish|report_cards.print|marks.enter|marks.enter_all')->whereNumber('exam')->name('results');
+                Route::post('/{exam}/results/calculate', [ResultController::class, 'calculate'])->middleware('permission:results.calculate')->whereNumber('exam')->name('results.calculate');
+                Route::post('/{exam}/results/remarks', [ResultController::class, 'remarks'])->middleware('permission:results.calculate|marks.enter|marks.enter_all')->whereNumber('exam')->name('results.remarks');
+                Route::get('/{exam}/results/export', [ResultController::class, 'export'])->middleware('permission:results.calculate|results.publish|report_cards.print')->whereNumber('exam')->name('results.export');
+                Route::get('/{exam}/report-cards', [ResultController::class, 'reportCards'])->middleware('permission:report_cards.print')->whereNumber('exam')->name('report-cards');
+            });
+
+            Route::prefix('question-papers')->name('question-papers.')->group(function () {
+                Route::get('/', [QuestionPaperController::class, 'index'])->middleware('permission:question_papers.view')->name('index');
+                Route::post('/', [QuestionPaperController::class, 'store'])->middleware('permission:question_papers.create')->name('store');
+                Route::post('/images', [QuestionPaperController::class, 'uploadImage'])->middleware(['permission:question_papers.create|question_papers.edit', 'throttle:30,1'])->name('images');
+                Route::get('/{paper}', [QuestionPaperController::class, 'edit'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('edit');
+                Route::put('/{paper}', [QuestionPaperController::class, 'update'])->middleware(['permission:question_papers.edit', 'throttle:60,1'])->whereNumber('paper')->name('update');
+                Route::post('/{paper}/duplicate', [QuestionPaperController::class, 'duplicate'])->middleware('permission:question_papers.create')->whereNumber('paper')->name('duplicate');
+                Route::delete('/{paper}', [QuestionPaperController::class, 'destroy'])->middleware('permission:question_papers.delete')->whereNumber('paper')->name('destroy');
+                Route::get('/{paper}/print', [QuestionPaperController::class, 'print'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('print');
             });
         });
 

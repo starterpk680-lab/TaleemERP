@@ -14,6 +14,13 @@
 @import '@fontsource/poppins/600.css';
 @import '@fontsource/poppins/700.css';
 
+/* Urdu (Nastaliq) for question papers — bundled in public/fonts (SIL OFL). Downloaded only where used. */
+@font-face {
+    font-family: 'Noto Nastaliq Urdu';
+    src: url('/fonts/noto-nastaliq-urdu.woff2') format('woff2');
+    font-display: swap;
+}
+
 @source '../views';
 @source '../js';
 
@@ -296,3 +303,10 @@
     border-color: transparent;
 }
 
+
+@utility font-urdu {
+    font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
+    line-height: 2.2;
+    direction: rtl;
+    text-align: right;
+}

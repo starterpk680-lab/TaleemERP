@@ -1,0 +1,210 @@
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AlertCircle, Check, CloudOff, Loader2, Lock, MessageSquareText } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { NativeSelect } from '@/components/form/native-select';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { formatDate } from '@/lib/format';
+import { sendJson, type HttpError } from '@/lib/http';
+import { useBreadcrumbs } from '@/lib/page-meta';
+import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
+
+type Student = { id: number; name: string; admission_no: string; roll_no: number | null; section: string | null; marks: number | null; is_absent: boolean; remark: string | null };
+type Props = {
+    exam: { id: number; name: string; published: boolean };
+    paper: { id: number; class: string | null; subject: string | null; total_marks: number; pass_marks: number; date: string | null };
+    students: Student[];
+    papers: { id: number; label: string }[];
+};
+type Row = { marks: string; is_absent: boolean; remark: string };
+type Status = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
+
+const toRow = (s: Student): Row => ({ marks: s.marks === null ? '' : String(Number(s.marks)), is_absent: s.is_absent, remark: s.remark ?? '' });
+
+export default function MarksEntry({ exam, paper, students, papers }: Props) {
+    const slug = usePage().props.tenant?.slug ?? '';
+    const examUrl = tenantUrl(slug, `exams/${exam.id}`);
+    const saveUrl = `${examUrl}/papers/${paper.id}/marks`;
+    useBreadcrumbs([{ title: 'Exams', href: tenantUrl(slug, 'exams') }, { title: exam.name, href: examUrl }, { title: `${paper.class} · ${paper.subject}` }]);
+    const locked = exam.published;
+
+    const [rows, setRows] = useState<Record<number, Row>>(() => Object.fromEntries(students.map((s) => [s.id, toRow(s)])));
+    const [status, setStatus] = useState<Status>('idle');
+    const [error, setError] = useState<string | null>(null);
+    const [savedAt, setSavedAt] = useState<string | null>(null);
+    const [showRemarks, setShowRemarks] = useState(() => students.some((s) => s.remark));
+    const dirty = useRef<Set<number>>(new Set());
+    const inputs = useRef<(HTMLInputElement | null)[]>([]);
+    const timer = useRef<number | null>(null);
+    const saving = useRef(false);
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+
+    const invalid = useCallback((r: Row) => {
+        if (r.is_absent || r.marks.trim() === '') return null;
+        const n = Number(r.marks);
+        if (!Number.isFinite(n)) return 'Not a number';
+        if (n < 0 || n > paper.total_marks) return `0–${Number(paper.total_marks)}`;
+        return null;
+    }, [paper.total_marks]);
+
+    const flush = useCallback(async () => {
+        if (saving.current || locked) return;
+        const ids = [...dirty.current].filter((id) => !invalid(rowsRef.current[id]));
+        if (!ids.length) {
+            setStatus(dirty.current.size ? 'error' : 'saved');
+            if (dirty.current.size) setError('Fix the highlighted marks — they are not saved yet.');
+            return;
+        }
+        saving.current = true;
+        setStatus('saving');
+        ids.forEach((id) => dirty.current.delete(id));
+        try {
+            const r = await sendJson<{ at: string }>(saveUrl, 'POST', { entries: ids.map((id) => ({ student_id: id, marks: rowsRef.current[id].is_absent ? null : rowsRef.current[id].marks.trim() === '' ? null : rowsRef.current[id].marks.trim(), is_absent: rowsRef.current[id].is_absent, remark: rowsRef.current[id].remark.trim() || null })) });
+            setSavedAt(r.at);
+            setError(null);
+            setStatus(dirty.current.size ? 'dirty' : 'saved');
+        } catch (e) {
+            ids.forEach((id) => dirty.current.add(id));
+            setError((e as HttpError).message);
+            setStatus('error');
+        } finally {
+            saving.current = false;
+            if (dirty.current.size && !timer.current) timer.current = window.setTimeout(() => { timer.current = null; void flush(); }, 1500);
+        }
+    }, [saveUrl, invalid, locked]);
+
+    const update = (id: number, patch: Partial<Row>) => {
+        if (locked) return;
+        setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
+        dirty.current.add(id);
+        setStatus('dirty');
+        if (timer.current) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => { timer.current = null; void flush(); }, 900);
+    };
+
+    // Warn before leaving with unsaved marks; save when the tab is hidden.
+    useEffect(() => {
+        const before = (e: BeforeUnloadEvent) => { if (dirty.current.size) { e.preventDefault(); } };
+        const hide = () => { if (document.visibilityState === 'hidden' && dirty.current.size) void flush(); };
+        window.addEventListener('beforeunload', before);
+        document.addEventListener('visibilitychange', hide);
+        const off = router.on('before', (ev) => {
+            if (dirty.current.size && ev.detail.visit.method === 'get' && !window.confirm('Some marks are not saved yet. Leave anyway?')) return false;
+        });
+        return () => { window.removeEventListener('beforeunload', before); document.removeEventListener('visibilitychange', hide); off(); };
+    }, [flush]);
+
+    const focus = (i: number) => {
+        const el = inputs.current[Math.max(0, Math.min(students.length - 1, i))];
+        el?.focus();
+        el?.select();
+    };
+    const onKey = (e: KeyboardEvent<HTMLInputElement>, i: number, s: Student) => {
+        if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); focus(i + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); focus(i - 1); }
+        else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); update(s.id, { is_absent: !rows[s.id].is_absent, marks: '' }); }
+    };
+
+    const stats = useMemo(() => {
+        const vals = students.map((s) => rows[s.id]).filter((r) => !r.is_absent && r.marks.trim() !== '' && !invalid(r)).map((r) => Number(r.marks));
+        const absent = students.filter((s) => rows[s.id].is_absent).length;
+        return { entered: vals.length + absent, absent, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null, max: vals.length ? Math.max(...vals) : null, passed: vals.filter((v) => v >= paper.pass_marks).length };
+    }, [rows, students, invalid, paper.pass_marks]);
+
+    const statusEl = {
+        idle: null,
+        dirty: <span className="text-muted-foreground">Unsaved changes…</span>,
+        saving: <span className="flex items-center gap-1 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Saving…</span>,
+        saved: <span className="flex items-center gap-1 text-success"><Check className="size-3.5" /> All changes saved{savedAt ? ` · ${new Date(savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</span>,
+        error: <span className="flex items-center gap-1 text-destructive"><CloudOff className="size-3.5" /> Not saved</span>,
+    }[status];
+
+    return (
+        <>
+            <Head title={`Marks · ${paper.class} · ${paper.subject}`} />
+            <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h1 className="text-h2 font-semibold">{paper.subject} <span className="text-muted-foreground">· {paper.class}</span></h1>
+                        <p className="text-small text-muted-foreground">{exam.name}{paper.date ? ` · ${formatDate(paper.date)}` : ''} · out of <b className="text-foreground">{Number(paper.total_marks)}</b> · pass {Number(paper.pass_marks)}</p>
+                    </div>
+                    {papers.length > 1 && (
+                        <NativeSelect aria-label="Switch paper" className="w-full sm:w-64" value={paper.id} onChange={(e) => router.get(`${examUrl}/papers/${e.target.value}/marks`)}>
+                            {papers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                        </NativeSelect>
+                    )}
+                </div>
+
+                {locked ? (
+                    <Alert><Lock /><AlertDescription>Results are published, so these marks are locked.</AlertDescription></Alert>
+                ) : (
+                    <p className="hidden text-small text-muted-foreground sm:block">Type marks and press <kbd className="rounded border px-1">Enter</kbd> or <kbd className="rounded border px-1">↓</kbd> for the next student. Press <kbd className="rounded border px-1">A</kbd> to mark absent. Changes save automatically.</p>
+                )}
+                {error && <Alert variant="destructive"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
+
+                <div className="sticky top-14 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/95 px-3 py-2 text-small backdrop-blur">
+                    <span className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                        <span><b>{stats.entered}</b>/{students.length} entered</span>
+                        {stats.absent > 0 && <span>{stats.absent} absent</span>}
+                        {stats.avg !== null && <span>avg {stats.avg.toFixed(1)}</span>}
+                        {stats.max !== null && <span>highest {stats.max}</span>}
+                        {stats.entered > 0 && <span>{stats.passed} passed</span>}
+                    </span>
+                    <span className="flex items-center gap-3">
+                        {statusEl}
+                        {!locked && (status === 'dirty' || status === 'error') && <Button size="sm" variant="outline" onClick={() => void flush()}>Save now</Button>}
+                        <Button size="sm" variant="ghost" onClick={() => setShowRemarks((v) => !v)}><MessageSquareText /> {showRemarks ? 'Hide' : 'Remarks'}</Button>
+                    </span>
+                </div>
+
+                {students.length === 0 ? (
+                    <p className="rounded-lg border p-6 text-center text-muted-foreground">No active students are enrolled in {paper.class} for this session.</p>
+                ) : (
+                    <div className="overflow-hidden rounded-lg border">
+                        <table className="w-full text-small">
+                            <thead className="border-b bg-muted/40 text-left text-muted-foreground">
+                                <tr><th className="w-12 px-3 py-2 font-medium">Roll</th><th className="px-3 py-2 font-medium">Student</th><th className="w-28 px-3 py-2 font-medium">Marks</th><th className="w-20 px-2 py-2 text-center font-medium">Absent</th>{showRemarks && <th className="hidden px-3 py-2 font-medium md:table-cell">Remark</th>}</tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {students.map((s, i) => {
+                                    const r = rows[s.id];
+                                    const bad = invalid(r);
+                                    const fail = !bad && !r.is_absent && r.marks.trim() !== '' && Number(r.marks) < paper.pass_marks;
+                                    return (
+                                        <tr key={s.id} className={cn(r.is_absent && 'bg-muted/40')}>
+                                            <td className="px-3 py-1.5 tabular-nums text-muted-foreground">{s.roll_no ?? '—'}</td>
+                                            <td className="px-3 py-1.5"><span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.admission_no}{s.section ? ` · ${s.section}` : ''}</span>
+                                                {showRemarks && <Input className="mt-1 h-8 md:hidden" placeholder="Remark" value={r.remark} maxLength={150} disabled={locked} onChange={(e) => update(s.id, { remark: e.target.value })} />}
+                                            </td>
+                                            <td className="px-3 py-1.5">
+                                                <Input ref={(el) => { inputs.current[i] = el; }} aria-label={`Marks for ${s.name}`} aria-invalid={!!bad} inputMode="decimal" autoComplete="off"
+                                                    className={cn('h-9 w-20 text-right tabular-nums', bad && 'border-destructive focus-visible:ring-destructive/30', fail && 'text-destructive')}
+                                                    value={r.is_absent ? '' : r.marks} placeholder={r.is_absent ? 'Abs' : ''} disabled={locked || r.is_absent}
+                                                    onChange={(e) => update(s.id, { marks: e.target.value.replace(/[^0-9.]/g, '') })} onKeyDown={(e) => onKey(e, i, s)} onFocus={(e) => e.target.select()} />
+                                                {bad && <span className="mt-0.5 block text-xs text-destructive">{bad}</span>}
+                                            </td>
+                                            <td className="px-2 py-1.5 text-center">
+                                                <button type="button" disabled={locked} aria-pressed={r.is_absent} aria-label={`${s.name} absent`}
+                                                    className={cn('h-8 w-12 rounded-md border text-xs font-medium transition-colors disabled:opacity-60', r.is_absent ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'text-muted-foreground hover:bg-muted')}
+                                                    onClick={() => { update(s.id, { is_absent: !r.is_absent, marks: '' }); if (r.is_absent) setTimeout(() => focus(i), 0); }}>
+                                                    {r.is_absent ? 'Abs' : 'A'}
+                                                </button>
+                                            </td>
+                                            {showRemarks && <td className="hidden px-3 py-1.5 md:table-cell"><Input className="h-9" placeholder="Optional" value={r.remark} maxLength={150} disabled={locked} onChange={(e) => update(s.id, { remark: e.target.value })} /></td>}
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+                <div className="flex justify-between">
+                    <Button variant="outline" asChild><Link href={examUrl}>Back to exam</Link></Button>
+                </div>
+            </div>
+        </>
+    );
+}
