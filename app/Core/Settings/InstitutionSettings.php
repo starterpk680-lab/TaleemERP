@@ -40,6 +40,10 @@ class InstitutionSettings
                 'late_fee_type' => 'none', // none | fixed | per_day
                 'late_fee_amount' => 0,
                 'late_fee_max' => 0,
+                'grace_days' => 0,
+                'invoice_prefix' => 'INV-',
+                'expense_approval' => false,
+                'message_template' => 'Dear {guardian}, the fee of {student} ({class}) for {months} is Rs {amount}, due on {due_date}. Please pay at the school office. — {school} {school_phone}',
             ],
             'grading' => [
                 'pass_percentage' => 40,
@@ -88,6 +92,10 @@ class InstitutionSettings
                 'late_fee_type' => ['required', Rule::in(['none', 'fixed', 'per_day'])],
                 'late_fee_amount' => ['required', 'numeric', 'min:0', 'max:100000'],
                 'late_fee_max' => ['required', 'numeric', 'min:0', 'max:1000000'],
+                'grace_days' => ['sometimes', 'required', 'integer', 'between:0,60'],
+                'invoice_prefix' => ['sometimes', 'required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\/-]*$/'],
+                'expense_approval' => ['sometimes', 'boolean'],
+                'message_template' => ['sometimes', 'required', 'string', 'max:600'],
             ],
             'grading' => [
                 'pass_percentage' => ['required', 'integer', 'between:1,100'],
@@ -144,7 +152,8 @@ class InstitutionSettings
         }
 
         $settings = $institution->settings ?? [];
-        $settings[$group] = array_replace($defaults, $clean);
+        // Keep stored values for fields this form did not send (e.g. fields added in a later version).
+        $settings[$group] = array_replace($defaults, Arr::only((array) ($settings[$group] ?? []), array_keys($defaults)), $clean);
         $institution->forceFill(['settings' => $settings])->save();
     }
 }

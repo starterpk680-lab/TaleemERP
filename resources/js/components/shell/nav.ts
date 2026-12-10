@@ -1,4 +1,4 @@
-import { ArrowUpCircle, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -78,7 +78,28 @@ export function tenantNav(slug: string): NavGroup[] {
                 { title: 'New admission', href: t('students/create'), icon: UserPlus, can: ['students.create'] },
                 { title: 'Promotion', href: t('students/promotion'), icon: ArrowUpCircle, can: ['students.promote'] },
                 { title: 'Import students', href: t('students/import'), icon: FileSpreadsheet, can: ['students.import'] },
+            ],
+        },
+        {
+            label: 'Fees & accounts',
+            items: [
+                { title: 'Collect fee', href: t('fees/collect'), icon: HandCoins, can: ['fees.collect'], module: 'fees' },
+                { title: 'Invoices', href: t('fees/invoices'), icon: FileText, can: ['fees.view'], module: 'fees', prefix: true },
+                { title: 'Generate fees', href: t('fees/generate'), icon: FilePlus2, can: ['fees.generate'], module: 'fees' },
+                { title: 'Receipts', href: t('fees/payments'), icon: ReceiptText, can: ['fees.view', 'fees.collect'], module: 'fees' },
                 { title: 'Fee structure', href: t('fees/structure'), icon: Receipt, can: ['fees.view', 'fees.structure.edit'], module: 'fees' },
+                { title: 'Expenses', href: t('accounts/expenses'), icon: Wallet, can: ['expenses.view'], module: 'fees' },
+                { title: 'Other income', href: t('accounts/income'), icon: Landmark, can: ['income.view'], module: 'fees' },
+                { title: 'Cashbook', href: t('accounts/cashbook'), icon: BookOpenCheck, can: ['cashbook.view'], module: 'fees' },
+                { title: 'Finance reports', href: t('accounts/reports'), icon: PieChart, can: ['fees.reports', 'accounts.reports'], module: 'fees' },
+            ],
+        },
+        {
+            label: 'Attendance',
+            items: [
+                { title: 'Student attendance', href: t('attendance'), icon: ClipboardCheck, can: ['attendance.view', 'attendance.mark', 'attendance.mark_all'], module: 'attendance', prefix: true },
+                { title: 'Staff attendance', href: t('attendance/staff'), icon: UserCheck, can: ['staff_attendance.view', 'staff_attendance.mark'], module: 'attendance' },
+                { title: 'Attendance reports', href: t('attendance/reports'), icon: BarChart3, can: ['attendance.reports', 'staff_attendance.view'], module: 'attendance' },
             ],
         },
         {

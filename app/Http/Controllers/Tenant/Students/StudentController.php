@@ -12,22 +12,30 @@ use App\Http\Controllers\Controller;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
+use App\Models\Attendance\StudentAttendance;
 use App\Models\Fees\ClassFeeDefault;
+use App\Models\Fees\FeeInvoice;
+use App\Models\Fees\FeePayment;
+use App\Models\Fees\Scholarship;
 use App\Models\Fees\StudentFeeHistory;
 use App\Models\Fees\StudentFeeProfile;
 use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\Students\StudentDocument;
 use App\Models\Students\StudentEnrollment;
+use App\Modules\Attendance\AttendanceService;
 use App\Modules\Students\AdmissionService;
 use App\Modules\Students\FamilyService;
 use App\Modules\Students\FeeProfileService;
 use App\Modules\Students\RollNumbers;
 use App\Modules\Students\StudentLifecycle;
+use App\Support\LocalDate;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -134,6 +142,8 @@ class StudentController extends Controller
                 'old_discount' => $h->old_discount, 'new_discount' => $h->new_discount, 'effective_from' => $h->effective_from?->toDateString(), 'reason' => $h->reason, 'by' => $h->user?->name, 'created_at' => $h->created_at?->toIso8601String(),
             ]) : [],
             'feeHeads' => $hasFees ? app(FeeProfileService::class)->heads() : [],
+            'ledger' => $hasFees && ($u->is_owner || $u->hasPermission('fees.view')) ? $this->ledger($student) : null,
+            'attendance' => $this->attendanceSummary($request, $student),
             'history' => $student->history()->with('user:id,name')->get()->map(fn ($h) => ['id' => $h->id, 'action' => $h->action, 'details' => $h->details, 'reason' => $h->reason, 'effective_on' => $h->effective_on?->toDateString(), 'by' => $h->user?->name]),
             'classes' => $this->classOptions(),
             'transferBranches' => $this->transferTargets(),
@@ -277,6 +287,43 @@ class StudentController extends Controller
     {
         return SchoolClass::query()->ordered()->where('status', 'active')->with('sections:id,class_id,name,capacity')->get()
             ->map(fn (SchoolClass $c) => ['id' => $c->id, 'name' => $c->name, 'level' => $c->numeric_level, 'sections' => $c->sections->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'capacity' => $s->capacity])->values()])->all();
+    }
+
+    /** Invoices, receipts and scholarships for the profile's Fees tab. */
+    private function ledger(Student $student): array
+    {
+        $invoices = FeeInvoice::query()->withoutGlobalScope('branch')->where('student_id', $student->id)->orderByDesc('due_date')->orderByDesc('id')->limit(60)->get();
+        $payments = FeePayment::query()->withoutGlobalScope('branch')->where('student_id', $student->id)->orderByDesc('paid_on')->orderByDesc('id')->limit(40)->get();
+        $u = request()->user();
+
+        return [
+            'balance' => round($invoices->sum(fn ($i) => $i->balance()), 2),
+            'invoices' => $invoices->map(fn ($i) => ['id' => $i->id, 'invoice_no' => $i->invoice_no, 'title' => $i->title, 'due_date' => $i->due_date->toDateString(), 'total' => (float) $i->total, 'paid' => (float) $i->paid, 'balance' => $i->balance(), 'status' => $i->status, 'overdue' => in_array($i->status, ['unpaid', 'partial'], true) && $i->due_date->lt(LocalDate::today())]),
+            'payments' => $payments->map(fn ($p) => ['receipt_no' => $p->receipt_no, 'receipt_group' => $p->receipt_group, 'paid_on' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'discount' => (float) $p->discount, 'method' => FeePayment::METHODS[$p->method] ?? $p->method, 'status' => $p->status]),
+            'scholarships' => Scholarship::query()->whereIn('id', DB::table('student_scholarships')->where('student_id', $student->id)->pluck('scholarship_id'))->get()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'label' => $s->label()]),
+            'availableScholarships' => Scholarship::query()->where('is_active', true)->orderBy('name')->get()->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'label' => $s->label()]),
+            'can' => ['collect' => $u->is_owner || $u->hasPermission('fees.collect'), 'generate' => $u->is_owner || $u->hasPermission('fees.generate'), 'message' => $u->is_owner || $u->hasPermission('fees.message'), 'scholarship' => $u->is_owner || $u->hasAnyPermission(['fees.discount', 'students.fee_profile.edit'])],
+        ];
+    }
+
+    /** Session attendance for the profile tab: totals, per month, recent absences. */
+    private function attendanceSummary(Request $request, Student $student): ?array
+    {
+        $institution = $this->tenant->require();
+        if (! $institution->hasModule('attendance') || ! ($request->user()->is_owner || $request->user()->hasAnyPermission(['attendance.view', 'attendance.reports']))) {
+            return null;
+        }
+        $session = AcademicSession::current();
+        $from = $session?->starts_on ? CarbonImmutable::parse($session->starts_on)->toDateString() : null;
+        $to = $session?->ends_on ? CarbonImmutable::parse($session->ends_on)->toDateString() : null;
+        $records = StudentAttendance::query()->where('student_id', $student->id)->when($from, fn ($q) => $q->whereBetween('date', [$from, $to]))->orderBy('date')->get(['date', 'status', 'remark']);
+
+        return [
+            'session' => $session?->name,
+            'totals' => AttendanceService::totals($records->countBy('status')->all()),
+            'months' => $records->groupBy(fn ($r) => $r->date->format('Y-m'))->map(fn ($rows, $m) => ['month' => $m, ...AttendanceService::totals($rows->countBy('status')->all())])->values(),
+            'recent' => $records->whereIn('status', ['absent', 'leave', 'late'])->sortByDesc('date')->take(15)->map(fn ($r) => ['date' => $r->date->toDateString(), 'status' => $r->status, 'remark' => $r->remark])->values(),
+        ];
     }
 
     /** @return array<int, array<int, float>> class_id => [fee_head_id => amount] */

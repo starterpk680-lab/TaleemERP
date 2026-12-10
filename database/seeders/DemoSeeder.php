@@ -8,17 +8,28 @@ use App\Models\Academics\AcademicSession;
 use App\Models\Academics\ClassSubject;
 use App\Models\Academics\Period;
 use App\Models\Academics\SchoolClass;
+use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
+use App\Models\Accounts\Expense;
+use App\Models\Accounts\ExpenseCategory;
+use App\Models\Accounts\Income;
+use App\Models\Accounts\IncomeCategory;
+use App\Models\Attendance\StaffAttendance;
 use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
+use App\Models\Fees\FeeInvoice;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Attendance\AttendanceService;
+use App\Modules\Fees\InvoiceService;
+use App\Modules\Fees\PaymentService;
 use App\Modules\Platform\Services\InstitutionProvisioner;
 use App\Modules\Students\AdmissionService;
+use App\Support\LocalDate;
 use Illuminate\Database\Seeder;
 
 /**
@@ -77,6 +88,8 @@ class DemoSeeder extends Seeder
 
                 $this->academics($main, $users);
                 $this->students($institution);
+                $this->attendance();
+                $this->fees();
             });
         }
 
@@ -174,5 +187,72 @@ class DemoSeeder extends Seeder
                 ], $owner);
             }
         }
+    }
+
+    /** Local demo only: the last 12 school days of attendance (today left for you to mark). */
+    private function attendance(): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        $service = app(AttendanceService::class);
+        $sections = Section::query()->whereIn('class_id', SchoolClass::query()->pluck('id'))->get();
+        $day = LocalDate::today();
+        $done = 0;
+        mt_srand(42);
+        while ($done < 12) {
+            $day = $day->subDay();
+            if (! $service->isWorkingDay($day)) {
+                continue;
+            }
+            foreach ($sections as $section) {
+                $roster = $service->roster($section, $session, $day);
+                if ($roster->isEmpty()) {
+                    continue;
+                }
+                $marks = [];
+                foreach ($roster as $e) {
+                    $r = mt_rand(1, 100);
+                    $marks[$e->student_id] = ['status' => $r <= 84 ? 'present' : ($r <= 92 ? 'absent' : ($r <= 96 ? 'late' : 'leave'))];
+                }
+                $service->save($section, $session, $day, $marks, $owner);
+            }
+            foreach (Employee::query()->where('status', 'active')->get() as $e) {
+                $r = mt_rand(1, 100);
+                StaffAttendance::query()->create(['employee_id' => $e->id, 'date' => $day->toDateString(), 'status' => $r <= 88 ? 'present' : ($r <= 94 ? 'late' : 'leave'), 'check_in' => $r <= 88 ? '07:50' : '08:20', 'check_out' => '13:40', 'marked_by' => $owner->id]);
+            }
+            $done++;
+        }
+    }
+
+    /** Local demo only: last month (mostly paid) and this month's fees, a few expenses and other income. */
+    private function fees(): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        $session = AcademicSession::current();
+        if (! $owner || ! $session) {
+            return;
+        }
+        $invoices = app(InvoiceService::class);
+        $payments = app(PaymentService::class);
+        $today = LocalDate::today();
+        foreach ([$today->subMonthNoOverflow()->startOfMonth(), $today->startOfMonth()] as $month) {
+            $run = $invoices->createRun(['kind' => 'monthly', 'period' => $month->format('Y-m'), 'title' => 'Monthly fee · '.$month->format('F Y'), 'scope' => 'all', 'issue_date' => $month->toDateString(), 'due_date' => $month->day(10)->toDateString()], $session, $owner);
+            $invoices->processRun($run);
+        }
+        mt_srand(7);
+        $last = $today->subMonthNoOverflow()->format('Y-m');
+        foreach (FeeInvoice::query()->where('period', $last)->get() as $i => $inv) {
+            if (mt_rand(1, 100) <= 80) {
+                $payments->collect([$inv->id => ['amount' => $inv->balance()]], ['paid_on' => $today->subMonthNoOverflow()->day(min(8 + $i % 10, 28))->toDateString(), 'method' => $i % 4 === 0 ? 'jazzcash' : 'cash', 'reference' => $i % 4 === 0 ? 'JC'.(100200 + $i) : null], $owner);
+            }
+        }
+        $cat = fn (string $model, string $name) => $model::query()->firstOrCreate(['name' => $name]);
+        foreach ([['Electricity', 18500, 'LESCO'], ['Stationery', 4200, 'Al-Fatah Stationers'], ['Repairs & maintenance', 6500, 'Plumber']] as $k => [$c, $amt, $payee]) {
+            Expense::query()->create(['category_id' => $cat(ExpenseCategory::class, $c)->id, 'spent_on' => $today->subDays(3 + $k * 4)->toDateString(), 'amount' => $amt, 'payee' => $payee, 'method' => 'cash', 'status' => 'approved', 'created_by' => $owner->id]);
+        }
+        Income::query()->create(['category_id' => $cat(IncomeCategory::class, 'Canteen / tuck shop')->id, 'received_on' => $today->subDays(5)->toDateString(), 'amount' => 15000, 'payer' => 'Canteen contractor', 'method' => 'cash', 'created_by' => $owner->id]);
     }
 }

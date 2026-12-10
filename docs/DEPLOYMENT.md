@@ -135,3 +135,15 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 2. A new PHP package (`openspout/openspout`, Excel import/export) is installed by the `composer install` step in `update.sh`. It needs the PHP `zip`, `xmlreader` and `dom` extensions (enabled by default on Hostinger; check hPanel → PHP configuration if Excel import shows an error).
 3. Nothing else to configure. Default fee heads (Tuition, Admission, Examination, Annual) are created the first time the Fee structure page or the admission form is opened.
 
+## Phase 6 upgrade notes
+
+1. Run `bash ~/taleemerp/deploy/update.sh` — it creates the attendance tables, adds the "Mark attendance for any section" permission and gives it to every institution's Principal and Vice Principal roles.
+2. For teachers to mark attendance, make them class teacher of a section (Academics → Classes) or assign them a subject (Academics → Class subjects), and link their user account to their staff record.
+
+## Phase 7 upgrade notes
+
+1. Merge the Phase 6 re-land PR first (it puts Phase 6 on `main`), then this one.
+2. Run `bash ~/taleemerp/deploy/update.sh`. It creates the fee and accounts tables, and its `composer install` step installs `mpdf/mpdf` (PDF receipts).
+3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
+4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
+

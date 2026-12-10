@@ -14,9 +14,10 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 
 type Head_ = { id: number; name: string; code: string; frequency: string; is_active: boolean; is_refundable: boolean };
-type Props = { sessions: { id: number; name: string; is_current: boolean }[]; session: { id: number; name: string } | null; heads: Head_[]; frequencies: Record<string, string>; classes: { id: number; name: string }[]; amounts: Record<string, number>; canEdit: boolean };
+type Sch = { id: number; name: string; discount_type: 'percent' | 'fixed'; discount_value: number; fee_head_ids: number[]; is_active: boolean; label: string; students: number };
+type Props = { scholarships: Sch[]; sessions: { id: number; name: string; is_current: boolean }[]; session: { id: number; name: string } | null; heads: Head_[]; frequencies: Record<string, string>; classes: { id: number; name: string }[]; amounts: Record<string, number>; canEdit: boolean };
 
-export default function FeeStructure({ sessions, session, heads, frequencies, classes, amounts, canEdit }: Props) {
+export default function FeeStructure({ scholarships, sessions, session, heads, frequencies, classes, amounts, canEdit }: Props) {
     useBreadcrumbs([{ title: 'Fees' }, { title: 'Fee structure' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'fees/structure');
@@ -70,6 +71,8 @@ export default function FeeStructure({ sessions, session, heads, frequencies, cl
                 </SectionCard>
             </div>
 
+            <ScholarshipsCard scholarships={scholarships} heads={heads} canEdit={canEdit} base={tenantUrl(slug, 'fees/scholarships')} />
+
             <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader><DialogTitle>{editing === 'new' ? 'Add fee head' : 'Edit fee head'}</DialogTitle><DialogDescription>For example: Transport, Computer lab, Sports.</DialogDescription></DialogHeader>
@@ -84,5 +87,44 @@ export default function FeeStructure({ sessions, session, heads, frequencies, cl
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+function ScholarshipsCard({ scholarships, heads, canEdit, base }: { scholarships: Sch[]; heads: Head_[]; canEdit: boolean; base: string }) {
+    const confirm = useConfirm();
+    const [editing, setEditing] = useState<Sch | 'new' | null>(null);
+    const form = useForm({ name: '', discount_type: 'percent' as 'percent' | 'fixed', discount_value: '', fee_head_ids: [] as number[], is_active: true });
+    const open = (s: Sch | 'new') => { form.clearErrors(); form.setData(s === 'new' ? { name: '', discount_type: 'percent', discount_value: '', fee_head_ids: [], is_active: true } : { name: s.name, discount_type: s.discount_type, discount_value: String(s.discount_value), fee_head_ids: s.fee_head_ids, is_active: s.is_active }); setEditing(s); };
+    const save = (e: FormEvent) => { e.preventDefault(); const o = { preserveScroll: true, onSuccess: () => setEditing(null) }; editing === 'new' ? form.post(base, o) : form.put(`${base}/${(editing as Sch).id}`, o); };
+    return (
+        <div className="mt-6">
+            <SectionCard title="Scholarships" description="Named discounts such as “Hafiz-e-Quran 50%” or “Staff child Rs 1,000”. Grant them from a student’s profile → Fees." actions={canEdit && <Button size="sm" variant="outline" onClick={() => open('new')}><Plus /> Add scholarship</Button>}>
+                {scholarships.length === 0 ? <p className="text-small text-muted-foreground">No scholarships yet.</p> : (
+                    <ul className="divide-y">
+                        {scholarships.map((s) => (
+                            <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                                <span><span className="font-medium">{s.name}</span> <span className="text-small text-muted-foreground">· {s.label} on {s.fee_head_ids.length ? heads.filter((h) => s.fee_head_ids.includes(h.id)).map((h) => h.name).join(', ') : 'tuition'} · {s.students} {s.students === 1 ? 'student' : 'students'}{!s.is_active ? ' · off' : ''}</span></span>
+                                {canEdit && <span className="flex gap-1"><Button variant="ghost" size="icon-sm" onClick={() => open(s)} aria-label={`Edit ${s.name}`}><Pencil /></Button><Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} onClick={async () => { if (await confirm({ title: `Delete ${s.name}?`, confirmText: 'Delete', tone: 'danger' })) router.delete(`${base}/${s.id}`, { preserveScroll: true }); }}><Trash2 /></Button></span>}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </SectionCard>
+            <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader><DialogTitle>{editing === 'new' ? 'Add scholarship' : 'Edit scholarship'}</DialogTitle></DialogHeader>
+                    <form onSubmit={save} className="grid gap-3" noValidate>
+                        <FormField label="Name" htmlFor="sc_name" error={form.errors.name} required><Input id="sc_name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} placeholder="e.g. Hafiz-e-Quran" /></FormField>
+                        <div className="grid grid-cols-2 gap-3">
+                            <FormField label="Type" htmlFor="sc_type"><NativeSelect id="sc_type" value={form.data.discount_type} onChange={(e) => form.setData('discount_type', e.target.value as 'percent' | 'fixed')}><option value="percent">Percent</option><option value="fixed">Fixed (Rs)</option></NativeSelect></FormField>
+                            <FormField label={form.data.discount_type === 'percent' ? 'Percent' : 'Rs off'} htmlFor="sc_val" error={form.errors.discount_value} required><Input id="sc_val" type="number" min={0} value={form.data.discount_value} onChange={(e) => form.setData('discount_value', e.target.value)} /></FormField>
+                        </div>
+                        <fieldset className="grid gap-1.5 text-small"><legend className="mb-1 font-medium">Applies to</legend>{heads.filter((h) => h.is_active).map((h) => <label key={h.id} className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={form.data.fee_head_ids.includes(h.id)} onChange={(e) => form.setData('fee_head_ids', e.target.checked ? [...form.data.fee_head_ids, h.id] : form.data.fee_head_ids.filter((x) => x !== h.id))} />{h.name}</label>)}<span className="text-muted-foreground">None ticked = tuition fee only.</span></fieldset>
+                        <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-small"><span>In use</span><Switch checked={form.data.is_active} onCheckedChange={(c) => form.setData('is_active', c)} /></label>
+                        <DialogFooter><Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }

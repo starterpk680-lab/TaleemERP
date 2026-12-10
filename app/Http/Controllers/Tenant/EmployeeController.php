@@ -12,6 +12,7 @@ use App\Models\Academics\Section;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Employee;
 use App\Rules\PakistaniMobile;
+use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -105,7 +106,7 @@ class EmployeeController extends Controller
             'email' => ['nullable', 'email', 'max:150'],
             'designation' => ['nullable', 'string', 'max:80'],
             'employment_type' => ['required', Rule::in(array_keys(Employee::TYPES))],
-            'joining_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'joining_date' => ['nullable', 'date', 'before_or_equal:'.LocalDate::today()->toDateString()],
             'qualification' => ['nullable', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:500'],
             'is_teacher' => ['boolean'],

@@ -18,7 +18,7 @@ type Settings = {
     academic: { working_days: number[]; school_starts: string; school_ends: string; week_starts: number };
     students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
-    fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number };
+    fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[] };
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean };
@@ -177,8 +177,14 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                         <>
                                             <FormField label={fees.form.data.late_fee_type === 'fixed' ? 'Late fee (PKR)' : 'Per day (PKR)'} htmlFor="f_a" error={err(fees.form, 'late_fee_amount')}><Input id="f_a" type="number" min={0} value={fees.form.data.late_fee_amount} onChange={(e) => fees.form.setData('late_fee_amount', Number(e.target.value))} /></FormField>
                                             {fees.form.data.late_fee_type === 'per_day' && <FormField label="Maximum late fee (PKR, 0 = no limit)" htmlFor="f_m" error={err(fees.form, 'late_fee_max')}><Input id="f_m" type="number" min={0} value={fees.form.data.late_fee_max} onChange={(e) => fees.form.setData('late_fee_max', Number(e.target.value))} /></FormField>}
+                                            <FormField label="Grace days after due date" htmlFor="f_g" error={err(fees.form, 'grace_days')} hint="Late fee starts after these days. Applied every night."><Input id="f_g" type="number" min={0} max={60} value={fees.form.data.grace_days} onChange={(e) => fees.form.setData('grace_days', Number(e.target.value))} /></FormField>
                                         </>
                                     )}
+                                    <FormField label="Invoice number prefix" htmlFor="f_ip" error={err(fees.form, 'invoice_prefix')} hint={`Invoices look like ${fees.form.data.invoice_prefix}000001`}><Input id="f_ip" maxLength={10} value={fees.form.data.invoice_prefix} onChange={(e) => fees.form.setData('invoice_prefix', e.target.value.toUpperCase())} /></FormField>
+                                    <div className="sm:col-span-2"><Toggle label="Expenses need approval" hint="Expenses added by staff without “Approve expenses” wait for approval before they count in the cashbook." checked={fees.form.data.expense_approval} onChange={(v) => fees.form.setData('expense_approval', v)} /></div>
+                                    <FormField label="Fee reminder message" htmlFor="f_msg" error={err(fees.form, 'message_template')} className="sm:col-span-2" hint="Used by the “Fee message” button (WhatsApp / copy). Placeholders: {guardian} {student} {class} {months} {amount} {due_date} {school} {school_phone} {admission_no}">
+                                        <Textarea id="f_msg" className="min-h-24" value={fees.form.data.message_template} onChange={(e) => fees.form.setData('message_template', e.target.value)} />
+                                    </FormField>
                                 </fieldset>
                                 <Save processing={fees.form.processing} canEdit={canEdit} />
                             </form>
@@ -213,7 +219,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                             <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
                                 <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
                                 <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
-                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Needs SMS to be enabled and configured." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
+                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Messages are not sent yet — the SMS/WhatsApp sender is added with the Communication module. Your choice is saved and will apply then." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
                                 <Save processing={attendance.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>

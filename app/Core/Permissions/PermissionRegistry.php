@@ -85,7 +85,8 @@ class PermissionRegistry
             ],
             'attendance' => [
                 'attendance.view' => 'View student attendance',
-                'attendance.mark' => 'Mark student attendance',
+                'attendance.mark' => 'Mark student attendance (own sections)',
+                'attendance.mark_all' => 'Mark attendance for any section',
                 'attendance.edit_locked' => 'Edit locked (submitted) attendance',
                 'attendance.reports' => 'Attendance reports',
                 'staff_attendance.view' => 'View staff attendance',

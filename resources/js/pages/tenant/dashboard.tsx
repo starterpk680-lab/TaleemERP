@@ -4,10 +4,15 @@ import { ActivityFeed } from '@/components/activity-feed';
 import { ResponsiveBarChart } from '@/components/charts/responsive-bar-chart';
 import { StatCard } from '@/components/stat-card';
 import { useBreadcrumbs } from '@/lib/page-meta';
+import { formatMoney } from '@/lib/format';
 import { tenantUrl } from '@/lib/urls';
 import type { ActivityItem } from '@/types';
 
+type AttendanceToday = { scope: 'all' | 'mine'; sections: number; taken: number; present: number; absent: number; leave: number; percent: number | null; pending: { id: number; label: string }[]; staff: { present: number; total: number } | null };
+type FeesSummary = { today: number; month: number; outstanding: number; overdueStudents: number; expensesMonth: number | null; pendingExpenses: number };
 type Props = {
+    feesSummary: FeesSummary | null;
+    attendanceToday: AttendanceToday | null;
     stats: Partial<Record<'students' | 'admissions' | 'staff' | 'teachers' | 'classes' | 'sections' | 'subjects' | 'users', number>>;
     session: { id: number; name: string } | null;
     activeBranch: { id: number; name: string; code: string } | null;
@@ -38,7 +43,7 @@ const CARDS = [
     ['users', 'User accounts', UserCog, 'warning', 'users'],
 ] as const;
 
-export default function TenantDashboard({ stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
+export default function TenantDashboard({ feesSummary, attendanceToday, stats, session, activeBranch, branchCount, setup, mySchedule, today, workingToday, classChart, chartKind, canViewActivity, activity }: Props) {
     const { auth, tenant } = usePage().props;
     const slug = tenant?.slug ?? '';
     useBreadcrumbs([{ title: tenant?.name ?? 'School' }, { title: 'Dashboard' }]);
@@ -83,10 +88,50 @@ export default function TenantDashboard({ stats, session, activeBranch, branchCo
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
                     <div className="space-y-6 lg:col-span-3">
+                        {feesSummary && (
+                            <section className="surface-card p-5">
+                                <div className="mb-3 flex items-center justify-between gap-2">
+                                    <h2 className="text-h4 font-heading">Fees</h2>
+                                    <div className="flex gap-3 text-small"><Link href={tenantUrl(slug, 'fees/collect')} className="text-primary hover:underline">Collect fee</Link><Link href={tenantUrl(slug, 'accounts/reports?tab=defaulters')} className="text-primary hover:underline">Defaulters</Link></div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    <div><p className="text-small text-muted-foreground">Collected today</p><p className="text-h3 font-semibold tabular-nums">{formatMoney(feesSummary.today)}</p></div>
+                                    <div><p className="text-small text-muted-foreground">This month</p><p className="text-h3 font-semibold tabular-nums">{formatMoney(feesSummary.month)}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Outstanding</p><p className="text-h3 font-semibold tabular-nums text-destructive">{formatMoney(feesSummary.outstanding)}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Students overdue</p><p className="text-h3 font-semibold tabular-nums">{feesSummary.overdueStudents}</p></div>
+                                </div>
+                                {(feesSummary.expensesMonth !== null || feesSummary.pendingExpenses > 0) && (
+                                    <p className="mt-3 text-small text-muted-foreground">
+                                        {feesSummary.expensesMonth !== null && <>Expenses this month: {formatMoney(feesSummary.expensesMonth)}. </>}
+                                        {feesSummary.pendingExpenses > 0 && <Link href={tenantUrl(slug, 'accounts/expenses?status=pending')} className="text-primary hover:underline">{feesSummary.pendingExpenses} {feesSummary.pendingExpenses === 1 ? 'expense waits' : 'expenses wait'} for approval</Link>}
+                                    </p>
+                                )}
+                            </section>
+                        )}
+                        {attendanceToday && attendanceToday.sections > 0 && (
+                            <section className="surface-card p-5">
+                                <div className="mb-3 flex items-center justify-between gap-2">
+                                    <h2 className="text-h4 font-heading">{attendanceToday.scope === 'mine' ? 'My sections today' : 'Attendance today'}</h2>
+                                    <Link href={tenantUrl(slug, 'attendance')} className="text-small text-primary hover:underline">Open attendance</Link>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    <div><p className="text-small text-muted-foreground">Sections marked</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.taken} / {attendanceToday.sections}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Students present</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.percent !== null ? `${attendanceToday.percent}%` : '—'}</p></div>
+                                    <div><p className="text-small text-muted-foreground">Absent</p><p className="text-h3 font-semibold tabular-nums text-destructive">{attendanceToday.absent}</p></div>
+                                    {attendanceToday.staff && <div><p className="text-small text-muted-foreground">Staff present</p><p className="text-h3 font-semibold tabular-nums">{attendanceToday.staff.present} / {attendanceToday.staff.total}</p></div>}
+                                </div>
+                                {attendanceToday.pending.length > 0 && workingToday && (
+                                    <div className="mt-4">
+                                        <p className="mb-2 text-small text-muted-foreground">Not marked yet:</p>
+                                        <div className="flex flex-wrap gap-2">{attendanceToday.pending.map((p) => <Link key={p.id} href={tenantUrl(slug, `attendance/sections/${p.id}`)} className="rounded-full border px-3 py-1 text-small hover:border-primary/40 hover:bg-primary/5">{p.label}</Link>)}{attendanceToday.sections - attendanceToday.taken > attendanceToday.pending.length && <span className="px-1 py-1 text-small text-muted-foreground">+{attendanceToday.sections - attendanceToday.taken - attendanceToday.pending.length} more</span>}</div>
+                                    </div>
+                                )}
+                            </section>
+                        )}
                         {showSetup && (
                             <section className="surface-card p-5">
                                 <h2 className="text-h4 font-heading">Set up your institution</h2>
-                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Student, attendance, fee and exam widgets appear as those modules arrive.</p>
+                                <p className="mt-1 text-small text-muted-foreground">Follow these steps once; the dashboard fills in as you go. Exam widgets appear when that module arrives.</p>
                                 <ol className="mt-4 grid gap-2 sm:grid-cols-2">
                                     {setup!.map((s) => (
                                         <li key={s.key}>
@@ -134,7 +179,7 @@ export default function TenantDashboard({ stats, session, activeBranch, branchCo
                         {!showSetup && !mySchedule && classChart.length === 0 && (
                             <section className="surface-card flex items-center gap-4 p-6">
                                 <Users className="size-8 text-primary" />
-                                <p className="text-muted-foreground">More widgets — attendance, fees and results — appear here as those modules are added.</p>
+                                <p className="text-muted-foreground">More widgets — exam results — appear here as those modules are added.</p>
                             </section>
                         )}
                     </div>
