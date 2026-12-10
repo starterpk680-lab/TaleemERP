@@ -1,6 +1,7 @@
 <?php
 
 use App\Core\Permissions\PermissionSynchronizer;
+use App\Core\Push\PushService;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
@@ -127,3 +128,12 @@ Schedule::call(fn () => app(DiaryService::class)->releaseDue())
 Schedule::call(fn () => DB::table('api_idempotency_keys')->where('created_at', '<', now()->subDays(2))->delete())
     ->name('prune-idempotency-keys')
     ->dailyAt('21:20');
+
+// Phone notifications that could not be sent at once are retried every minute.
+Schedule::call(fn () => app(PushService::class)->flush())
+    ->name('push-retry')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+Schedule::call(fn () => DB::table('push_outbox')->where('created_at', '<', now()->subDays(7))->delete())
+    ->name('prune-push-outbox')
+    ->dailyAt('21:25');

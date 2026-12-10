@@ -3,6 +3,7 @@
 namespace App\Core\Monitoring;
 
 use App\Core\Backup\BackupService;
+use App\Core\Push\PushService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,11 @@ class SystemStatus
             'queue' => ['ok' => $pending !== null && $pending < 500 && ($failed ?? 0) < 50, 'pending' => $pending, 'failed' => $failed],
             'backup' => ['ok' => $lastAge !== null && $lastAge <= 36, 'last' => $last, 'count' => count($backups), 'age_hours' => $lastAge],
             'storage' => $this->storage(),
+            'push' => (function () {
+                $p = app(PushService::class)->stats();
+
+                return ['ok' => $p['configured'] && $p['waiting'] < 200, ...$p];
+            })(),
         ];
     }
 

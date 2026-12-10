@@ -2,6 +2,7 @@
 
 namespace App\Modules\Communication;
 
+use App\Core\Push\PushService;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\AcademicSession;
 use App\Models\Communication\Notice;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /** In-app notifications (the bell) and who a notice reaches. */
 class NotificationService
 {
-    public function __construct(private TenantContext $tenant) {}
+    public function __construct(private TenantContext $tenant, private PushService $push) {}
 
     /** @param  iterable<int>|Collection<int, int>  $userIds */
     public function notify(iterable $userIds, string $type, string $title, ?string $body = null, ?string $url = null, ?int $exceptUserId = null): int
@@ -25,6 +26,16 @@ class NotificationService
                 'institution_id' => $this->tenant->id(), 'user_id' => $id, 'type' => $type, 'title' => mb_substr($title, 0, 150),
                 'body' => $body ? mb_substr($body, 0, 300) : null, 'url' => $url, 'created_at' => $now,
             ])->all());
+        }
+
+        // Same message to the phone (instant, also when the app is closed).
+        if ($ids->isNotEmpty()) {
+            parse_str((string) parse_url((string) $url, PHP_URL_QUERY), $query);
+            $this->push->queue($ids, $this->tenant->id(), $type, $title, $body, [
+                'school' => $this->tenant->get()?->slug,
+                'url' => $url,
+                'child' => isset($query['child']) && is_numeric($query['child']) ? (int) $query['child'] : null,
+            ]);
         }
 
         return $ids->count();

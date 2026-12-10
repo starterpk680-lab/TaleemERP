@@ -152,6 +152,27 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Mobile Phase 4 upgrade notes (instant phone notifications)
+
+`update.sh` runs the new migration (`push_outbox`, push address on app sign-ins). Phone notifications stay **off** until you set up Firebase. The bell keeps working without it.
+
+1. Open the Firebase console and create a project named "TaleemERP" (or use an existing one). Google Analytics is not needed.
+2. Add an **Android app** with the package name `store.taleemerp.app`.
+   - Copy these values from its settings into the mobile repo's GitHub secrets: `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`.
+3. In Project settings → Service accounts, click **Generate new private key**. A JSON file downloads.
+   - Upload it to the server **outside `public_html`**, e.g. `~/secrets/fcm.json`.
+   - Run `chmod 600 ~/secrets/fcm.json`.
+   - Never commit this file and never paste it in chat.
+4. Add these lines to `.env`:
+   ```
+   FCM_PROJECT_ID=your-project-id
+   FCM_CREDENTIALS=/home/USER/secrets/fcm.json
+   ```
+5. Run `php artisan config:cache`.
+6. Check **Admin → System status → Phone notifications**. It should say "N phones · sent today".
+
+Pushes go out right after each page finishes (the teacher does not wait). Anything that failed is retried by the every-minute cron for up to 24 hours.
+
 ## Mobile Phase 2 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh`. It creates the `diary_entries` table and gives existing staff roles the diary permissions.

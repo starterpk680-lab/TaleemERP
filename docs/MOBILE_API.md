@@ -75,3 +75,21 @@ Attachment URLs point to `/api/v1/files/{uuid}` and need the token.
 - **Safe retries:** send an `Idempotency-Key` header (8–64 letters, digits, `-` or `_`, e.g. a UUID made once per hand-in). If the same key arrives again (a retry after a dropped connection), the first answer is returned with `Idempotent-Replayed: true` and nothing is created twice. Only successful answers are remembered (for 2 days), so a failed hand-in can be fixed and sent again with the same key.
 - Notifications (teacher on hand-in; family on review) are separate from the status: a failed notification never changes the hand-in.
 - Hand-in files (`purpose = submission`) open only for the school's staff and that child's own family.
+
+## Endpoints (Phase 4): instant notifications
+
+| Method | Path | Does |
+|---|---|---|
+| PUT | `/devices/current/push-token` | `{token}`: saves this phone's Firebase address on the current sign-in. Other people's sign-ins in the same school lose that address (a shared phone notifies only whoever signed in last). |
+| DELETE | `/devices/current/push-token` | Stops pushes to this phone (the sign-in stays). |
+| GET | `/notifications?before_id=` | The bell: 30 per page, newest first, `unread`, `next_before_id`. Each item has `type`, `title`, `body`, `url`, `child`, `read`. |
+| POST | `/notifications/read` | `{ids?}`: marks some (or all) as read. Returns the new `unread` count. |
+
+- `/me` has `push: {available, registered}`. `available` is false while the server has no Firebase set up.
+- Every bell notification also goes to the user's phones as a **high-priority** FCM message (TTL 24 h). It has a `notification` (title, body) and `data`:
+  - `type`: diary, homework, notice, result…
+  - `school`: the slug, to pick the right account.
+  - `child`: when known.
+  - `url` and `push_id`.
+- Android channel ids: `diary`, `homework`, `notices`, `results`, `fees`, `attendance`, `reminders`, `general`.
+- Signing out (or the 180-day prune) deletes the sign-in, and its push address goes with it.
