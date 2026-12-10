@@ -1,5 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
-import { KeyRound, MonitorSmartphone, UserRound } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { KeyRound, MonitorSmartphone, Smartphone, UserRound } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { PasswordInput } from '@/components/form/password-input';
@@ -10,11 +10,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 
+type Device = { id: number; name: string; device_model: string | null; os_version: string | null; app_version: string | null; last_used_at: string | null; created_at: string | null };
 type Props = {
     profile: { name: string; email: string | null; username: string | null; phone: string | null; last_login_at: string | null; password_changed_at: string | null };
+    devices: Device[];
 };
 
-export default function AccountSettings({ profile }: Props) {
+export default function AccountSettings({ profile, devices = [] }: Props) {
     useBreadcrumbs([{ title: 'My account' }]);
 
     const profileForm = useForm({ name: profile.name, email: profile.email ?? '', phone: profile.phone ?? '' });
@@ -103,7 +105,35 @@ export default function AccountSettings({ profile }: Props) {
                         </form>
                     </TabsContent>
 
-                    <TabsContent value="devices">
+                    <TabsContent value="devices" className="space-y-6">
+                        <section className="surface-card grid gap-4 p-5 sm:p-6">
+                            <div>
+                                <h3 className="font-medium">Phones signed in to the TaleemERP app</h3>
+                                <p className="text-small text-muted-foreground">Sign out a phone you no longer use. Changing your password signs out every phone.</p>
+                            </div>
+                            {devices.length === 0 ? (
+                                <p className="text-small text-muted-foreground">No phones are signed in to the app.</p>
+                            ) : (
+                                <ul className="divide-y rounded-lg border">
+                                    {devices.map((d) => (
+                                        <li key={d.id} className="flex items-center justify-between gap-3 p-3">
+                                            <span className="flex min-w-0 items-center gap-3">
+                                                <Smartphone className="size-5 shrink-0 text-primary" />
+                                                <span className="min-w-0">
+                                                    <span className="block truncate font-medium">{d.device_model || d.name}</span>
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {[d.os_version, d.app_version && `App ${d.app_version}`, d.last_used_at ? `last used ${formatDate(d.last_used_at, true)}` : d.created_at ? `signed in ${formatDate(d.created_at, true)}` : null].filter(Boolean).join(' · ')}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            <Button type="button" size="sm" variant="outline" onClick={() => router.delete(`/account/devices/${d.id}`, { preserveScroll: true })}>
+                                                Sign out
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
                         <form onSubmit={logoutOthers} className="surface-card grid gap-5 p-5 sm:p-6" noValidate>
                             <div>
                                 <h3 className="font-medium">Sign out of other devices</h3>

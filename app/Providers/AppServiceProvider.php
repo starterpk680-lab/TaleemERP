@@ -68,6 +68,9 @@ class AppServiceProvider extends ServiceProvider
     private function configureRateLimiting(): void
     {
         RateLimiter::for('public-forms', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
+        // Mobile API: per signed-in user (falls back to IP).
+        RateLimiter::for('mobile', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ? 'u'.$request->user()->id : $request->ip()));
+
         RateLimiter::for('password-email', fn (Request $request) => [
             Limit::perMinute(3)->by($request->ip()),
             Limit::perHour(10)->by(strtolower((string) $request->input('email'))),

@@ -7,7 +7,6 @@ use App\Core\Branding\Branding;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Communication\UserNotification;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -50,7 +49,7 @@ class HandleInertiaRequests extends Middleware
                     'user_type' => $user->user_type,
                     'is_owner' => (bool) $user->is_owner,
                     'is_super_admin' => $user->isSuperAdmin(),
-                    'role_label' => $this->roleLabel($user),
+                    'role_label' => $user->roleLabel(),
                 ] : null,
                 // Convenience for the UI only; the server re-checks every action.
                 'can' => fn () => $user ? array_keys($user->effectivePermissions()) : [],
@@ -86,26 +85,5 @@ class HandleInertiaRequests extends Middleware
                 : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
-    }
-
-    /** What the profile corner shows under the name: Owner, the user's roles, or the account type. */
-    private function roleLabel(User $user): string
-    {
-        if ($user->isSuperAdmin()) {
-            return 'Super Admin';
-        }
-        if ($user->is_owner) {
-            return 'Owner / Admin';
-        }
-        if (in_array($user->user_type, [User::TYPE_STUDENT, User::TYPE_PARENT], true)) {
-            return $user->user_type === User::TYPE_PARENT ? 'Parent' : 'Student';
-        }
-        $roles = $user->roles()->where('roles.institution_id', $user->institution_id)->orderBy('roles.id')->pluck('roles.name');
-
-        return match (true) {
-            $roles->isEmpty() => 'Staff (no role yet)',
-            $roles->count() <= 2 => $roles->implode(' · '),
-            default => $roles->take(2)->implode(' · ').' +'.($roles->count() - 2),
-        };
     }
 }

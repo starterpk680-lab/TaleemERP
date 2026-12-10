@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Account;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Phone\PhoneNumber;
+use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Controller;
 use App\Rules\PakistaniMobile;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +35,8 @@ class AccountController extends Controller
                 'last_login_at' => $user->last_login_at?->toIso8601String(),
                 'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             ],
+            // Phones signed in to the TaleemERP app.
+            'devices' => $user->institution_id ? $user->tokens()->latest('last_used_at')->get()->map(fn ($t) => DeviceController::row($t))->values() : [],
         ]);
     }
 
@@ -86,6 +89,19 @@ class AccountController extends Controller
 
         app(AuditLogger::class)->log('password_changed', $user, 'Password changed', institutionId: $user->institution_id);
         $this->toast('Password changed.');
+
+        return back();
+    }
+
+    public function destroyDevice(Request $request, int $device): RedirectResponse
+    {
+        abort_if($request->session()->has('impersonator_id'), 403);
+        $user = $request->user();
+        $token = $user->tokens()->whereKey($device)->first();
+        abort_if($token === null, 404);
+        $token->delete();
+        app(AuditLogger::class)->log('app_device_signed_out', $user, 'Signed out the app on '.$token->name, institutionId: $user->institution_id);
+        $this->toast('That phone has been signed out of the app.');
 
         return back();
     }

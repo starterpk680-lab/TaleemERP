@@ -14,6 +14,7 @@ use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /*
 | Hostinger cron (every minute):
@@ -108,3 +109,8 @@ Schedule::call(fn () => Artisan::call('taleem:backup', ['--keep' => (int) config
     ->name('nightly-backup')
     ->dailyAt('21:00') // 02:00 Pakistan time
     ->withoutOverlapping(60);
+
+// App sign-ins unused for 180 days are removed (the phone simply asks to sign in again).
+Schedule::call(fn () => PersonalAccessToken::query()->where(fn ($q) => $q->where('last_used_at', '<', now()->subDays(180))->orWhere(fn ($w) => $w->whereNull('last_used_at')->where('created_at', '<', now()->subDays(180))))->delete())
+    ->name('prune-app-tokens')
+    ->dailyAt('21:30');

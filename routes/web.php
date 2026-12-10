@@ -74,6 +74,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
         Route::put('/account/password', [AccountController::class, 'updatePassword'])
             ->middleware('throttle:6,1')->name('account.password');
+        Route::delete('/account/devices/{device}', [AccountController::class, 'destroyDevice'])->whereNumber('device')->middleware('throttle:20,1')->name('account.devices.destroy');
         Route::post('/account/logout-other-devices', [AccountController::class, 'logoutOtherDevices'])
             ->middleware('throttle:6,1')->name('account.logout-others');
 

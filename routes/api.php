@@ -1,0 +1,37 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\SchoolController;
+use App\Http\Controllers\FileController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| TaleemERP mobile API, version 1 (prefix /api/v1).
+| Token sign-in (Laravel Sanctum). The school always comes from the token's
+| user (ApiTenant), never from the request. Permission names are the same as
+| the website's.
+*/
+
+Route::prefix('v1')->name('api.v1.')->group(function () {
+    // Public
+    Route::get('/schools', [SchoolController::class, 'search'])->middleware('throttle:30,1')->name('schools.search');
+    Route::get('/schools/{slug}', [SchoolController::class, 'show'])->where('slug', '[a-z0-9][a-z0-9-]{1,58}[a-z0-9]')->middleware('throttle:30,1')->name('schools.show');
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('auth.login');
+
+    // Signed in
+    Route::middleware(['auth:sanctum', 'api.tenant', 'throttle:mobile'])->group(function () {
+        Route::get('/me', MeController::class)->name('me');
+        Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+        Route::post('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('auth.password');
+        Route::get('/devices', [DeviceController::class, 'index'])->name('devices');
+        Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->whereNumber('device')->name('devices.destroy');
+        Route::get('/files/{uuid}', [FileController::class, 'show'])->name('files.show');
+
+        // Everything that reads or changes school data also passes the subscription gate.
+        Route::middleware('api.subscription')->group(function () {
+            // Phase 2+ endpoints go here.
+        });
+    });
+});

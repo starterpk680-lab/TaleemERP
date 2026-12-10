@@ -7,6 +7,8 @@ use App\Core\Tenancy\Middleware\ResolveTenant;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Tenant\Extras\EventController;
+use App\Http\Middleware\Api\ApiSubscription;
+use App\Http\Middleware\Api\ApiTenant;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\EnsurePasswordIsFresh;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -30,6 +32,7 @@ use Symfony\Component\HttpFoundation\Response;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function (): void {
@@ -71,7 +74,12 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // Mobile API: JSON only, same security headers and slow-request monitor.
+        $middleware->api(prepend: [RecordSlowRequests::class, SecurityHeaders::class]);
+
         $middleware->alias([
+            'api.tenant' => ApiTenant::class,
+            'api.subscription' => ApiSubscription::class,
             'active' => EnsureUserIsActive::class,
             'platform' => EnsurePlatformAdmin::class,
             'tenant' => ResolveTenant::class,
@@ -96,6 +104,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(
             after: AuthenticatesRequests::class,
             append: ResolveBranch::class,
+        );
+
+        // Mobile API: the school (from the token) must be set before
+        // route-model binding, so another school's records resolve to 404.
+        $middleware->appendToPriorityList(
+            after: AuthenticatesRequests::class,
+            append: ApiTenant::class,
         );
 
         $middleware->redirectGuestsTo(function (Request $request) {
