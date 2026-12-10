@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PortalController;
 use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SubmissionController;
@@ -29,6 +30,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('auth.password');
         Route::get('/devices', [DeviceController::class, 'index'])->name('devices');
         Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->whereNumber('device')->name('devices.destroy');
+        Route::put('/devices/current/push-token', [DeviceController::class, 'pushToken'])->middleware('throttle:20,1')->name('devices.push-token');
+        Route::delete('/devices/current/push-token', [DeviceController::class, 'forgetPushToken'])->name('devices.push-token.forget');
+        Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
+        Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:60,1')->name('notifications.read');
         Route::get('/files/{uuid}', [FileController::class, 'show'])->name('files.show');
 
         // Everything that reads or changes school data also passes the subscription gate.

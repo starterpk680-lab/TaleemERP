@@ -1,5 +1,16 @@
 # Changelog
 
+## Mobile Phase 4 (backend) — Instant phone notifications (10 Dec 2026)
+
+- **Firebase Cloud Messaging (HTTP v1).** Every bell notification (diary, homework set, hand-in checked or returned, notices, results) also goes to the user's phones as a high-priority push. It usually arrives within seconds, also on 2G and when the app is closed.
+- **No waiting for the teacher:** pushes are sent after the page has finished. A **push outbox** keeps each push until Google accepts it, and the every-minute cron retries failures for up to 24 hours.
+- Phones Google reports as gone (app removed) are forgotten. Signing out of a phone stops its pushes. A shared phone only notifies whoever signed in last.
+- App API: register or remove the push address, notifications list, mark read. `/me` reports whether pushes are available.
+- **System status** has a "Phone notifications" card: not configured / phones / sent today / waiting.
+- Setup: `FCM_PROJECT_ID` and `FCM_CREDENTIALS` (path to the service-account JSON, outside `public_html`). See DEPLOYMENT.md. Without them nothing is sent, and the page says so.
+- **Trial banner on phones:** now one slim line with the time left, Renew and a hide button. The desktop banner is unchanged.
+- **Tests:** `PushNotificationTest` (5). Full suite 270 passed.
+
 ## Mobile Phase 3 (backend) — Homework hand-in and teacher review (10 Dec 2026)
 
 - **Homework hand-in.** When setting homework, the teacher picks what parents can send: nothing (checked in class), a written answer, photos, a PDF, or any of these. They can also allow sending again before checking.

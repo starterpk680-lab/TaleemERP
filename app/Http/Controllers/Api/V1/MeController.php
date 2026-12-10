@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Core\Push\PushService;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\BranchContext;
@@ -58,6 +59,8 @@ class MeController extends Controller
                 'items' => $request->attributes->get('api.branches', collect())->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'is_main' => (bool) $b->is_main])->values(),
             ],
             'subscription' => $subscriptions->stateFor($school)->toArray(),
+            // Whether this school's server can send instant phone notifications at all.
+            'push' => ['available' => app(PushService::class)->configured(), 'registered' => filled($user->currentAccessToken()?->getAttribute('push_token'))],
             'children' => $isPortal ? $portal->children($user)->map(fn (Student $s) => [
                 'id' => $s->id,
                 'name' => $s->name,

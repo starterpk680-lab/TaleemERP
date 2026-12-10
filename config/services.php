@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    /*
+    | Firebase Cloud Messaging (instant app notifications). Keep the service
+    | account JSON OUTSIDE public_html and put its full path here. Leave empty
+    | to turn phone pushes off (the in-app bell keeps working).
+    */
+    'fcm' => [
+        'project_id' => env('FCM_PROJECT_ID'),
+        'credentials' => env('FCM_CREDENTIALS'),
+    ],
+
 ];

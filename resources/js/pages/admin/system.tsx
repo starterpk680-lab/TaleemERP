@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Activity, Database, Download, HardDrive, ListChecks, ServerCog, TimerReset } from 'lucide-react';
+import { Activity, BellRing, Database, Download, HardDrive, ListChecks, ServerCog, TimerReset } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
@@ -15,6 +15,7 @@ type Checks = {
     queue: { ok: boolean; pending: number | null; failed: number | null };
     backup: { ok: boolean; last: Backup | null; count: number; age_hours: number | null };
     storage: { ok: boolean; free_mb: number | null; used_mb: number };
+    push: { ok: boolean; configured: boolean; phones: number; waiting: number; sent_today: number };
 };
 type AppInfo = { php: string; laravel: string; environment: string; debug: boolean; release: string | null; timezone: string; mail: string; health_configured: boolean };
 
@@ -65,6 +66,9 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     </Check>
                     <Check icon={<HardDrive className="size-4 text-primary" />} title="Storage" ok={checks.storage.ok}>
                         {checks.storage.used_mb} MB used{checks.storage.free_mb !== null ? ` · ${checks.storage.free_mb.toLocaleString()} MB free` : ''}
+                    </Check>
+                    <Check icon={<BellRing className="size-4 text-primary" />} title="Phone notifications" ok={checks.push.ok}>
+                        {checks.push.configured ? `${checks.push.phones} phones · ${checks.push.sent_today} sent today · ${checks.push.waiting} waiting` : 'Not configured. Add FCM_PROJECT_ID and FCM_CREDENTIALS to .env (see Deployment guide). The bell still works.'}
                     </Check>
                 </div>
 

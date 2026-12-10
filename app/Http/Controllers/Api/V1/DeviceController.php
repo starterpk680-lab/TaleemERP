@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Core\Push\PushService;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +31,38 @@ class DeviceController extends Controller
         return response()->json(['message' => 'Device signed out.']);
     }
 
+    /**
+     * Saves this phone's push address (Firebase token) on the current sign-in.
+     * The same address is removed from any other sign-in, so a phone shared
+     * by two people only gets the pushes of whoever is signed in on it.
+     */
+    public function pushToken(Request $request): JsonResponse
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'min:20', 'max:255', 'regex:/^[A-Za-z0-9_:\-]+$/']]);
+        $current = $request->user()->currentAccessToken();
+        abort_unless($current instanceof PersonalAccessToken, 400, 'Sign in from the app first.');
+        // A Firebase address belongs to one app install, which may hold several
+        // school accounts: keep it on those, but take it off other people's
+        // old sign-ins in the same school.
+        PersonalAccessToken::query()->where('push_token', $data['token'])->whereKeyNot($current->getKey())
+            ->where('tokenable_type', $current->tokenable_type)
+            ->whereIn('tokenable_id', User::query()->where('institution_id', $request->user()->institution_id)->whereKeyNot($request->user()->id)->select('id'))
+            ->update(['push_token' => null, 'push_updated_at' => now()]);
+        $current->forceFill(['push_token' => $data['token'], 'push_updated_at' => now()])->save();
+
+        return response()->json(['push' => ['available' => app(PushService::class)->configured(), 'registered' => true]]);
+    }
+
+    public function forgetPushToken(Request $request): JsonResponse
+    {
+        $current = $request->user()->currentAccessToken();
+        if ($current instanceof PersonalAccessToken) {
+            $current->forceFill(['push_token' => null, 'push_updated_at' => now()])->save();
+        }
+
+        return response()->json(['push' => ['available' => app(PushService::class)->configured(), 'registered' => false]]);
+    }
+
     /** @return array<string, mixed> */
     public static function row(PersonalAccessToken $t, mixed $currentId = null): array
     {
@@ -42,6 +75,7 @@ class DeviceController extends Controller
             'last_used_at' => $t->last_used_at?->toIso8601String(),
             'created_at' => $t->created_at?->toIso8601String(),
             'current' => $currentId !== null && $t->getKey() === $currentId,
+            'push' => filled($t->getAttribute('push_token')),
         ];
     }
 }
