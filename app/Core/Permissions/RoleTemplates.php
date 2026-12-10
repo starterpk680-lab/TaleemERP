@@ -25,7 +25,7 @@ class RoleTemplates
                 'permissions' => [
                     'dashboard.view', 'dashboard.finance_widgets', 'settings.view', 'branches.view', 'users.view', 'audit.view',
                     'reports.view', 'reports.export',
-                    ...$crud('sessions'), ...$crud('classes'), ...$crud('sections'), ...$crud('subjects'), 'timetable.view', 'timetable.edit',
+                    ...$crud('sessions'), ...$crud('classes'), ...$crud('sections'), ...$crud('subjects'), 'timetable.view', 'timetable.edit', ...$crud('diary'), 'diary.all',
                     ...$crud('students', ['view', 'create', 'edit']), 'students.promote', 'students.transfer', 'students.withdraw',
                     'students.documents', 'students.id_cards', 'students.medical.view', 'students.export',
                     'attendance.view', 'attendance.mark', 'attendance.mark_all', 'attendance.reports', 'staff_attendance.view', 'staff_attendance.mark',
@@ -40,7 +40,7 @@ class RoleTemplates
                 'description' => 'Supports the principal; no approvals by default.',
                 'permissions' => [
                     'dashboard.view', 'settings.view', 'branches.view', 'reports.view',
-                    'sessions.view', 'classes.view', 'sections.view', 'subjects.view', 'timetable.view', 'timetable.edit',
+                    'sessions.view', 'classes.view', 'sections.view', 'subjects.view', 'timetable.view', 'timetable.edit', 'diary.view', 'diary.create', 'diary.edit', 'diary.all',
                     ...$crud('students', ['view', 'create', 'edit']), 'students.documents', 'students.id_cards',
                     'attendance.view', 'attendance.mark', 'attendance.mark_all', 'attendance.reports', 'staff_attendance.view', 'staff_attendance.mark',
                     'exams.view', 'marks.enter_all', 'report_cards.print', 'question_papers.view',
@@ -72,7 +72,7 @@ class RoleTemplates
                 'name' => 'Teacher',
                 'description' => 'Own classes: attendance, marks, homework and question papers.',
                 'permissions' => [
-                    'dashboard.view', 'timetable.view', 'students.view',
+                    'dashboard.view', 'timetable.view', 'students.view', 'diary.view', 'diary.create', 'diary.edit',
                     'attendance.view', 'attendance.mark', 'leave.apply', 'leave.view',
                     'exams.view', 'marks.enter', ...$crud('question_papers', ['view', 'create', 'edit']),
                     ...$crud('homework', ['view', 'create', 'edit']), 'notices.view', 'events.view',
@@ -82,7 +82,7 @@ class RoleTemplates
                 'name' => 'Class Teacher',
                 'description' => 'Teacher plus own-section attendance and report-card remarks.',
                 'permissions' => [
-                    'dashboard.view', 'timetable.view', 'students.view', 'students.documents',
+                    'dashboard.view', 'timetable.view', 'students.view', 'students.documents', 'diary.view', 'diary.create', 'diary.edit',
                     'attendance.view', 'attendance.mark', 'attendance.reports', 'leave.apply', 'leave.view',
                     'exams.view', 'marks.enter', 'report_cards.print', ...$crud('question_papers', ['view', 'create', 'edit']),
                     ...$crud('homework', ['view', 'create', 'edit']), 'notices.view', 'events.view',

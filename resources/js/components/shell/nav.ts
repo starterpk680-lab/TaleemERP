@@ -126,6 +126,7 @@ export function tenantNav(slug: string): NavGroup[] {
         {
             label: 'School life',
             items: [
+                { title: 'Diary', href: t('diary'), icon: NotebookPen, can: ['diary.view', 'diary.create'] },
                 { title: 'Homework', href: t('homework'), icon: NotebookText, can: ['homework.view', 'homework.create'], module: 'homework', prefix: true },
                 { title: 'Calendar', href: t('calendar'), icon: CalendarHeart, can: ['events.view', 'events.create'], module: 'events' },
                 { title: 'Library', href: t('library'), icon: BookMarked, can: ['library.view', 'library.issue'], module: 'library' },
@@ -172,6 +173,7 @@ export function portalNav(slug: string): NavGroup[] {
                 { title: 'Home', href: p(), icon: House },
                 { title: 'Timetable', href: p('timetable'), icon: CalendarDays },
                 { title: 'Attendance', href: p('attendance'), icon: ClipboardCheck },
+                { title: 'Diary', href: p('diary'), icon: NotebookPen },
                 { title: 'Homework', href: p('homework'), icon: NotebookText, module: 'homework' },
                 { title: 'Results', href: p('results'), icon: Award, module: 'exams' },
                 { title: 'Fees', href: p('fees'), icon: Wallet, module: 'fees' },

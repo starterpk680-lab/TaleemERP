@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Award, CalendarDays, ChevronDown, ClipboardCheck, House, NotebookText, Wallet } from 'lucide-react';
+import { Award, CalendarDays, ChevronDown, ClipboardCheck, House, NotebookPen, NotebookText, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useBreadcrumbs } from '@/lib/page-meta';
@@ -71,7 +71,7 @@ export function PortalBottomNav() {
     const items = [
         { title: 'Home', href: tenantUrl(slug, 'portal'), icon: House, exact: true },
         { title: 'Attendance', href: tenantUrl(slug, 'portal/attendance'), icon: ClipboardCheck },
-        mods.includes('homework') ? { title: 'Homework', href: tenantUrl(slug, 'portal/homework'), icon: NotebookText } : { title: 'Timetable', href: tenantUrl(slug, 'portal/timetable'), icon: CalendarDays },
+        mods.includes('homework') ? { title: 'Homework', href: tenantUrl(slug, 'portal/homework'), icon: NotebookText } : { title: 'Diary', href: tenantUrl(slug, 'portal/diary'), icon: NotebookPen },
         ...(mods.includes('exams') ? [{ title: 'Results', href: tenantUrl(slug, 'portal/results'), icon: Award }] : []),
         ...(mods.includes('fees') ? [{ title: 'Fees', href: tenantUrl(slug, 'portal/fees'), icon: Wallet }] : []),
     ];

@@ -9,6 +9,7 @@ use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Communication\AutoMessages;
+use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
 use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
@@ -114,3 +115,9 @@ Schedule::call(fn () => Artisan::call('taleem:backup', ['--keep' => (int) config
 Schedule::call(fn () => PersonalAccessToken::query()->where(fn ($q) => $q->where('last_used_at', '<', now()->subDays(180))->orWhere(fn ($w) => $w->whereNull('last_used_at')->where('created_at', '<', now()->subDays(180))))->delete())
     ->name('prune-app-tokens')
     ->dailyAt('21:30');
+
+// Scheduled diary entries are published (and parents notified) when their time comes.
+Schedule::call(fn () => app(DiaryService::class)->releaseDue())
+    ->name('diary-release')
+    ->everyMinute()
+    ->withoutOverlapping(5);

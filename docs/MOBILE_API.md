@@ -38,3 +38,24 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 - **Making an account inactive** signs out every phone.
 - Users see and sign out their phones under **Website → My account → Devices**.
 - App sign-ins run the same sign-in bookkeeping as the website: last-login time, audit log, and the trial clock on the owner's first sign-in.
+
+## Endpoints (Phase 2): parent and student app
+
+All of these need a token, the `portal` module and `portal.access` (parents and students only).
+
+- `{child}` must be one of the user's own children. Students have exactly one: themselves. Any other id returns **404**.
+- Every response supports `ETag` / `If-None-Match` → `304`.
+- The data comes from the same service as the website portal, so both always agree.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/portal/children/{child}/summary` | Child, plan modules, attendance (today + month), fee totals, latest result, today's timetable, homework due (5 + count), latest 3 diary entries, 3 notices |
+| GET | `/portal/children/{child}/diary?before=YYYY-MM-DD` | Published diary entries, newest first, 30 per page; `next_before` for older ones |
+| GET | `/portal/children/{child}/homework` | `upcoming` and `past` (30 days), with the teacher's done/late/not-done check. Needs the `homework` module. |
+| GET | `/portal/children/{child}/attendance?month=YYYY-MM` | `days` (object date → status), month and session totals, missed periods in period mode |
+| GET | `/portal/children/{child}/results` | Published results with subject marks. Needs `exams`. |
+| GET | `/portal/children/{child}/fees` | Totals, vouchers with lines, receipts. Needs `fees`. |
+| GET | `/portal/children/{child}/timetable` | The week's periods |
+| GET | `/portal/notices` | Notices for the whole family. Needs `communication`. |
+
+Attachment URLs point to `/api/v1/files/{uuid}` and need the token.

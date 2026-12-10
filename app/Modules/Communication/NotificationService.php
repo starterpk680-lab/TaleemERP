@@ -40,7 +40,7 @@ class NotificationService
     }
 
     /** Portal users (students and/or parents) of active students in a branch / classes. */
-    public function portalUserIds(?int $branchId, array $classIds, bool $students, bool $parents): Collection
+    public function portalUserIds(?int $branchId, array $classIds, bool $students, bool $parents, ?int $sectionId = null): Collection
     {
         $session = AcademicSession::current();
         if (! $session) {
@@ -51,6 +51,7 @@ class NotificationService
             ->where('student_enrollments.status', 'active')->where('students.status', 'active')->whereNull('students.deleted_at')
             ->when($branchId, fn ($q) => $q->where('students.branch_id', $branchId))
             ->when($classIds, fn ($q) => $q->whereIn('student_enrollments.class_id', $classIds))
+            ->when($sectionId, fn ($q) => $q->where('student_enrollments.section_id', $sectionId))
             ->pluck('students.id');
         $ids = collect();
         if ($students) {
