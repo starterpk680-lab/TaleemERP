@@ -76,7 +76,7 @@ export default function Employees({ items, filters, types, statuses, counts, can
                         rowKey={(r) => r.id}
                         emptyTitle="No staff match"
                         columns={[
-                            { key: 'name', header: 'Name', cell: (r) => <span><span className="flex items-center gap-1.5 font-medium">{r.name}{r.is_teacher && <GraduationCap className="size-4 text-primary" aria-label="Teacher" />}</span><span className="block text-small text-muted-foreground">{r.employee_no}{r.designation ? ` · ${r.designation}` : ''}</span></span> },
+                            { key: 'name', header: 'Name', cell: (r) => <Link href={tenantUrl(slug, `staff/${r.id}`)} className="block hover:underline"><span className="flex items-center gap-1.5 font-medium">{r.name}{r.is_teacher && <GraduationCap className="size-4 text-primary" aria-label="Teacher" />}</span><span className="block text-small text-muted-foreground">{r.employee_no}{r.designation ? ` · ${r.designation}` : ''}</span></Link> },
                             { key: 'phone', header: 'Phone', cell: (r) => r.phone ?? '—' },
                             { key: 'type', header: 'Type', cell: (r) => types[r.employment_type] ?? r.employment_type },
                             { key: 'joined', header: 'Joined', cell: (r) => formatDate(r.joining_date) },

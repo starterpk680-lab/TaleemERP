@@ -21,12 +21,18 @@ use App\Models\Employee;
 use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
 use App\Models\Fees\FeeInvoice;
+use App\Models\Hr\LeaveType;
+use App\Models\Hr\SalaryAdvance;
+use App\Models\Hr\SalaryComponent;
 use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Fees\InvoiceService;
 use App\Modules\Fees\PaymentService;
+use App\Modules\Hr\LeaveService;
+use App\Modules\Hr\PayrollService;
+use App\Modules\Hr\SalaryService;
 use App\Modules\Platform\Services\InstitutionProvisioner;
 use App\Modules\Students\AdmissionService;
 use App\Support\LocalDate;
@@ -90,6 +96,7 @@ class DemoSeeder extends Seeder
                 $this->students($institution);
                 $this->attendance();
                 $this->fees();
+                $this->hr();
             });
         }
 
@@ -254,5 +261,36 @@ class DemoSeeder extends Seeder
             Expense::query()->create(['category_id' => $cat(ExpenseCategory::class, $c)->id, 'spent_on' => $today->subDays(3 + $k * 4)->toDateString(), 'amount' => $amt, 'payee' => $payee, 'method' => 'cash', 'status' => 'approved', 'created_by' => $owner->id]);
         }
         Income::query()->create(['category_id' => $cat(IncomeCategory::class, 'Canteen / tuck shop')->id, 'received_on' => $today->subDays(5)->toDateString(), 'amount' => 15000, 'payer' => 'Canteen contractor', 'method' => 'cash', 'created_by' => $owner->id]);
+    }
+
+    /** Local demo only: salaries, an advance, leave, and last month's payroll (finalized and paid). */
+    private function hr(): void
+    {
+        $owner = User::query()->inCurrentTenant()->where('is_owner', true)->first();
+        if (! $owner) {
+            return;
+        }
+        SalaryComponent::ensureDefaults();
+        LeaveType::ensureDefaults();
+        $hra = SalaryComponent::query()->where('name', 'House rent allowance')->value('id');
+        $conv = SalaryComponent::query()->where('name', 'Conveyance allowance')->value('id');
+        $salary = app(SalaryService::class);
+        $today = LocalDate::today();
+        foreach (Employee::query()->where('status', 'active')->orderBy('id')->get() as $i => $e) {
+            $basic = $e->is_teacher ? 35000 + ($i % 4) * 5000 : 22000;
+            $salary->update($e, $basic, [$hra => 10, $conv => 3000], $today->subMonths(3)->startOfMonth()->toDateString(), 'Joining salary', $owner);
+            if ($i === 0) {
+                SalaryAdvance::query()->create(['employee_id' => $e->id, 'amount' => 30000, 'given_on' => $today->subMonthNoOverflow()->startOfMonth()->addDays(2)->toDateString(), 'method' => 'cash', 'reason' => 'Family wedding', 'installment' => 10000, 'start_period' => $today->subMonthNoOverflow()->format('Y-m'), 'status' => 'active', 'created_by' => $owner->id]);
+            }
+            if ($i === 1) {
+                $leave = app(LeaveService::class);
+                $casual = LeaveType::query()->where('name', 'Casual leave')->value('id');
+                $app = $leave->apply($e, ['leave_type_id' => $casual, 'from_date' => $today->addDays(3)->toDateString(), 'to_date' => $today->addDays(4)->toDateString(), 'reason' => 'Sister’s wedding'], $owner);
+            }
+        }
+        $payroll = app(PayrollService::class);
+        ['run' => $run] = $payroll->generate($today->subMonthNoOverflow()->format('Y-m'), $owner);
+        $payroll->finalize($run, $owner);
+        $payroll->pay($run->fresh(), $run->payslips()->pluck('id')->mapWithKeys(fn ($id) => [$id => null])->all(), ['paid_on' => $today->subMonthNoOverflow()->endOfMonth()->toDateString(), 'method' => 'bank', 'reference' => 'Salary transfer'], $owner);
     }
 }

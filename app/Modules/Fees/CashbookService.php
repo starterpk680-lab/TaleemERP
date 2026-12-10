@@ -5,13 +5,15 @@ namespace App\Modules\Fees;
 use App\Models\Accounts\Expense;
 use App\Models\Accounts\Income;
 use App\Models\Fees\FeePayment;
+use App\Models\Hr\SalaryAdvance;
+use App\Models\Hr\SalaryPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * Cashbook built from the source records (no separate ledger to drift):
- * fee receipts and other income in; approved expenses and receipt
- * reversals out. Branch-scoped through the models.
+ * fee receipts and other income in; approved expenses, salaries, salary
+ * advances and receipt reversals out. Branch-scoped through the models.
  */
 class CashbookService
 {
@@ -50,8 +52,11 @@ class CashbookService
         $reversed = (float) $m(FeePayment::query()->where('status', 'reversed')->where('reversed_at', '<', $this->utc($date)))->sum('amount');
         $income = (float) $m(Income::query()->where('received_on', '<', $date))->sum('amount');
         $expense = (float) $m(Expense::query()->where('status', 'approved')->where('spent_on', '<', $date))->sum('amount');
+        $salaries = (float) $m(SalaryPayment::query()->where('paid_on', '<', $date))->sum('amount');
+        $salaryReversed = (float) $m(SalaryPayment::query()->where('status', 'reversed')->where('reversed_at', '<', $this->utc($date)))->sum('amount');
+        $advances = (float) $m(SalaryAdvance::query()->where('status', '!=', 'cancelled')->where('given_on', '<', $date))->sum('amount');
 
-        return round($fees - $reversed + $income - $expense, 2);
+        return round($fees - $reversed + $income - $expense - $salaries + $salaryReversed - $advances, 2);
     }
 
     /** @return Collection<int, array<string, mixed>> */
@@ -70,6 +75,16 @@ class CashbookService
         }
         foreach ($m(Expense::query()->where('status', 'approved')->whereBetween('spent_on', [$from, $to]))->with('category:id,name')->get() as $e) {
             $out->push(['date' => $e->spent_on->toDateString(), 'order' => 4, 'type' => 'expense', 'ref' => 'EXP-'.$e->id, 'description' => trim(($e->category?->name ?? 'Expense').($e->payee ? " · {$e->payee}" : '').($e->description ? " · {$e->description}" : '')), 'method' => $e->method, 'in' => 0.0, 'out' => (float) $e->amount, 'link' => null]);
+        }
+
+        foreach ($m(SalaryPayment::query()->whereBetween('paid_on', [$from, $to]))->with(['employee:id,name,employee_no', 'payslip.run:id,period'])->get() as $p) {
+            $out->push(['date' => $p->paid_on->toDateString(), 'order' => 5, 'type' => 'salary', 'ref' => 'SAL-'.$p->id, 'description' => "Salary · {$p->employee?->name}".($p->payslip?->run ? ' · '.$p->payslip->run->period : ''), 'method' => $p->method, 'in' => 0.0, 'out' => (float) $p->amount, 'link' => null]);
+        }
+        foreach ($m(SalaryPayment::query()->where('status', 'reversed')->whereBetween('reversed_at', [$this->utc($from), $this->utc($to, true)]))->with('employee:id,name')->get() as $p) {
+            $out->push(['date' => $p->reversed_at->timezone(config('taleem.timezone'))->toDateString(), 'order' => 6, 'type' => 'reversal', 'ref' => 'SAL-'.$p->id, 'description' => "Salary payment reversed · {$p->employee?->name} · {$p->reverse_reason}", 'method' => $p->method, 'in' => (float) $p->amount, 'out' => 0.0, 'link' => null]);
+        }
+        foreach ($m(SalaryAdvance::query()->where('status', '!=', 'cancelled')->whereBetween('given_on', [$from, $to]))->with('employee:id,name')->get() as $a) {
+            $out->push(['date' => $a->given_on->toDateString(), 'order' => 7, 'type' => 'advance', 'ref' => 'ADV-'.$a->id, 'description' => "Salary advance · {$a->employee?->name}".($a->reason ? " · {$a->reason}" : ''), 'method' => $a->method, 'in' => 0.0, 'out' => (float) $a->amount, 'link' => null]);
         }
 
         return $out;

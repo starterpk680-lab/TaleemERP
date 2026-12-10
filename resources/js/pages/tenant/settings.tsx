@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 
 type Settings = {
     academic: { working_days: number[]; school_starts: string; school_ends: string; week_starts: number };
+    payroll: { absent_deduction: boolean; deduct_on: 'basic' | 'gross'; day_basis: 'month_days' | 'working_days' | 'thirty'; late_as_absent: number };
     students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
@@ -63,6 +64,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
     const prof = useForm({ name: profile.name, type: profile.type, email: profile.email ?? '', phone: profile.phone ?? '', city: profile.city ?? '', address: profile.address ?? '' });
     const academic = useGroup(slug, 'academic', settings.academic);
     const students = useGroup(slug, 'students', settings.students);
+    const payroll = useGroup(slug, 'payroll', settings.payroll);
     const receipts = useGroup(slug, 'receipts', settings.receipts);
     const fees = useGroup(slug, 'fees', settings.fees);
     const grading = useGroup(slug, 'grading', settings.grading);
@@ -75,9 +77,9 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
             <Head title="Settings" />
             <div className="space-y-6">
                 <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
-                <Tabs defaultValue="profile">
+                <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'profile'}>
                     <TabsList className="h-auto flex-wrap justify-start">
-                        {['profile', 'academic', 'students', 'receipts', 'fees', 'grading', 'attendance', 'notifications'].map((t) => (
+                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'notifications'].map((t) => (
                             <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t}</TabsTrigger>
                         ))}
                     </TabsList>
@@ -210,6 +212,24 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                     {canEdit && grading.form.data.scale.length < 15 && <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => grading.form.setData('scale', [...grading.form.data.scale, { grade: '', min: 0 }])}><Plus /> Add grade</Button>}
                                 </fieldset>
                                 <Save processing={grading.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="payroll">
+                        <SectionCard title="Payroll rules" description="Used when you prepare payroll. Only days actually marked in staff attendance are deducted — unmarked days never are.">
+                            <form onSubmit={payroll.submit} className="grid gap-4" noValidate>
+                                <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
+                                    <div className="sm:col-span-2"><Toggle label="Deduct salary for absent days" hint="Absent, half days (½), unpaid leave and — if set below — late marks." checked={payroll.form.data.absent_deduction} onChange={(v) => payroll.form.setData('absent_deduction', v)} /></div>
+                                    {payroll.form.data.absent_deduction && (
+                                        <>
+                                            <FormField label="One day’s pay is" htmlFor="p_on" error={err(payroll.form, 'deduct_on')}><NativeSelect id="p_on" value={payroll.form.data.deduct_on} onChange={(e) => payroll.form.setData('deduct_on', e.target.value as 'basic' | 'gross')}><option value="basic">Basic salary ÷ days</option><option value="gross">Gross salary (with allowances) ÷ days</option></NativeSelect></FormField>
+                                            <FormField label="Divide by" htmlFor="p_basis" error={err(payroll.form, 'day_basis')}><NativeSelect id="p_basis" value={payroll.form.data.day_basis} onChange={(e) => payroll.form.setData('day_basis', e.target.value as 'month_days')}><option value="month_days">Days in the month (28–31)</option><option value="thirty">30 days</option><option value="working_days">Working days in the month</option></NativeSelect></FormField>
+                                            <FormField label="Late marks that count as one absent day" htmlFor="p_late" error={err(payroll.form, 'late_as_absent')} hint="0 = late marks are not deducted"><Input id="p_late" type="number" min={0} max={10} value={payroll.form.data.late_as_absent} onChange={(e) => payroll.form.setData('late_as_absent', Number(e.target.value))} /></FormField>
+                                        </>
+                                    )}
+                                </fieldset>
+                                <Save processing={payroll.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>
                     </TabsContent>

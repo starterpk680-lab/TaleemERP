@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Basic staff directory (full HR — salaries, documents, leave — arrives in Phase 8). */
+/** Staff directory (create / edit / delete). The full HR profile is in Hr\StaffProfileController. */
 class EmployeeController extends Controller
 {
     public function __construct(private TenantContext $tenant, private BranchContext $branch) {}
@@ -61,10 +61,10 @@ class EmployeeController extends Controller
         abort_if($this->branch->id() === null, 422);
         $data = $this->validated($request);
         $data['employee_no'] = ($data['employee_no'] ?? null) ?: $numbers->next('employee', $this->tenant->id(), 'EMP-', 4);
-        Employee::query()->create($data);
+        $employee = Employee::query()->create($data);
         $this->toast("{$data['name']} added to staff.");
 
-        return back();
+        return redirect()->route('tenant.staff.show', ['institution' => $this->tenant->require()->slug, 'employee' => $employee->id]);
     }
 
     public function update(Request $request, Employee $employee): RedirectResponse
@@ -109,12 +109,31 @@ class EmployeeController extends Controller
             'joining_date' => ['nullable', 'date', 'before_or_equal:'.LocalDate::today()->toDateString()],
             'qualification' => ['nullable', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:500'],
+            'gender' => ['nullable', Rule::in(array_keys(Employee::GENDERS))],
+            'date_of_birth' => ['nullable', 'date', 'before:'.LocalDate::today()->subYears(14)->toDateString()],
+            'alt_phone' => ['nullable', 'string', 'max:30', new PakistaniMobile],
+            'department' => ['nullable', 'string', 'max:80'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:120'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:30', new PakistaniMobile],
+            'salary_method' => ['nullable', Rule::in(['cash', 'bank'])],
+            'bank_name' => ['nullable', 'string', 'max:80'],
+            'bank_account_title' => ['nullable', 'string', 'max:120'],
+            'bank_account_no' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9 -]+$/'],
             'is_teacher' => ['boolean'],
             'status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
             'leaving_date' => ['nullable', 'required_unless:status,active', 'date', 'after_or_equal:joining_date'],
         ], ['cnic.digits' => 'CNIC must have 13 digits (e.g. 35202-1234567-1).', 'leaving_date.required_unless' => 'Give the leaving date.']);
 
         $data['phone'] = PhoneNumber::normalize($data['phone'] ?? null);
+        foreach (['alt_phone', 'emergency_contact_phone'] as $k) {
+            if (array_key_exists($k, $data)) {
+                $data[$k] = PhoneNumber::normalize($data[$k]);
+            }
+        }
+        if (array_key_exists('bank_account_no', $data) && $data['bank_account_no']) {
+            $data['bank_account_no'] = strtoupper(preg_replace('/\s+/', '', $data['bank_account_no']));
+        }
+        $data['salary_method'] ??= $employee->salary_method ?? 'cash';
         if ($data['status'] === 'active') {
             $data['leaving_date'] = null;
         }

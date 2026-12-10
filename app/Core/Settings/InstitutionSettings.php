@@ -57,6 +57,12 @@ class InstitutionSettings
                 'allow_late' => true,
                 'notify_absent' => false,
             ],
+            'payroll' => [
+                'absent_deduction' => true,
+                'deduct_on' => 'basic',        // basic | gross
+                'day_basis' => 'month_days',   // month_days | working_days | thirty
+                'late_as_absent' => 0,         // every N late marks = 1 day's deduction (0 = off)
+            ],
             'notifications' => [
                 'sms_enabled' => false,
                 'whatsapp_enabled' => false,
@@ -107,6 +113,12 @@ class InstitutionSettings
                 'lock_after_submit' => ['boolean'],
                 'allow_late' => ['boolean'],
                 'notify_absent' => ['boolean'],
+            ],
+            'payroll' => [
+                'absent_deduction' => ['boolean'],
+                'deduct_on' => ['required', 'in:basic,gross'],
+                'day_basis' => ['required', 'in:month_days,working_days,thirty'],
+                'late_as_absent' => ['required', 'integer', 'between:0,10'],
             ],
             'notifications' => [
                 'sms_enabled' => ['boolean'],

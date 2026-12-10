@@ -94,9 +94,9 @@ export default function FinanceReports({ tab, filters, data, classes, can }: Pro
 
                 {tab === 'summary' && (
                     <>
-                        <Tiles items={[['Fees collected', formatMoney(data.fees)], ['Other income', formatMoney(data.other)], ['Expenses', formatMoney(data.expenses)], ['Net', formatMoney(data.net)]]} />
+                        <Tiles items={[['Fees collected', formatMoney(data.fees)], ['Other income', formatMoney(data.other)], ['Expenses + salaries', formatMoney(data.expenses + data.salaries)], ['Net', formatMoney(data.net)]]} />
                         <p className="text-small text-muted-foreground">Fees billed in this period: {formatMoney(data.billed)} · all fees still outstanding today: {formatMoney(data.outstanding)}.</p>
-                        <SectionCard title="Month by month" actions={exportBtns}><Table head={['Month', 'Fees', 'Other income', 'Expenses', 'Net']} rows={data.rows.map((r: any) => [label(r.key), formatMoney(r.fees), formatMoney(r.other), formatMoney(r.expenses), <b key="n" className={r.net < 0 ? 'text-destructive' : ''}>{formatMoney(r.net)}</b>])} /></SectionCard>
+                        <SectionCard title="Month by month" actions={exportBtns}><Table head={['Month', 'Fees', 'Other income', 'Expenses', 'Salaries', 'Net']} rows={data.rows.map((r: any) => [label(r.key), formatMoney(r.fees), formatMoney(r.other), formatMoney(r.expenses), formatMoney(r.salaries), <b key="n" className={r.net < 0 ? 'text-destructive' : ''}>{formatMoney(r.net)}</b>])} /></SectionCard>
                     </>
                 )}
             </div>

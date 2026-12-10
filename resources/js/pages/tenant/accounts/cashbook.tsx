@@ -26,7 +26,7 @@ export default function Cashbook({ data, filters, methods }: Props) {
         <>
             <Head title="Cashbook" />
             <div className="space-y-6">
-                <PageHeader title="Cashbook" description="Built from fee receipts, other income and approved expenses. Reversed receipts appear as money out on the day they were reversed."
+                <PageHeader title="Cashbook" description="Built from fee receipts, other income, approved expenses, salaries and salary advances. A reversed payment appears on the day it was reversed."
                     actions={<div className="flex gap-2"><Button variant="outline" size="sm" asChild><a href={`${url}?${q({ export: 'xlsx' })}`}><Download /> Excel</a></Button><Button variant="ghost" size="sm" asChild><a href={`${url}?${q({ export: 'csv' })}`}>CSV</a></Button></div>} />
                 <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-4">
                     <FormField label="From" htmlFor="cb_from"><Input id="cb_from" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></FormField>
