@@ -23,7 +23,7 @@ export function UserMenu() {
 
     if (!user) return null;
 
-    const role = user.is_owner ? 'Owner / Admin' : typeLabel[user.user_type] ?? user.user_type;
+    const role = user.role_label ?? (user.is_owner ? 'Owner / Admin' : typeLabel[user.user_type] ?? user.user_type);
 
     return (
         <SidebarMenu>

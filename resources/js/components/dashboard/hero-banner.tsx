@@ -5,7 +5,7 @@ import { dailyLine } from '@/lib/daily-lines';
 import { cn } from '@/lib/utils';
 
 /**
- * Dashboard welcome banner: a deep brand-green panel with today's line as the
+ * Dashboard welcome banner on the theme's sidebar colour with today's line as the
  * headline. Words blur in one by one (in the spirit of React Bits "Blur Text"),
  * and the italic accent gets a slow shine. Motion respects "reduce motion".
  */
@@ -16,15 +16,14 @@ export function HeroBanner({ eyebrow, meta, actions, aside, className }: { eyebr
     return (
         <section
             className={cn(
-                'relative overflow-hidden rounded-2xl p-6 text-white sm:p-8 lg:p-10',
-                'bg-[color-mix(in_oklab,var(--primary)_42%,#03140c)]',
+                // Same background as the original banner: the theme's sidebar colour.
+                'relative overflow-hidden rounded-2xl bg-sidebar p-6 text-white sm:p-8 lg:p-10',
                 className,
             )}
         >
             {/* Soft light and texture */}
-            <div className="bg-grid pointer-events-none absolute inset-0 opacity-[0.05]" />
-            <div className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-[color-mix(in_oklab,var(--primary)_70%,white)] opacity-25 blur-[100px]" />
-            <div className="pointer-events-none absolute -bottom-32 left-1/3 size-72 rounded-full bg-accent opacity-10 blur-[110px]" />
+            <div className="bg-grid pointer-events-none absolute inset-0 opacity-[0.07]" />
+            <div className="pointer-events-none absolute -top-24 right-0 size-72 rounded-full bg-primary/40 blur-[90px]" />
 
             <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                 <div className="max-w-3xl space-y-4">
@@ -62,7 +61,7 @@ export function HeroBanner({ eyebrow, meta, actions, aside, className }: { eyebr
 
 /** Cream pill button used in the banner. */
 export const heroPrimaryClass =
-    'inline-flex h-11 items-center gap-2 rounded-full bg-[#f4efd9] px-5 text-[0.95rem] font-semibold text-[color-mix(in_oklab,var(--primary)_45%,#03140c)] shadow-sm transition hover:bg-white focus-visible:ring-[3px] focus-visible:ring-white/40 focus-visible:outline-none';
+    'inline-flex h-11 items-center gap-2 rounded-full bg-[#f4efd9] px-5 text-[0.95rem] font-semibold text-sidebar shadow-sm transition hover:bg-white focus-visible:ring-[3px] focus-visible:ring-white/40 focus-visible:outline-none';
 
 /** Quiet text link with an arrow, used next to the pill. */
 export const heroLinkClass = 'group inline-flex items-center gap-1.5 text-[0.95rem] font-medium text-white/85 transition hover:text-white';

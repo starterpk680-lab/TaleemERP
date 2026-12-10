@@ -97,4 +97,12 @@ class FeedbackRoundTest extends TestCase
         $structure = app(TenantContext::class)->runAs($school, fn () => app(SalaryService::class)->structure($employee));
         $this->assertEquals(42000, $structure['basic'] ?? $structure['basic_salary'] ?? null);
     }
+
+    public function test_profile_corner_shows_the_users_own_role(): void
+    {
+        [$school, $owner] = $this->makeInstitution('Noor Academy', 'noor');
+        $teacher = $this->makeStaff($school, 'teacher');
+        $this->actingAs($owner)->get('/app/noor/dashboard')->assertInertia(fn (Assert $p) => $p->where('auth.user.role_label', 'Owner / Admin'));
+        $this->actingAs($teacher)->get('/app/noor/dashboard')->assertInertia(fn (Assert $p) => $p->where('auth.user.role_label', 'Teacher'));
+    }
 }
