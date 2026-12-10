@@ -13,6 +13,7 @@ use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -132,7 +133,7 @@ class PushNotificationTest extends TestCase
         $this->assertSame(1, (int) $row->attempts);
 
         // Cron a minute later: Google now says the app was removed from that phone.
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         $this->fakeGoogle(404, ['error' => ['code' => 404, 'status' => 'NOT_FOUND', 'details' => [['errorCode' => 'UNREGISTERED']]]]);
         app(PushService::class)->flush();
         $this->assertNotNull(DB::table('push_outbox')->first()->sent_at);
