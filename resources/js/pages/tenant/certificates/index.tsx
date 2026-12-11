@@ -95,7 +95,7 @@ export default function Certificates({ templates, issued, types, placeholders, f
                 <Tabs defaultValue={can.create ? 'issue' : 'issued'}>
                     <TabsList>{can.create && <TabsTrigger value="issue">Issue</TabsTrigger>}<TabsTrigger value="issued">Issued</TabsTrigger><TabsTrigger value="templates">Templates</TabsTrigger></TabsList>
                     {can.create && <TabsContent value="issue" className="mt-4">
-                        <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
                             <SectionCard title="Student and template">
                                 <div className="space-y-3">
                                     <FormField label="Certificate" htmlFor="ci_t"><NativeSelect id="ci_t" value={tplId} onChange={(e) => setTplId(Number(e.target.value))}>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</NativeSelect></FormField>
@@ -143,7 +143,7 @@ export default function Certificates({ templates, issued, types, placeholders, f
                     </TabsContent>
                     <TabsContent value="templates" className="mt-4 space-y-3">
                         {can.edit && <Button onClick={() => setEditing('new')}><Plus /> New template</Button>}
-                        <div className="grid gap-3 md:grid-cols-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
                             {templates.map((t) => (
                                 <div key={t.id} className="rounded-lg border bg-card p-4">
                                     <div className="flex items-start justify-between gap-2">

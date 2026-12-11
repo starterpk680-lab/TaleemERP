@@ -55,7 +55,7 @@ export default function FinanceReports({ tab, filters, data, classes, can }: Pro
                 {tab === 'collection' && (
                     <>
                         <Tiles items={[['Collected', formatMoney(data.total)], ['Receipts', String(data.count)], ['Discounts given', formatMoney(data.discount)], ['Reversed (not counted)', formatMoney(data.reversed)]]} />
-                        <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
                             <SectionCard title="By method"><Simple rows={data.methods.map((m: any) => [m.method, formatMoney(m.amount)])} /></SectionCard>
                             <SectionCard title="By class"><Simple rows={data.byClass.map((m: any) => [m.name, formatMoney(m.amount)])} /></SectionCard>
                         </div>

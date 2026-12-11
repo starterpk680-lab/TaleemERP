@@ -120,7 +120,7 @@ export default function AppearanceFrame({ brand }: { brand: { on_light: string |
                             </div>
                         ))}
                     </div>
-                    <div className="grid gap-5 lg:grid-cols-5">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-5">
                         <section className="surface-card p-4 lg:col-span-3">
                             <h2 className="mb-2 text-h4 font-heading">Fee collection</h2>
                             <ResponsiveBarChart data={chart} xKey="month" height={200} series={[{ key: 'collected', label: 'Collected (k)' }, { key: 'pending', label: 'Pending (k)' }]} />

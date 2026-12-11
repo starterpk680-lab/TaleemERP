@@ -143,7 +143,7 @@ export default function Billing({ subscription: s, plan, usage, plans, accounts,
                 </SectionCard>
 
                 {s.status !== 'suspended' && (
-                    <div className="grid gap-6 lg:grid-cols-5">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-5">
                         <SectionCard title="How to pay" className="lg:col-span-2">
                             {!hasWallets && !hasBank ? (
                                 <p className="text-small text-muted-foreground">Payment accounts haven't been published yet. Please contact TaleemERP support for payment details and a quote.</p>

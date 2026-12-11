@@ -152,6 +152,14 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Phase 11: publishing the apps on your website
+
+1. Make the signing key once (taleem-mob `docs/PHASE_11.md`).
+2. For each release, download the **website-downloads** artifact from the app repository's *Android build* run.
+3. Upload `taleemerp.apk`, `taleemerp.json`, `taleem-sms.apk` and `taleem-sms.json` to `public_html/downloads/`.
+
+The Download page and the apps' update check read these files. Nothing to change in `.env`, and `SMS_APP_URL` is no longer needed.
+
 ## Phase 10 upgrade notes (speed)
 
 1. After deploying, open **Admin → System status → Audit log database**.

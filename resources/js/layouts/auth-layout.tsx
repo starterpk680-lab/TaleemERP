@@ -19,7 +19,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     const { tenant } = usePage().props;
 
     return (
-        <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+        <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.05fr_1fr]">
             <aside className="relative hidden overflow-hidden bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:justify-between lg:p-12">
                 <div className="bg-grid pointer-events-none absolute inset-0 opacity-[0.08]" />
                 <div className="pointer-events-none absolute -top-32 -left-24 size-[28rem] rounded-full bg-primary/40 blur-[120px]" />

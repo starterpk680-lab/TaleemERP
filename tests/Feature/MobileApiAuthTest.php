@@ -153,7 +153,7 @@ class MobileApiAuthTest extends TestCase
     public function test_every_private_api_route_requires_a_token_and_the_school_context(): void
     {
         // Pairing an SMS phone is open (it needs a one-time code from the website).
-        $public = ['api.v1.schools.search', 'api.v1.schools.show', 'api.v1.auth.login', 'api.v1.gateway.pair'];
+        $public = ['api.v1.schools.search', 'api.v1.schools.show', 'api.v1.auth.login', 'api.v1.gateway.pair', 'api.v1.app.latest'];
         foreach (Route::getRoutes()->getRoutes() as $r) {
             $name = (string) $r->getName();
             if (! str_starts_with($name, 'api.v1.') || in_array($name, $public, true)) {

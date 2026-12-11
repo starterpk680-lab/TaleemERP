@@ -55,7 +55,7 @@ export default function Sessions({ sessions, can }: { sessions: Session[]; can: 
                 {sessions.length === 0 ? (
                     <EmptyState icon={CalendarRange} title="No sessions yet" description="Create your current academic year (for example 2026-27) to start." action={can.create && <Button onClick={() => open('new')}><Plus /> Create session</Button>} />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {sessions.map((s) => (
                             <article key={s.id} className={`surface-card p-5 ${s.is_current ? 'ring-2 ring-primary/40' : ''}`}>
                                 <div className="flex items-start justify-between gap-2">

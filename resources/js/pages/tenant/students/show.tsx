@@ -358,7 +358,7 @@ function FamilyTab({ url, base, guardians, siblings, student, can }: { url: stri
         <div className="space-y-4">
             <SectionCard title="Parents & guardians" description="Shared by brothers and sisters — a correction here shows on every sibling’s profile." actions={can.edit && <Button variant="outline" size="sm" onClick={() => setLinking(true)}><Link2 /> Link to existing family</Button>}>
                 {guardians.length === 0 ? <p className="text-small text-muted-foreground">No parent or guardian is linked.</p> : (
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
                         {guardians.map((g) => (
                             <div key={g.id} className="rounded-lg border p-4">
                                 <div className="flex items-start justify-between gap-2">

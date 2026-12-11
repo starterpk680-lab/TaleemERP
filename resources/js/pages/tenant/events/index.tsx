@@ -68,15 +68,15 @@ export default function Calendar({ month, range, events, exams, upcoming, types,
             <Head title="Calendar" />
             <div className="space-y-6">
                 <PageHeader title="Calendar" description="School events, holidays and exam papers in one place." actions={can.create ? <Button onClick={() => setEditing({ ev: null, date: selected })}><CalendarPlus /> Add event</Button> : undefined} />
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
                     <div className="rounded-lg border bg-card">
                         <div className="flex items-center justify-between border-b px-3 py-2">
                             <Button size="icon" variant="ghost" aria-label="Previous month" onClick={() => router.get(url, { month: shiftMonth(month, -1) }, { preserveState: true })}><ChevronLeft /></Button>
                             <span className="font-semibold">{label}</span>
                             <Button size="icon" variant="ghost" aria-label="Next month" onClick={() => router.get(url, { month: shiftMonth(month, 1) }, { preserveState: true })}><ChevronRight /></Button>
                         </div>
-                        <div className="grid grid-cols-7 border-b text-center text-xs font-medium text-muted-foreground">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="py-1.5">{d}</div>)}</div>
-                        <div className="grid grid-cols-7">
+                        <div className="grid grid-cols-[repeat(7,minmax(0,1fr))] border-b text-center text-xs font-medium text-muted-foreground">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="py-1.5">{d}</div>)}</div>
+                        <div className="grid grid-cols-[repeat(7,minmax(0,1fr))]">
                             {days.map((d) => {
                                 const { evs, ex } = on(d);
                                 const out = !d.startsWith(month);

@@ -57,7 +57,7 @@ export default function UserForm({ user, roles, campuses: branches, employees, s
     return (
         <>
             <Head title={editing ? `Edit ${user.name}` : 'New user'} />
-            <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6" noValidate>
+            <form onSubmit={submit} className="form-columns mx-auto max-w-3xl space-y-6" noValidate>
                 <Link href={tenantUrl(slug, 'users')} className="inline-flex items-center gap-1.5 text-small text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> All users</Link>
                 <PageHeader title={editing ? `Edit ${user.name}` : 'New user account'} description={editing ? undefined : 'They will sign in on your institution’s sign-in page with their email, username or mobile number.'} />
                 {err.staff && <p className="rounded-lg bg-destructive/10 p-3 text-small text-destructive">{err.staff}</p>}

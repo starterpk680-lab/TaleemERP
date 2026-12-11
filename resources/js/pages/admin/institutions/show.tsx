@@ -154,7 +154,7 @@ export default function InstitutionShow(p: Props) {
                     </div>
                 )}
 
-                <div className="grid gap-6 lg:grid-cols-3">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-3">
                     <SectionCard title="Subscription" className="lg:col-span-1">
                         <DescriptionList
                             columns={1}

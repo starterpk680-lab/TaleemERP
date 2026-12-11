@@ -53,7 +53,7 @@ export default function Quotations({ items, filters, statuses, newCount }: { ite
                 {items.data.length === 0 ? (
                     <EmptyState icon={FileQuestion} title="No quote requests" description="Requests from the website's “Request a quote” form appear here." />
                 ) : (
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
                         {items.data.map((r) => (
                             <article key={r.uuid} className="surface-card flex flex-col p-5">
                                 <div className="flex items-start justify-between gap-3">

@@ -14,9 +14,11 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\Public\ContactController;
+use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\QuotationController;
 use App\Http\Controllers\Public\RegistrationController;
+use App\Modules\Platform\Services\AppReleases;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -25,7 +27,7 @@ Route::get('/sitemap.xml', [PageController::class, 'sitemap'])->name('sitemap');
 // Opened when a normal phone camera scans the "Connect a phone" QR. Shows help only; the code is used by the app.
 Route::get('/sms-pair', fn (Request $r) => response()->view('sms-pair', [
     'code' => preg_match('/^\d{8}$/', (string) $r->query('c')) ? $r->query('c') : null,
-    'appUrl' => config('taleem.sms_app_url'),
+    'appUrl' => app(AppReleases::class)->latest('sms') ? url('/download') : config('taleem.sms_app_url'),
 ])->header('X-Robots-Tag', 'noindex'))->middleware('throttle:30,1')->name('sms-pair');
 Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
 Route::get('/health/{token}', HealthController::class)->where('token', '[A-Za-z0-9_-]{16,128}')->middleware('throttle:30,1')->name('health');
@@ -40,6 +42,7 @@ Route::get('/media/institutions/{institution}/logo', [BrandingController::class,
 Route::get('/register', [RegistrationController::class, 'create'])->name('register');
 Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:public-forms')->name('register.store');
 Route::get('/register/done', [RegistrationController::class, 'done'])->name('register.done');
+Route::get('/download', [DownloadController::class, 'page'])->name('download');
 Route::get('/register/status', [RegistrationController::class, 'status'])->name('register.status');
 Route::post('/register/status', [RegistrationController::class, 'lookup'])->middleware('throttle:10,1')->name('register.status.lookup');
 Route::get('/register/slug-check', [RegistrationController::class, 'slugCheck'])->middleware('throttle:60,1')->name('register.slug-check');
@@ -96,5 +99,5 @@ Route::middleware(['auth', 'active'])->group(function () {
 | application route above takes priority. Reserved words are never pages.
 */
 Route::get('/{slug}', [PageController::class, 'show'])
-    ->where('slug', '(?!(?:admin|app|api|login|logout|register|account|files|media|welcome|password|email|dashboard|request-quote|impersonation|build|storage|up)$)[a-z0-9][a-z0-9-]{0,78}')
+    ->where('slug', '(?!(?:admin|app|api|login|logout|register|account|files|media|welcome|password|email|dashboard|request-quote|impersonation|build|storage|up|download|downloads)$)[a-z0-9][a-z0-9-]{0,78}')
     ->name('page');

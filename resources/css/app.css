@@ -392,3 +392,27 @@
 @media (prefers-reduced-motion: reduce) {
     .waitlist-ripple { animation: none; opacity: 0.25; transform: translate(-50%, -50%) scale(1); }
 }
+
+/*
+ * Wide screens (big monitors, or a zoomed-out browser): forms use the space by
+ * placing their section cards in two columns; headers, alerts and the save bar
+ * stay full width. Phones and normal laptops are unchanged.
+ */
+@media (min-width: 96rem) {
+    .form-columns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem;
+        align-items: start;
+        max-width: 112rem;
+    }
+    .form-columns > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+    .form-columns > :not(section) { grid-column: 1 / -1; }
+    .form-columns > .form-wide { grid-column: 1 / -1; }
+
+    /* Long registers: two students per row, so fewer screens of scrolling. */
+    .register-wide { max-width: 112rem; }
+    .register-wide .register-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .register-wide .register-list > li { border-bottom: 1px solid var(--color-border); }
+    .register-wide .register-list > li:nth-child(odd) { border-right: 1px solid var(--color-border); }
+}

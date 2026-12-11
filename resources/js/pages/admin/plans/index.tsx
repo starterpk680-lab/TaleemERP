@@ -92,7 +92,7 @@ export default function Plans({ plans, modules }: { plans: Plan[]; modules: Modu
                 {plans.length === 0 ? (
                     <EmptyState icon={Layers} title="No plans yet" description="Create your first plan. New institutions start their trial on the first active plan." action={<Button onClick={openNew}><Plus /> New plan</Button>} />
                 ) : (
-                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2 xl:grid-cols-3">
                         {plans.map((p) => (
                             <article key={p.id} className={`surface-card flex flex-col p-5 ${p.status === 'inactive' ? 'opacity-70' : ''}`}>
                                 <div className="flex items-start justify-between gap-3">

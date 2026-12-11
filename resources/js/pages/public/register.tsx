@@ -35,7 +35,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof Building2; titl
                 </span>
                 <h2 className="font-heading text-lg font-semibold">{title}</h2>
             </div>
-            <div className="grid gap-5">{children}</div>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-5">{children}</div>
         </fieldset>
     );
 }
@@ -124,7 +124,7 @@ export default function Register({ plans, types, selectedPlan }: Props) {
     return (
         <>
             <Head title="Register your institution" />
-            <div className="grid gap-10 lg:grid-cols-[1fr_20rem] lg:gap-12">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[1fr_20rem] lg:gap-12">
                 <div className="min-w-0">
                     <div className="mb-8 max-w-2xl">
                         <p className="text-small font-semibold tracking-wide text-primary uppercase">Get started</p>
@@ -132,11 +132,11 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                         <p className="mt-3 text-muted-foreground">Tell us about your school or academy. We review every application personally and your free trial starts as soon as it's approved.</p>
                     </div>
 
-                    <form onSubmit={submit} className="grid gap-5" noValidate>
+                    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-5" noValidate>
                         <input type="text" name="website" value={form.data.website} onChange={(e) => form.setData('website', e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden />
 
                         <Section icon={Building2} title="Institution">
-                            <div className="grid gap-5 sm:grid-cols-[1.4fr_1fr]">
+                            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-[1.4fr_1fr]">
                                 <FormField label="Institution name" htmlFor="institution_name" error={form.errors.institution_name} required>
                                     <Input id="institution_name" value={form.data.institution_name} onChange={(e) => form.setData('institution_name', e.target.value)} placeholder="e.g. Al-Noor Public School" aria-invalid={!!form.errors.institution_name} />
                                 </FormField>
@@ -151,8 +151,8 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                                 </FormField>
                             </div>
                             <FormField label="Your TaleemERP address" htmlFor="desired_slug" error={form.errors.desired_slug} hint={slugHint} required>
-                                <div className={cn('flex items-center rounded-lg border bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25', form.errors.desired_slug && 'border-destructive')}>
-                                    <span className="shrink-0 border-r py-2 pr-2 pl-3 text-small text-muted-foreground">taleemerp.store/app/</span>
+                                <div className={cn('flex min-w-0 items-center rounded-lg border bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25', form.errors.desired_slug && 'border-destructive')}>
+                                    <span className="max-w-[55%] shrink-0 truncate border-r py-2 pr-2 pl-3 text-small text-muted-foreground sm:max-w-none" title="taleemerp.store/app/">taleemerp.store/app/</span>
                                     <input
                                         id="desired_slug"
                                         value={form.data.desired_slug}
@@ -166,7 +166,7 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                                     />
                                 </div>
                             </FormField>
-                            <div className="grid gap-5 sm:grid-cols-2">
+                            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
                                 <FormField label="City" htmlFor="city" error={form.errors.city} required>
                                     <Input id="city" value={form.data.city} onChange={(e) => form.setData('city', e.target.value)} placeholder="e.g. Lahore" aria-invalid={!!form.errors.city} />
                                 </FormField>
@@ -177,7 +177,7 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                         </Section>
 
                         <Section icon={UserRound} title="Contact person">
-                            <div className="grid gap-5 sm:grid-cols-2">
+                            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
                                 <FormField label="Full name" htmlFor="contact_person" error={form.errors.contact_person} required>
                                     <Input id="contact_person" value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} aria-invalid={!!form.errors.contact_person} />
                                 </FormField>
@@ -212,7 +212,7 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                         </Section>
 
                         <Section icon={Settings2} title="Size & plan">
-                            <div className="grid gap-5 sm:grid-cols-3">
+                            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-3">
                                 <FormField label="Approx. students" htmlFor="students" error={form.errors.student_count_estimate}>
                                     <Input id="students" type="number" inputMode="numeric" min={1} value={form.data.student_count_estimate} onChange={(e) => form.setData('student_count_estimate', e.target.value)} />
                                 </FormField>
@@ -224,9 +224,9 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                                 </FormField>
                             </div>
                             {plans.length > 0 && (
-                                <div className="grid gap-2">
+                                <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
                                     <Label className="text-small font-medium">Plan you're interested in (optional)</Label>
-                                    <div className="grid gap-3 sm:grid-cols-3">
+                                    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
                                         {plans.map((p) => {
                                             const active = form.data.requested_plan_id === String(p.id);
                                             return (

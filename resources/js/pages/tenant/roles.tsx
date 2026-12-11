@@ -44,7 +44,7 @@ export default function Roles({ roles, matrix, grantable, actorIsOwner, can }: {
             <Head title="Roles" />
             <div className="space-y-6">
                 <PageHeader title="Roles" description="A role is a set of permissions you give to many people at once. Changes apply immediately to everyone with that role." actions={can.create && <Button onClick={() => open('new')}><Plus /> New role</Button>} />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {roles.map((r) => (
                         <article key={r.id} className="surface-card flex flex-col p-5">
                             <div className="flex items-start gap-3">
