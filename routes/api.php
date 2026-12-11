@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\GatewayController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PortalController;
@@ -24,6 +25,17 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
+    // TaleemERP SMS Phone app (the school's own phone sends SMS from its SIM).
+    Route::prefix('gateway')->name('gateway.')->group(function () {
+        Route::post('/pair', [GatewayController::class, 'pair'])->middleware('throttle:10,1')->name('pair');
+        Route::middleware(['api.gateway', 'throttle:240,1'])->group(function () {
+            Route::post('/heartbeat', [GatewayController::class, 'heartbeat'])->name('heartbeat');
+            Route::post('/jobs', [GatewayController::class, 'jobs'])->name('jobs');
+            Route::post('/report', [GatewayController::class, 'report'])->name('report');
+            Route::delete('/pair', [GatewayController::class, 'unpair'])->name('unpair');
+        });
+    });
+
     // Public
     Route::get('/schools', [SchoolController::class, 'search'])->middleware('throttle:30,1')->name('schools.search');
     Route::get('/schools/{slug}', [SchoolController::class, 'show'])->where('slug', '[a-z0-9][a-z0-9-]{1,58}[a-z0-9]')->middleware('throttle:30,1')->name('schools.show');

@@ -45,6 +45,9 @@ return [
         'expiring_warning_days' => 7,
     ],
 
+    // Where schools download the TaleemERP SMS Phone app (APK), e.g. https://taleemerp.store/downloads/taleem-sms.apk
+    'sms_app_url' => env('SMS_APP_URL'),
+
     'uploads' => [
         // purpose => [allowed extensions, max kilobytes]
         'image' => ['extensions' => ['jpg', 'jpeg', 'png', 'webp'], 'max_kb' => 2048],

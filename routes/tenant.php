@@ -383,6 +383,9 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/providers/{provider}/activate', [SmsSettingsController::class, 'activate'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.activate');
                 Route::post('/providers/{provider}/test', [SmsSettingsController::class, 'test'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.test');
                 Route::post('/providers/{provider}/webhooks', [SmsSettingsController::class, 'registerWebhooks'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.webhooks');
+                Route::post('/providers/{provider}/pair', [SmsSettingsController::class, 'pairCode'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.pair');
+                Route::put('/sms-phones/{phone}', [SmsSettingsController::class, 'updatePhone'])->middleware('permission:providers.edit')->whereNumber('phone')->name('sms-phones.update');
+                Route::delete('/sms-phones/{phone}', [SmsSettingsController::class, 'removePhone'])->middleware('permission:providers.edit')->whereNumber('phone')->name('sms-phones.destroy');
                 Route::delete('/providers/{provider}', [SmsSettingsController::class, 'destroy'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.destroy');
             });
         });

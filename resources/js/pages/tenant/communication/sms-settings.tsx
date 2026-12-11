@@ -16,14 +16,51 @@ import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 
-type Provider = { id: number; name: string; driver: 'http' | 'android_gateway'; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null };
-type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean };
+type Driver = 'http' | 'android_gateway' | 'taleem_phone';
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; online: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
+type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number };
+type Pairing = { provider: number; code: string; school: string; expires: string };
+type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
 
-function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | null; driver: 'http' | 'android_gateway'; url: string; cloudUrl: string; onClose: () => void }) {
+/** The school's own phone: status, SIM choice, daily limit, pause and remove. */
+function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
+    const confirm = useConfirm();
+    const put = (data: Record<string, string | number | boolean | null>) => router.put(`${base}/${ph.id}`, data, { preserveScroll: true });
+    return (
+        <div className="rounded-md border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 font-medium">{ph.name} {ph.paused ? <StatusBadge status="inactive" label="Paused" /> : ph.online ? <StatusBadge status="active" label="Online" /> : <StatusBadge status="overdue" label="Not seen" />}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => put({ paused: !ph.paused })}>{ph.paused ? 'Resume' : 'Pause'}</Button>
+                    <Button size="icon" variant="ghost" aria-label="Remove phone" onClick={async () => { if (await confirm({ title: `Remove ${ph.name}?`, description: 'It stops sending for this school. You can connect it again with a new code.', tone: 'danger', confirmText: 'Remove' })) router.delete(`${base}/${ph.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
+                </div>
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <FormField label="Send from" htmlFor={`sim_${ph.id}`}>
+                    <NativeSelect id={`sim_${ph.id}`} value={ph.sim_slot === null ? '' : String(ph.sim_slot)} onChange={(e) => put({ sim_slot: e.target.value === '' ? null : Number(e.target.value) })}>
+                        <option value="">Phone's default SIM</option>
+                        {ph.sims.map((s) => <option key={s.slot} value={s.slot}>SIM {s.slot + 1}{s.carrier ? ` · ${s.carrier}` : ''}{s.number ? ` · ${s.number}` : ''}</option>)}
+                    </NativeSelect>
+                </FormField>
+                <FormField label="Most SMS per day" htmlFor={`lim_${ph.id}`} hint="Stay inside your SIM package so the network does not block the SIM.">
+                    <Input id={`lim_${ph.id}`} type="number" min={10} max={5000} defaultValue={ph.daily_limit} onBlur={(e) => Number(e.target.value) !== ph.daily_limit && put({ daily_limit: Number(e.target.value) })} />
+                </FormField>
+            </div>
+        </div>
+    );
+}
+
+function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | null; driver: Driver; url: string; cloudUrl: string; onClose: () => void }) {
     const c = p?.config ?? {};
     const s = (k: string, d = '') => (typeof c[k] === 'string' ? (c[k] as string) : d);
     const form = useForm({
-        driver, name: p?.name ?? (driver === 'http' ? 'SMS gateway' : 'School phone'), cost_per_sms: p ? String(p.cost_per_sms) : '',
+        driver, name: p?.name ?? (driver === 'http' ? 'SMS gateway' : driver === 'taleem_phone' ? 'School phone' : 'Android phone'), cost_per_sms: p ? String(p.cost_per_sms) : '',
         url: s('url'), method: s('method', 'GET'), body_format: s('body_format', 'form'), params: '', headers: '', sender: s('sender'), phone_format: s('phone_format', 'intl'),
         success_contains: s('success_contains'), id_path: s('id_path'), id_field: s('id_field'), status_field: s('status_field'),
         base_url: s('base_url'), username: s('username'), password: '', sim_number: s('sim_number'), signing_key: '',
@@ -40,12 +77,12 @@ function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | nul
         <Dialog open onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
-                    <DialogHeader><DialogTitle>{p ? `Edit ${p.name}` : driver === 'http' ? 'Add an SMS gateway' : 'Use an Android phone'}</DialogTitle>
-                        <DialogDescription>{driver === 'http' ? 'Copy the API details from your SMS provider’s panel (most Pakistani bulk-SMS companies give a URL with your API key, sender ID, number and message).' : 'Install “SMS Gateway for Android” on a phone with a SIM, open Settings → Cloud server, switch it on, and copy the username and password shown on the Home tab.'}</DialogDescription></DialogHeader>
+                    <DialogHeader><DialogTitle>{p ? `Edit ${p.name}` : driver === 'http' ? 'Add an SMS gateway' : driver === 'taleem_phone' ? 'Send SMS from the school’s phone' : 'Use an Android phone'}</DialogTitle>
+                        <DialogDescription>{driver === 'taleem_phone' ? 'Any Android phone with a SIM and an SMS package. After saving, click “Connect a phone” and type the code in the TaleemERP SMS Phone app. No passwords needed.' : driver === 'http' ? 'Copy the API details from your SMS provider’s panel (most Pakistani bulk-SMS companies give a URL with your API key, sender ID, number and message).' : 'Install “SMS Gateway for Android” on a phone with a SIM, open Settings → Cloud server, switch it on, and copy the username and password shown on the Home tab.'}</DialogDescription></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Name" htmlFor="pv_n" error={err.name} required><Input id="pv_n" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
                         <FormField label="Price per SMS (Rs)" htmlFor="pv_c" error={err.cost_per_sms} hint="For cost estimates only"><Input id="pv_c" type="number" step="0.01" min={0} value={form.data.cost_per_sms} onChange={(e) => form.setData('cost_per_sms', e.target.value)} /></FormField>
-                        {driver === 'http' ? <>
+                        {driver === 'taleem_phone' ? null : driver === 'http' ? <>
                             <FormField label="API URL" htmlFor="pv_u" error={err.url} required className="sm:col-span-2"><Input id="pv_u" value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} placeholder="https://api.yourprovider.pk/sendsms" /></FormField>
                             <FormField label="Method" htmlFor="pv_m"><NativeSelect id="pv_m" value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}><option>GET</option><option>POST</option></NativeSelect></FormField>
                             {form.data.method === 'POST' ? <FormField label="POST body" htmlFor="pv_bf"><NativeSelect id="pv_bf" value={form.data.body_format} onChange={(e) => form.setData('body_format', e.target.value)}><option value="form">Form fields</option><option value="json">JSON</option></NativeSelect></FormField> : <div />}
@@ -74,12 +111,14 @@ function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | nul
     );
 }
 
-export default function SmsSettings({ providers, cloudUrl, smsEnabled }: Props) {
+export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl, pairing }: Props) {
     useBreadcrumbs([{ title: 'SMS settings' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'communication/providers');
     const confirm = useConfirm();
-    const [editing, setEditing] = useState<{ p: Provider | null; driver: 'http' | 'android_gateway' } | null>(null);
+    const [editing, setEditing] = useState<{ p: Provider | null; driver: Driver } | null>(null);
+    const [showPair, setShowPair] = useState<Pairing | null>(pairing);
+    const phonesUrl = tenantUrl(slug, 'communication/sms-phones');
     const [testing, setTesting] = useState<Provider | null>(null);
     const [phone, setPhone] = useState('');
 
@@ -88,7 +127,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled }: Props) 
             <Head title="SMS settings" />
             <div className="space-y-6">
                 <PageHeader title="SMS settings" description="Connect your own SMS gateway or an Android phone. Passwords and API keys are stored encrypted and never shown again."
-                    actions={<><Button variant="outline" onClick={() => setEditing({ p: null, driver: 'android_gateway' })}><Smartphone /> Android phone</Button><Button onClick={() => setEditing({ p: null, driver: 'http' })}><Plus /> SMS gateway</Button></>} />
+                    actions={<><Button onClick={() => setEditing({ p: null, driver: 'taleem_phone' })}><Smartphone /> School phone</Button><Button variant="outline" onClick={() => setEditing({ p: null, driver: 'http' })}><Plus /> SMS company</Button><Button variant="ghost" onClick={() => setEditing({ p: null, driver: 'android_gateway' })}>Other Android app</Button></>} />
                 {!smsEnabled && <Alert><AlertDescription><span>Automatic messages (absence alerts, monthly fee reminders) are off. Switch on <b>SMS messages</b> in <Link href={tenantUrl(slug, 'settings#notifications')} className="font-medium underline">Settings → Notifications</Link> when the gateway works. Messages you send yourself work either way.</span></AlertDescription></Alert>}
                 {providers.length === 0 ? <EmptyState icon={Smartphone} title="No SMS gateway yet" description="Add the API details from your SMS company, or turn a spare Android phone with a SIM package into your gateway." /> : providers.map((p) => (
                     <div key={p.id} className="rounded-lg border bg-card p-4">
@@ -100,27 +139,47 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled }: Props) 
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 <Button size="sm" variant="outline" onClick={() => setTesting(p)}><Send /> Test</Button>
+                                {p.driver === 'taleem_phone' && <Button size="sm" onClick={() => router.post(`${url}/${p.id}/pair`, {}, { preserveScroll: true, onSuccess: (pg) => setShowPair((pg.props as unknown as Props).pairing) })}><Smartphone /> Connect a phone</Button>}
                                 {p.driver === 'android_gateway' && <Button size="sm" variant="outline" onClick={() => router.post(`${url}/${p.id}/webhooks`, {}, { preserveScroll: true })}><Webhook /> Turn on delivery reports</Button>}
                                 {!p.is_active && <Button size="sm" onClick={() => router.post(`${url}/${p.id}/activate`, {}, { preserveScroll: true })}>Use this</Button>}
                                 <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing({ p, driver: p.driver })}><Pencil /></Button>
                                 <Button size="icon" variant="ghost" aria-label="Remove" onClick={async () => { if (await confirm({ title: `Remove ${p.name}?`, description: 'Messages already sent stay in the outbox.', tone: 'danger', confirmText: 'Remove' })) router.delete(`${url}/${p.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
                             </div>
                         </div>
-                        <div className="mt-3 rounded-md bg-muted/40 p-2.5 text-xs">
+                        {p.driver === 'taleem_phone' && (
+                            <div className="mt-3 space-y-2">
+                                {p.waiting > 0 && <p className="text-small">{p.waiting} SMS waiting for the phone.</p>}
+                                {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} />)}
+                            </div>
+                        )}
+                        {p.driver !== 'taleem_phone' && <div className="mt-3 rounded-md bg-muted/40 p-2.5 text-xs">
                             <span className="font-medium">Delivery report URL</span> <span className="text-muted-foreground">{p.driver === 'android_gateway' ? '(set automatically by “Turn on delivery reports”)' : '(give this to your SMS provider if they offer delivery reports)'}</span>
                             <div className="mt-1 flex items-center gap-2"><code className="min-w-0 flex-1 truncate">{p.webhook_url}</code><Button size="icon" variant="ghost" className="size-7" aria-label="Copy URL" onClick={() => void navigator.clipboard?.writeText(p.webhook_url)}><Copy className="size-3.5" /></Button></div>
-                        </div>
+                        </div>}
                     </div>
                 ))}
                 <p className="text-small text-muted-foreground">WhatsApp: messages open in WhatsApp on your phone or WhatsApp Web, ready to send (“click to send”). Sending automatically through the official WhatsApp Business API is not available yet.</p>
             </div>
+            <Dialog open={!!showPair} onOpenChange={(v) => !v && setShowPair(null)}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>Connect a phone</DialogTitle><DialogDescription>On the phone that has the SIM:</DialogDescription></DialogHeader>
+                    <ol className="list-decimal space-y-1.5 pl-5 text-small">
+                        <li>Install the <b>TaleemERP SMS Phone</b> app{smsAppUrl ? <> (<a href={smsAppUrl} className="font-medium text-primary underline">download</a>)</> : ''} and open it.</li>
+                        <li>Allow it to send SMS when Android asks.</li>
+                        <li>Type the school address <b className="font-mono">{showPair?.school}</b> and this code:</li>
+                    </ol>
+                    <p className="text-center font-mono text-4xl font-bold tracking-[0.3em]" aria-label={`Code ${showPair?.code.split('').join(' ')}`}>{showPair?.code}</p>
+                    <p className="text-center text-xs text-muted-foreground">The code works once, for 10 minutes. The app finds the phone’s model and SIM cards by itself.</p>
+                    <DialogFooter><Button onClick={() => { setShowPair(null); router.reload({ only: ['providers'] }); }}>Done</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
             {editing && <ProviderForm p={editing.p} driver={editing.driver} url={url} cloudUrl={cloudUrl} onClose={() => setEditing(null)} />}
             <Dialog open={!!testing} onOpenChange={(v) => !v && setTesting(null)}>
                 <DialogContent>
                     <DialogHeader><DialogTitle>Test {testing?.name}</DialogTitle><DialogDescription>Send a real test SMS to your own number{testing?.driver === 'android_gateway' ? ', or just check the connection' : ''}.</DialogDescription></DialogHeader>
                     <FormField label="Your mobile number" htmlFor="pv_tp"><Input id="pv_tp" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0300-1234567" /></FormField>
                     <DialogFooter>
-                        {testing?.driver === 'android_gateway' && <Button variant="outline" onClick={() => { router.post(`${url}/${testing.id}/test`, {}, { preserveScroll: true }); setTesting(null); }}>Check connection</Button>}
+                        {testing && testing.driver !== 'http' && <Button variant="outline" onClick={() => { router.post(`${url}/${testing.id}/test`, {}, { preserveScroll: true }); setTesting(null); }}>Check connection</Button>}
                         <Button disabled={!phone} onClick={() => { router.post(`${url}/${testing!.id}/test`, { phone }, { preserveScroll: true }); setTesting(null); }}><Send /> Send test SMS</Button>
                     </DialogFooter>
                 </DialogContent>
