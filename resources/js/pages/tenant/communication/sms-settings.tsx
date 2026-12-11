@@ -17,9 +17,9 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; online: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
 type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number };
-type Pairing = { provider: number; code: string; school: string; expires: string };
+type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
 
 /** The school's own phone: status, SIM choice, daily limit, pause and remove. */
@@ -35,6 +35,7 @@ function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>
                     <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
+                    {ph.sms_allowed === false && <p className="mt-1 text-xs font-medium text-destructive">SMS permission is off on this phone, so nothing can be sent. Open the TaleemERP SMS app on the phone — it shows how to allow it.</p>}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="outline" onClick={() => put({ paused: !ph.paused })}>{ph.paused ? 'Resume' : 'Pause'}</Button>
@@ -162,14 +163,14 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
             </div>
             <Dialog open={!!showPair} onOpenChange={(v) => !v && setShowPair(null)}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Connect a phone</DialogTitle><DialogDescription>On the phone that has the SIM:</DialogDescription></DialogHeader>
-                    <ol className="list-decimal space-y-1.5 pl-5 text-small">
-                        <li>Install the <b>TaleemERP SMS Phone</b> app{smsAppUrl ? <> (<a href={smsAppUrl} className="font-medium text-primary underline">download</a>)</> : ''} and open it.</li>
-                        <li>Allow it to send SMS when Android asks.</li>
-                        <li>Type the school address <b className="font-mono">{showPair?.school}</b> and this code:</li>
-                    </ol>
-                    <p className="text-center font-mono text-4xl font-bold tracking-[0.3em]" aria-label={`Code ${showPair?.code.split('').join(' ')}`}>{showPair?.code}</p>
-                    <p className="text-center text-xs text-muted-foreground">The code works once, for 10 minutes. The app finds the phone’s model and SIM cards by itself.</p>
+                    <DialogHeader><DialogTitle>Connect a phone</DialogTitle><DialogDescription>On the phone that has the SIM, open the <b>TaleemERP SMS</b> app{smsAppUrl ? <> (<a href={smsAppUrl} className="font-medium text-primary underline">download</a>)</> : ''} and tap <b>Scan QR code</b>.</DialogDescription></DialogHeader>
+                    {showPair?.qr && (
+                        // Server-made SVG of our own link (no user content), sized to scan easily.
+                        <div className="mx-auto size-[220px] rounded-lg bg-white p-1 [&_svg]:size-full" role="img" aria-label="QR code to connect the phone" dangerouslySetInnerHTML={{ __html: showPair.qr }} />
+                    )}
+                    <p className="text-center text-small text-muted-foreground">Camera not working? Tap <b>Type the code</b> in the app and enter:</p>
+                    <p className="text-center font-mono text-3xl font-bold tracking-[0.2em] sm:text-4xl" aria-label={`Code ${showPair?.code.split('').join(' ')}`}>{showPair ? `${showPair.code.slice(0, 4)} ${showPair.code.slice(4)}` : ''}</p>
+                    <p className="text-center text-xs text-muted-foreground">Works once, for 10 minutes. The app finds {showPair?.school ?? 'the school'}, the phone’s model and its SIM cards by itself.</p>
                     <DialogFooter><Button onClick={() => { setShowPair(null); router.reload({ only: ['providers'] }); }}>Done</Button></DialogFooter>
                 </DialogContent>
             </Dialog>

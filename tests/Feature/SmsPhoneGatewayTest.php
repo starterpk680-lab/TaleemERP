@@ -43,10 +43,15 @@ class SmsPhoneGatewayTest extends TestCase
         $this->actingAs($this->owner)->post($this->url('communication/providers'), ['driver' => 'taleem_phone', 'name' => 'School phone'])->assertSessionHasNoErrors();
         $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
         $this->post($this->url("communication/providers/{$provider->id}/pair"))->assertSessionHas('pairing');
-        $code = session('pairing')['code'];
+        $pairing = session('pairing');
+        $code = $pairing['code'];
+        $this->assertMatchesRegularExpression('/^\d{8}$/', $code);
+        // The QR holds a link with the code; no school address is needed.
+        $this->assertStringEndsWith("/sms-pair?c={$code}", $pairing['link']);
+        $this->assertStringStartsWith('<svg', $pairing['qr']);
 
         return $this->postJson('/api/v1/gateway/pair', [
-            'school' => 'al-noor', 'code' => $code,
+            'code' => $code,
             'device' => ['brand' => 'Samsung', 'model' => $model, 'android' => '11', 'app_version' => '1.0'],
             'sims' => [['slot' => 0, 'carrier' => 'Jazz'], ['slot' => 1, 'carrier' => 'Zong']],
         ])->assertCreated()->assertJsonPath('school.name', 'Al-Noor School')->assertJsonPath('phone.name', 'Samsung A12')->json('token');
@@ -62,7 +67,16 @@ class SmsPhoneGatewayTest extends TestCase
         $token = $this->pairPhone();
         $this->assertSame(1, $this->inTenant(fn () => SmsPhone::query()->count()));
         // A code works once.
-        $this->postJson('/api/v1/gateway/pair', ['school' => 'al-noor', 'code' => '123456'])->assertUnprocessable();
+        $this->postJson('/api/v1/gateway/pair', ['code' => '12345678'])->assertUnprocessable();
+        // A normal camera scan opens a help page (it does not use the code).
+        $this->get('/sms-pair?c=12345678')->assertOk()->assertSee('1234 5678')->assertHeader('X-Robots-Tag', 'noindex');
+
+        // The phone says SMS permission is off: the website shows it.
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['sms_allowed' => false, 'app_version' => '1.1'])->assertOk();
+        $this->flushHeaders()->actingAs($this->owner)->get($this->url('communication/sms-settings'))
+            ->assertInertia(fn ($p) => $p->where('providers.0.phones.0.sms_allowed', false));
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 50])->assertOk();
+        $this->assertFalse($this->inTenant(fn () => SmsPhone::query()->first()->device['sms_allowed']));
 
         // The school sends a batch; nothing goes to an outside company, it waits for the phone.
         $this->inTenant(fn () => app(MessagingService::class)->queue('Holiday', 'sms', [['to' => '0300 1110001', 'body' => 'School closed tomorrow.'], ['to' => '0321 2220002', 'body' => 'School closed tomorrow.']], $this->owner));
@@ -123,5 +137,18 @@ class SmsPhoneGatewayTest extends TestCase
         $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(0, 'jobs')->assertJsonPath('waiting', 0);
         $this->phone('gw_'.str_repeat('x', 48))->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
         $this->phone('not-a-gateway-key')->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
+    }
+
+    public function test_a_code_from_one_school_never_connects_to_another_and_old_style_school_check_still_works(): void
+    {
+        $this->actingAs($this->owner)->post($this->url('communication/providers'), ['driver' => 'taleem_phone', 'name' => 'School phone'])->assertSessionHasNoErrors();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+        $this->post($this->url("communication/providers/{$provider->id}/pair"));
+        $code = session('pairing')['code'];
+        // Typed with the wrong school address: refused (and the code is used up).
+        $this->postJson('/api/v1/gateway/pair', ['school' => 'other-school', 'code' => $code])->assertUnprocessable();
+        $this->post($this->url("communication/providers/{$provider->id}/pair"));
+        $code = session('pairing')['code'];
+        $this->postJson('/api/v1/gateway/pair', ['school' => 'AL-NOOR', 'code' => $code])->assertCreated()->assertJsonPath('school.slug', 'al-noor');
     }
 }

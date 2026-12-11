@@ -17,10 +17,16 @@ use App\Http\Controllers\Public\ContactController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\QuotationController;
 use App\Http\Controllers\Public\RegistrationController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PageController::class, 'home'])->name('home');
 Route::get('/sitemap.xml', [PageController::class, 'sitemap'])->name('sitemap');
+// Opened when a normal phone camera scans the "Connect a phone" QR. Shows help only; the code is used by the app.
+Route::get('/sms-pair', fn (Request $r) => response()->view('sms-pair', [
+    'code' => preg_match('/^\d{8}$/', (string) $r->query('c')) ? $r->query('c') : null,
+    'appUrl' => config('taleem.sms_app_url'),
+])->header('X-Robots-Tag', 'noindex'))->middleware('throttle:30,1')->name('sms-pair');
 Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
 Route::get('/health/{token}', HealthController::class)->where('token', '[A-Za-z0-9_-]{16,128}')->middleware('throttle:30,1')->name('health');
 Route::get('/media/{uuid}', [MediaController::class, 'show'])->where('uuid', '[0-9a-z]{26}')->name('media.show');

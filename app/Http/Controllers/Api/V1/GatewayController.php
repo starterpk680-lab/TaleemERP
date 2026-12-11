@@ -33,14 +33,18 @@ class GatewayController extends Controller
     public function pair(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'school' => ['required', 'string', 'max:60'],
-            'code' => ['required', 'digits:6'],
+            'school' => ['nullable', 'string', 'max:60'], // older app versions sent it; the code alone is enough now
+            'code' => ['required', 'digits:8'],
             'device' => ['nullable', 'array'], 'device.brand' => ['nullable', 'string', 'max:40'], 'device.model' => ['nullable', 'string', 'max:60'],
             'device.android' => ['nullable', 'string', 'max:20'], 'device.app_version' => ['nullable', 'string', 'max:20'],
             'sims' => ['nullable', 'array', 'max:4'], 'sims.*.slot' => ['integer', 'between:0,3'], 'sims.*.carrier' => ['nullable', 'string', 'max:40'], 'sims.*.number' => ['nullable', 'string', 'max:20'],
         ]);
-        $school = Institution::query()->where('slug', strtolower(trim($data['school'])))->where('status', 'active')->first();
-        $providerId = $school ? Cache::pull(SmsSettingsController::pairKey($school->id, $data['code'])) : null;
+        $entry = Cache::pull(SmsSettingsController::pairKey($data['code']));
+        $school = is_array($entry) ? Institution::query()->whereKey($entry['institution'])->where('status', 'active')->first() : null;
+        if ($school && ! empty($data['school']) && strtolower(trim($data['school'])) !== $school->slug) {
+            $school = null;
+        }
+        $providerId = $school ? $entry['provider'] : null;
         if (! $providerId) {
             return response()->json(['message' => 'This code is wrong or has expired. Get a new code from SMS settings on the website.', 'errors' => ['code' => ['Wrong or expired code.']]], 422);
         }
@@ -68,11 +72,14 @@ class GatewayController extends Controller
             'battery' => ['nullable', 'integer', 'between:0,100'], 'charging' => ['nullable', 'boolean'], 'network' => ['nullable', 'string', 'max:20'],
             'sims' => ['nullable', 'array', 'max:4'], 'sims.*.slot' => ['integer', 'between:0,3'], 'sims.*.carrier' => ['nullable', 'string', 'max:40'], 'sims.*.number' => ['nullable', 'string', 'max:20'],
             'app_version' => ['nullable', 'string', 'max:20'],
+            'sms_allowed' => ['nullable', 'boolean'],
         ]);
         $phone->forceFill(array_filter([
             'battery' => $data['battery'] ?? null, 'charging' => $data['charging'] ?? null, 'network' => $data['network'] ?? null,
             'sims' => $data['sims'] ?? null, 'last_seen_at' => now(),
-            'device' => isset($data['app_version']) ? [...($phone->device ?? []), 'app_version' => $data['app_version']] : null,
+            'device' => isset($data['app_version']) || isset($data['sms_allowed'])
+                ? array_filter([...($phone->device ?? []), 'app_version' => $data['app_version'] ?? ($phone->device['app_version'] ?? null), 'sms_allowed' => $data['sms_allowed'] ?? ($phone->device['sms_allowed'] ?? null)], fn ($v) => $v !== null)
+                : null,
         ], fn ($v) => $v !== null))->save();
 
         return response()->json($this->state($phone));
