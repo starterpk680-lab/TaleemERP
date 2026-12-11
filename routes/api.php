@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\Api\V1\TeacherController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
+use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Http\Controllers\Tenant\Extras\DiaryController;
 use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +58,20 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                     Route::get('/results', [PortalController::class, 'results'])->name('results');
                     Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
                     Route::get('/timetable', [PortalController::class, 'timetable'])->name('timetable');
+                });
+            });
+
+            // Owner / admin app.
+            Route::prefix('admin')->name('admin.')->group(function () {
+                Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+                Route::get('/students', [AdminController::class, 'students'])->middleware('permission:students.view')->name('students');
+                Route::get('/students/{student}', [AdminController::class, 'student'])->middleware('permission:students.view')->whereNumber('student')->name('students.show');
+                Route::get('/staff', [AdminController::class, 'staff'])->middleware('permission:employees.view')->name('staff');
+                Route::get('/fees', [AdminController::class, 'fees'])->middleware(['module:fees', 'permission:fees.view|fees.collect|fees.reports'])->name('fees');
+                Route::middleware('module:communication')->group(function () {
+                    Route::get('/notices', [AdminController::class, 'notices'])->middleware('permission:notices.view|notices.create|notices.edit')->name('notices');
+                    Route::post('/notices', [NoticeController::class, 'store'])->middleware(['permission:notices.create', 'api.idempotent', 'throttle:30,1'])->name('notices.store');
+                    Route::delete('/notices/{notice}', [NoticeController::class, 'destroy'])->middleware('permission:notices.delete')->whereNumber('notice')->name('notices.destroy');
                 });
             });
 

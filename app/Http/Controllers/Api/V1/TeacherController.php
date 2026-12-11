@@ -50,6 +50,7 @@ class TeacherController extends Controller
     public function home(Request $request): JsonResponse
     {
         $u = $request->user();
+        abort_if($u->isPortalUser(), 403, 'This screen is for school staff.');
         $school = $this->tenant->require();
         $today = LocalDate::today();
         $session = AcademicSession::current();
@@ -87,6 +88,7 @@ class TeacherController extends Controller
     public function options(Request $request): JsonResponse
     {
         $u = $request->user();
+        abort_if($u->isPortalUser(), 403, 'This screen is for school staff.');
         $session = AcademicSession::current();
         $classes = fn ($ids) => SchoolClass::query()->ordered()->where('status', 'active')->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->with('sections:id,class_id,name')->get(['id', 'name'])

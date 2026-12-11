@@ -1,5 +1,17 @@
 # Changelog
 
+## Mobile Phase 7 (backend) — Owner/admin app API (11 Dec 2026)
+
+- **Admin API (`/api/v1/admin`):**
+  - Dashboard: students, admissions this month, staff, today's attendance, fees (today, this month, owed, overdue), hand-ins waiting, plan.
+  - Student search (name, admission no, father's name, or the student's or a parent's phone) and student profile (contacts, attendance this month, fees and open invoices, latest result).
+  - Staff with phone and today's mark; today's fee receipts and overdue families; notices list, post and remove.
+- **Same figures everywhere:** today's attendance and fee numbers moved into `DashboardMetrics`, used by the website dashboard and the app.
+- Posting and removing notices from the app uses the website's own controller (same audience rules, notifications and messages).
+- **Privacy:** the app gets phone numbers only, never CNIC, B-form, medical notes, salaries or bank details.
+- **Teacher and admin screens refuse parent and student accounts (403).**
+- **Tests:** `AdminApiTest` (4, including a student signing in and seeing only their own data). Full suite 282 passed.
+
 ## Mobile Phase 6 (backend) — Teacher app API (11 Dec 2026)
 
 - **Teacher API:**

@@ -15,6 +15,7 @@ use App\Modules\Communication\AudienceResolver;
 use App\Modules\Communication\MessagingService;
 use App\Modules\Communication\NotificationService;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -55,7 +56,7 @@ class NoticeController extends Controller
         ]);
     }
 
-    public function store(Request $request, FileStorage $files, PlanLimits $limits): RedirectResponse
+    public function store(Request $request, FileStorage $files, PlanLimits $limits): RedirectResponse|JsonResponse
     {
         $data = $this->validated($request);
         $notice = new Notice($this->fields($data) + ['created_by' => $request->user()->id]);
@@ -74,12 +75,11 @@ class NoticeController extends Controller
         if (! empty($data['send_sms'])) {
             $msg .= ' '.$this->sms($notice, $request);
         }
-        $this->toast(trim($msg));
 
-        return back();
+        return $this->respondDone($request, trim($msg), ['notice' => ['id' => $notice->id]], status: 201);
     }
 
-    public function update(Request $request, Notice $notice): RedirectResponse
+    public function update(Request $request, Notice $notice): RedirectResponse|JsonResponse
     {
         $this->authorizeBranch($notice);
         $data = $this->validated($request, $notice);
@@ -87,18 +87,16 @@ class NoticeController extends Controller
         if (! $notice->notified_at && $notice->publish_on->toDateString() <= LocalDate::today()->toDateString()) {
             $this->notifyNow($notice, $request->user()->id);
         }
-        $this->toast('Notice updated.');
 
-        return back();
+        return $this->respondDone($request, 'Notice updated.', ['notice' => ['id' => $notice->id]]);
     }
 
-    public function destroy(Notice $notice): RedirectResponse
+    public function destroy(Request $request, Notice $notice): RedirectResponse|JsonResponse
     {
         $this->authorizeBranch($notice);
         $notice->delete();
-        $this->toast('Notice removed.');
 
-        return back();
+        return $this->respondDone($request, 'Notice removed.');
     }
 
     /** Called by the daily schedule for notices whose publish date has come. */
