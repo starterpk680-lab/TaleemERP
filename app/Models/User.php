@@ -80,6 +80,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_owner' => 'boolean',
             'must_change_password' => 'boolean',
+            'preferences' => 'array',
         ];
     }
 
@@ -283,6 +284,28 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /** What the profile corner shows under the name: Owner, the user's roles, or the account type. */
+    /** Personal choices a person can switch (all on by default). */
+    public const PREFERENCES = ['reminders_evening', 'reminders_morning'];
+
+    /** @return array<string, bool> */
+    public function preferenceValues(): array
+    {
+        return collect(self::PREFERENCES)->mapWithKeys(fn ($k) => [$k => $this->prefers($k)])->all();
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public function savePreferences(array $values): void
+    {
+        $clean = collect($values)->only(self::PREFERENCES)->map(fn ($v) => (bool) $v)->all();
+        $this->forceFill(['preferences' => [...($this->preferences ?? []), ...$clean]])->save();
+    }
+
+    /** Personal choices (default on): reminders_evening, reminders_morning. */
+    public function prefers(string $key, bool $default = true): bool
+    {
+        return (bool) (($this->preferences ?? [])[$key] ?? $default);
+    }
+
     public function roleLabel(): string
     {
         if ($this->isSuperAdmin()) {

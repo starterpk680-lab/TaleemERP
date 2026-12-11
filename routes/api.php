@@ -26,6 +26,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // Signed in
     Route::middleware(['auth:sanctum', 'api.tenant', 'throttle:mobile'])->group(function () {
         Route::get('/me', MeController::class)->name('me');
+        Route::put('/me/preferences', [MeController::class, 'preferences'])->middleware('throttle:30,1')->name('me.preferences');
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('auth.password');
         Route::get('/devices', [DeviceController::class, 'index'])->name('devices');

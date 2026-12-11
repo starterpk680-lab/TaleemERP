@@ -1,11 +1,12 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { KeyRound, MonitorSmartphone, Smartphone, UserRound } from 'lucide-react';
+import { BellRing, KeyRound, MonitorSmartphone, Smartphone, UserRound } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { PasswordInput } from '@/components/form/password-input';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
@@ -14,9 +15,10 @@ type Device = { id: number; name: string; device_model: string | null; os_versio
 type Props = {
     profile: { name: string; email: string | null; username: string | null; phone: string | null; last_login_at: string | null; password_changed_at: string | null };
     devices: Device[];
+    preferences?: { reminders_evening: boolean; reminders_morning: boolean } | null;
 };
 
-export default function AccountSettings({ profile, devices = [] }: Props) {
+export default function AccountSettings({ profile, devices = [], preferences = null }: Props) {
     useBreadcrumbs([{ title: 'My account' }]);
 
     const profileForm = useForm({ name: profile.name, email: profile.email ?? '', phone: profile.phone ?? '' });
@@ -55,6 +57,11 @@ export default function AccountSettings({ profile, devices = [] }: Props) {
                         <TabsTrigger value="devices">
                             <MonitorSmartphone /> Devices
                         </TabsTrigger>
+                        {preferences && (
+                            <TabsTrigger value="reminders">
+                                <BellRing /> Reminders
+                            </TabsTrigger>
+                        )}
                     </TabsList>
 
                     <TabsContent value="profile">
@@ -104,6 +111,26 @@ export default function AccountSettings({ profile, devices = [] }: Props) {
                             </div>
                         </form>
                     </TabsContent>
+
+                    {preferences && (
+                        <TabsContent value="reminders">
+                            <section className="surface-card grid gap-3 p-5 sm:p-6">
+                                <div>
+                                    <h3 className="font-medium">Homework reminders</h3>
+                                    <p className="text-small text-muted-foreground">Sent to your phone (TaleemERP app) and the bell here, at the times your school chose. Only when there is unfinished homework.</p>
+                                </div>
+                                {([
+                                    ['reminders_evening', 'Evening reminder', 'Homework due tomorrow (for teachers: hand-ins waiting to be checked).'],
+                                    ['reminders_morning', 'Morning reminder', 'Homework due today that is not handed in yet.'],
+                                ] as const).map(([key, label, hint]) => (
+                                    <label key={key} className="flex items-center justify-between gap-4 rounded-lg border p-3 text-small">
+                                        <span><span className="font-medium">{label}</span><span className="block text-muted-foreground">{hint}</span></span>
+                                        <Switch checked={preferences[key]} onCheckedChange={(v) => router.put('/account/preferences', { [key]: v }, { preserveScroll: true })} />
+                                    </label>
+                                ))}
+                            </section>
+                        </TabsContent>
+                    )}
 
                     <TabsContent value="devices" className="space-y-6">
                         <section className="surface-card grid gap-4 p-5 sm:p-6">

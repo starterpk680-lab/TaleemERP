@@ -23,6 +23,15 @@ use Illuminate\Http\Request;
  */
 class MeController extends Controller
 {
+    /** The person's own switches (e.g. homework reminders) from the app. */
+    public function preferences(Request $request): JsonResponse
+    {
+        $data = $request->validate(collect(User::PREFERENCES)->mapWithKeys(fn ($k) => [$k => ['sometimes', 'boolean']])->all());
+        $request->user()->savePreferences($data);
+
+        return response()->json(['preferences' => $request->user()->fresh()->preferenceValues()]);
+    }
+
     public function __invoke(Request $request, TenantContext $tenant, BranchContext $branch, SubscriptionService $subscriptions, InstitutionSettings $settings, PortalService $portal): JsonResponse
     {
         /** @var User $user */
@@ -59,6 +68,8 @@ class MeController extends Controller
                 'items' => $request->attributes->get('api.branches', collect())->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'is_main' => (bool) $b->is_main])->values(),
             ],
             'subscription' => $subscriptions->stateFor($school)->toArray(),
+            'preferences' => $user->preferenceValues(),
+            'reminders' => collect($settings->all($school)['reminders'])->only(['evening', 'evening_time', 'morning', 'morning_time']),
             // Whether this school's server can send instant phone notifications at all.
             'push' => ['available' => app(PushService::class)->configured(), 'registered' => filled($user->currentAccessToken()?->getAttribute('push_token'))],
             'children' => $isPortal ? $portal->children($user)->map(fn (Student $s) => [

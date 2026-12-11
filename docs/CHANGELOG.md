@@ -1,5 +1,19 @@
 # Changelog
 
+## Mobile Phase 5 (backend) — Homework reminders (11 Dec 2026)
+
+- **Evening reminder** (default 8 PM): parents and students get the homework due tomorrow, one message per family listing each child's items. Work returned for correction is pointed out.
+- **Morning reminder** (default 6 AM): homework due today that is not handed in yet.
+- **Teachers** (with the evening reminder): "3 hand-ins to check".
+- Only unfinished work is mentioned. Handed-in or completed work is left out. No homework means no message. No message for a day that is not a working day, or while the school's plan is locked.
+- Sent as an app push plus the website bell. Free, no SMS.
+- **Each reminder goes once.** If the cron is late it still sends within 3 hours; after that the day is skipped (no reminders at midnight).
+- **School settings → Notifications → Homework reminders:** on/off and time for each, teacher reminders, and a list of recent reminders.
+- **Each person can switch reminders off:** My account → Reminders on the website, or in the app.
+- API: `PUT /api/v1/me/preferences`; `/me` gains `preferences` and `reminders`.
+- **New:** `reminder_runs` table, `users.preferences`.
+- **Tests:** `HomeworkReminderTest` (4). Full suite 274 passed.
+
 ## Mobile Phase 4 (backend) — Instant phone notifications (10 Dec 2026)
 
 - **Firebase Cloud Messaging (HTTP v1).** Every bell notification (diary, homework set, hand-in checked or returned, notices, results) also goes to the user's phones as a high-priority push. It usually arrives within seconds, also on 2G and when the app is closed.

@@ -93,3 +93,12 @@ Attachment URLs point to `/api/v1/files/{uuid}` and need the token.
   - `url` and `push_id`.
 - Android channel ids: `diary`, `homework`, `notices`, `results`, `fees`, `attendance`, `reminders`, `general`.
 - Signing out (or the 180-day prune) deletes the sign-in, and its push address goes with it.
+
+## Endpoints (Phase 5): reminders
+
+| Method | Path | Does |
+|---|---|---|
+| PUT | `/me/preferences` | `{reminders_evening?, reminders_morning?}` (booleans). Returns `preferences`. |
+
+- `/me` now has `preferences` (`reminders_evening`, `reminders_morning`; on by default) and `reminders` (the school's `evening`, `evening_time`, `morning`, `morning_time`, Pakistan time).
+- Reminders arrive as notifications with `type = reminder` (Android channel `reminders`). `child` is set when the message is about one child.

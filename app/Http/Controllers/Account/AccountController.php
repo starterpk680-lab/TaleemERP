@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Phone\PhoneNumber;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Rules\PakistaniMobile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,8 +37,20 @@ class AccountController extends Controller
                 'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             ],
             // Phones signed in to the TaleemERP app.
+            // Homework reminders (school users only).
+            'preferences' => $user->institution_id ? $user->preferenceValues() : null,
             'devices' => $user->institution_id ? $user->tokens()->latest('last_used_at')->get()->map(fn ($t) => DeviceController::row($t))->values() : [],
         ]);
+    }
+
+    public function updatePreferences(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->institution_id, 404);
+        $data = $request->validate(collect(User::PREFERENCES)->mapWithKeys(fn ($k) => [$k => ['sometimes', 'boolean']])->all());
+        $request->user()->savePreferences($data);
+        $this->toast('Saved.');
+
+        return back();
     }
 
     public function updateProfile(Request $request): RedirectResponse

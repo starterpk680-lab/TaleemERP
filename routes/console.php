@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
+use App\Modules\Reminders\ReminderService;
 use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -137,3 +138,12 @@ Schedule::call(fn () => app(PushService::class)->flush())
 Schedule::call(fn () => DB::table('push_outbox')->where('created_at', '<', now()->subDays(7))->delete())
     ->name('prune-push-outbox')
     ->dailyAt('21:25');
+
+// Homework reminders (evening: due tomorrow; morning: due today) at each school's chosen times.
+Schedule::call(fn () => app(ReminderService::class)->runDue())
+    ->name('homework-reminders')
+    ->everyMinute()
+    ->withoutOverlapping(10);
+Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()->subDays(60))->delete())
+    ->name('prune-reminder-runs')
+    ->weeklyOn(0, '21:30');

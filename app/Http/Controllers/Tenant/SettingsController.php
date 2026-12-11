@@ -7,6 +7,7 @@ use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
+use App\Modules\Reminders\ReminderService;
 use App\Rules\PakistaniMobile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class SettingsController extends Controller
             'types' => Institution::TYPE_LABELS,
             'days' => InstitutionSettings::DAYS,
             'canEdit' => $request->user()->hasPermission('settings.edit'),
+            'reminderRuns' => ReminderService::lastRuns($i->id),
         ]);
     }
 
