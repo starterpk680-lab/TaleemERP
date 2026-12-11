@@ -13,12 +13,12 @@ use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
 use App\Models\Exams\ExamPaper;
 use App\Modules\Exams\ExamService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 use Mpdf\Mpdf;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -28,7 +28,7 @@ class ExamController extends Controller
 {
     public function __construct(private TenantContext $tenant, private ExamService $exams) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $sessions = AcademicSession::query()->ordered()->get(['id', 'name', 'is_current']);
         $sessionId = (int) ($request->query('session') ?: $sessions->firstWhere('is_current', true)?->id ?: $sessions->first()?->id);
@@ -37,7 +37,7 @@ class ExamController extends Controller
             ->where(fn ($q) => $q->whereNotNull('marks')->orWhere('is_absent', true))
             ->join('exam_papers', 'exam_papers.id', '=', 'exam_marks.paper_id')->selectRaw('exam_papers.exam_id, count(*) c')->groupBy('exam_papers.exam_id')->pluck('c', 'exam_id');
 
-        return Inertia::render('tenant/exams/index', [
+        return $this->respondPage($request, 'tenant/exams/index', [
             'sessions' => $sessions,
             'sessionId' => $sessionId ?: null,
             'exams' => $exams->map(fn (Exam $e) => $this->examRow($e) + ['papers' => $e->papers_count, 'results' => $e->results_count, 'marks_entered' => (int) ($entered[$e->id] ?? 0)]),
@@ -74,7 +74,7 @@ class ExamController extends Controller
         return redirect()->route('tenant.exams.index', ['institution' => $this->tenant->require()->slug]);
     }
 
-    public function show(Request $request, Exam $exam): Response
+    public function show(Request $request, Exam $exam): Response|JsonResponse
     {
         $exam->load('session:id,name');
         $papers = $exam->papers()->with(['subject:id,name,code,is_optional', 'schoolClass:id,name'])->withCount(['marks as entered_count' => fn ($q) => $q->where(fn ($x) => $x->whereNotNull('marks')->orWhere('is_absent', true))])->get();
@@ -85,7 +85,7 @@ class ExamController extends Controller
             $rosterCounts[$cid] = $this->exams->roster($exam, $cid)->count();
         }
 
-        return Inertia::render('tenant/exams/show', [
+        return $this->respondPage($request, 'tenant/exams/show', [
             'exam' => $this->examRow($exam) + ['session' => $exam->session?->name],
             'classes' => $classes,
             'subjects' => Subject::query()->orderBy('name')->get(['id', 'name', 'code']),

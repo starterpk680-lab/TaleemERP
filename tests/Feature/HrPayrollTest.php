@@ -275,4 +275,29 @@ class HrPayrollTest extends TestCase
         $this->get($this->url('leave'))->assertForbidden();
         $this->get($this->url("staff/{$this->sana->id}"))->assertOk()->assertInertia(fn (Assert $p) => $p->where('salary', null)->where('leave', null));
     }
+
+    /** Phase 9: staff apply for leave in the app; the owner approves there too. */
+    public function test_leave_from_the_app(): void
+    {
+        $teacher = $this->makeStaff($this->school, 'teacher');
+        $this->inTenant(fn () => $this->sana->forceFill(['user_id' => $teacher->id])->save());
+        $tt = $teacher->createToken('phone')->plainTextToken;
+        $ot = $this->owner->createToken('phone')->plainTextToken;
+        $as = function (string $t) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->flushHeaders()->withToken($t);
+        };
+        $page = $as($tt)->getJson('/api/v1/leave')->assertOk()->assertJsonPath('can.apply', true)->assertJsonPath('can.approve', false)->json();
+        $unpaid = collect($page['types'])->firstWhere('name', 'Unpaid leave')['id'];
+        $this->assertNotEmpty($page['me']['balance']);
+        $as($tt)->withHeader('Idempotency-Key', 'leave-app-0001')->postJson('/api/v1/leave', ['employee_id' => 999, 'leave_type_id' => $unpaid, 'from_date' => '2026-12-14', 'to_date' => '2026-12-15', 'reason' => 'Family wedding'])
+            ->assertCreated()->assertJsonPath('message', 'Leave application sent for approval.');
+        $this->assertSame([$this->sana->id, 'pending'], $this->inTenant(fn () => [LeaveApplication::query()->sole()->employee_id, LeaveApplication::query()->sole()->status]));
+        $id = $this->inTenant(fn () => LeaveApplication::query()->sole()->id);
+        $as($tt)->postJson("/api/v1/leave/{$id}/decide", ['decision' => 'approve'])->assertForbidden();
+        $as($tt)->postJson('/api/v1/leave', ['leave_type_id' => $unpaid, 'from_date' => '2026-12-15', 'to_date' => '2026-12-10', 'reason' => 'x y z'])->assertUnprocessable()->assertJsonValidationErrors('to_date');
+        $as($ot)->getJson('/api/v1/leave')->assertOk()->assertJsonPath('pendingCount', 1);
+        $as($ot)->postJson("/api/v1/leave/{$id}/decide", ['decision' => 'approve'])->assertOk()->assertJsonPath('message', 'Leave approved and marked in staff attendance.');
+    }
 }

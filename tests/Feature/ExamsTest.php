@@ -362,4 +362,28 @@ class ExamsTest extends TestCase
         $scale = [['grade' => 'A', 'min' => 80], ['grade' => 'B', 'min' => 60], ['grade' => 'F', 'min' => 0]];
         $this->assertSame(['A', 'B', 'B', 'F'], [ExamService::gradeFor(80, $scale), ExamService::gradeFor(79.99, $scale), ExamService::gradeFor(60, $scale), ExamService::gradeFor(0, $scale)]);
     }
+
+    /** Phase 9: the app's marks entry uses the same sheet and rules as the website. */
+    public function test_teacher_enters_marks_from_the_app(): void
+    {
+        $teacher = $this->teacherFor('ENG');
+        $eng = $this->paper('ENG');
+        $math = $this->paper('MATH');
+        $token = $teacher->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $api = fn () => $this->flushHeaders()->withToken($token);
+
+        $exams = $api()->getJson('/api/v1/teacher/exams')->assertOk()->json('exams');
+        $this->assertSame(['English'], array_column($exams[0]['papers'], 'subject'));
+        $this->assertSame(0, $exams[0]['papers'][0]['entered']);
+        $sheet = $api()->getJson("/api/v1/teacher/exams/{$this->exam->id}/papers/{$eng->id}/marks")->assertOk()->json();
+        $this->assertSame('English', $sheet['paper']['subject']);
+        $this->assertNotEmpty($sheet['students']);
+        $api()->getJson("/api/v1/teacher/exams/{$this->exam->id}/papers/{$math->id}/marks")->assertForbidden();
+        $entries = [['student_id' => $this->students['Ahmed'], 'marks' => 72, 'is_absent' => false], ['student_id' => $this->students['Bilal'], 'marks' => null, 'is_absent' => true]];
+        $api()->withHeader('Idempotency-Key', 'marks-eng-0001')->postJson("/api/v1/teacher/exams/{$this->exam->id}/papers/{$eng->id}/marks", ['entries' => $entries])->assertOk()->assertJsonPath('saved', 2);
+        $api()->withHeader('Idempotency-Key', 'marks-eng-0001')->postJson("/api/v1/teacher/exams/{$this->exam->id}/papers/{$eng->id}/marks", ['entries' => $entries])->assertHeader('Idempotent-Replayed', 'true');
+        $api()->postJson("/api/v1/teacher/exams/{$this->exam->id}/papers/{$eng->id}/marks", ['entries' => [['student_id' => $this->students['Ahmed'], 'marks' => 999]]])->assertUnprocessable();
+        $this->assertSame(2, $api()->getJson('/api/v1/teacher/exams')->json('exams.0.papers.0.entered'));
+    }
 }

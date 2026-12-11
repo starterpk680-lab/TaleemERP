@@ -18,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
@@ -27,7 +26,7 @@ class CertificateController extends Controller
 {
     public function __construct(private TenantContext $tenant) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         CertificateTemplate::ensureDefaults();
         $u = $request->user();
@@ -36,7 +35,7 @@ class CertificateController extends Controller
             ->when(trim((string) $request->query('search')), fn ($q, $s) => $q->where(fn ($x) => $x->where('serial_no', $s)->orWhereHas('student', fn ($y) => $y->withoutGlobalScope('branch')->where('name', 'like', "%{$s}%"))))
             ->latest('id')->paginate(25)->withQueryString();
 
-        return Inertia::render('tenant/certificates/index', [
+        return $this->respondPage($request, 'tenant/certificates/index', [
             'templates' => CertificateTemplate::query()->orderBy('type')->orderBy('name')->get(['id', 'type', 'name', 'title', 'body', 'is_urdu', 'orientation', 'border']),
             'issued' => $issued->through(fn (Certificate $c) => ['id' => $c->id, 'serial_no' => $c->serial_no, 'title' => $c->title, 'student' => $c->student?->name, 'admission_no' => $c->student?->admission_no, 'student_id' => $c->student_id, 'issued_on' => $c->issued_on->toDateString(), 'by' => $c->issuer?->name]),
             'types' => CertificateTemplate::TYPES,

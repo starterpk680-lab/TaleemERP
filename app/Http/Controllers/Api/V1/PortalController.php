@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Api\V1\Concerns\RespondsWithEtag;
 use App\Http\Controllers\Controller;
+use App\Models\Extras\Event;
+use App\Models\Extras\LibraryIssue;
 use App\Models\Students\Student;
+use App\Models\User;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Portal\PortalData;
 use App\Modules\Portal\PortalService;
@@ -120,5 +123,44 @@ class PortalController extends Controller
         abort_unless($this->tenant->require()->hasModule('communication'), 404, 'Notices are not included in this school’s plan.');
 
         return $this->etagJson($request, ['data' => $this->data->noticeRows($request->user(), $this->portal->children($request->user()), 50, self::FILES)]);
+    }
+
+    /** Library books the child has now (and recent returns), with due dates and fines. */
+    public function library(Request $request, int $child): JsonResponse
+    {
+        abort_unless($this->tenant->require()->hasModule('library'), 404, 'The library is not included in this school’s plan.');
+        $c = $this->child($request, $child);
+        $today = LocalDate::today();
+        $rows = LibraryIssue::query()->withoutGlobalScope('branch')->where('borrower_type', 'student')->where('borrower_id', $c->id)
+            ->where(fn ($q) => $q->whereNull('returned_on')->orWhere('returned_on', '>=', $today->subDays(90)->toDateString()))
+            ->with(['book' => fn ($q) => $q->withoutGlobalScope('branch')->select('id', 'title', 'author')])->orderByRaw('returned_on is not null')->orderBy('due_on')->limit(30)->get();
+
+        return $this->etagJson($request, ['today' => $today->toDateString(), 'data' => $rows->map(fn ($i) => [
+            'id' => $i->id, 'title' => $i->book?->title, 'author' => $i->book?->author,
+            'issued_on' => $i->issued_on->toDateString(), 'due_on' => $i->due_on->toDateString(), 'returned_on' => $i->returned_on?->toDateString(),
+            'overdue' => $i->returned_on === null && $i->due_on->lt($today), 'fine' => (float) $i->fine,
+        ])->values()]);
+    }
+
+    /** School calendar for families: events for everyone, parents or students, and holidays, for the children's campuses. */
+    public function events(Request $request): JsonResponse
+    {
+        abort_unless($this->tenant->require()->hasModule('events'), 404, 'The calendar is not included in this school’s plan.');
+        $u = $request->user();
+        $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month')) : LocalDate::today()->startOfMonth();
+        $branches = $this->portal->children($u)->pluck('branch_id')->filter()->unique();
+        $audiences = $u->user_type === User::TYPE_STUDENT ? ['everyone', 'students'] : ['everyone', 'parents', 'students'];
+        $events = Event::query()->withoutGlobalScope('branch')
+            ->where(fn ($q) => $q->whereNull('branch_id')->orWhereIn('branch_id', $branches))
+            ->where(fn ($q) => $q->whereIn('audience', $audiences)->orWhere('type', 'holiday'))
+            ->where('ends_on', '>=', $month->startOfMonth()->toDateString())->where('starts_on', '<=', $month->endOfMonth()->toDateString())
+            ->orderBy('starts_on')->get();
+
+        return $this->etagJson($request, [
+            'month' => $month->format('Y-m'), 'today' => LocalDate::today()->toDateString(),
+            'types' => Event::TYPES,
+            'events' => $events->map(fn ($e) => ['id' => $e->id, 'title' => $e->title, 'type' => $e->type, 'description' => $e->description, 'starts_on' => $e->starts_on->toDateString(), 'ends_on' => $e->ends_on->toDateString(),
+                'start_time' => $e->start_time ? substr($e->start_time, 0, 5) : null, 'end_time' => $e->end_time ? substr($e->end_time, 0, 5) : null, 'location' => $e->location])->values(),
+        ]);
     }
 }

@@ -15,6 +15,9 @@ use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Attendance\AttendanceSheet;
+use App\Models\Attendance\PeriodAttendanceSheet;
+use App\Models\Exams\Exam;
+use App\Models\Exams\ExamMark;
 use App\Models\Extras\DiaryEntry;
 use App\Models\Extras\Homework;
 use App\Models\Extras\HomeworkSubmission;
@@ -22,6 +25,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Attendance\PeriodAttendanceService;
 use App\Modules\Diary\DiaryService;
+use App\Modules\Exams\ExamService;
 use App\Modules\Homework\SubmissionService;
 use App\Support\LocalDate;
 use Illuminate\Http\JsonResponse;
@@ -46,6 +50,32 @@ class TeacherController extends Controller
         private DiaryController $diaryWeb,
     ) {}
 
+    /** Exams of this session with the papers this person may enter marks for (same rule as the website). */
+    public function exams(Request $request): JsonResponse
+    {
+        $u = $request->user();
+        abort_if($u->isPortalUser(), 403);
+        abort_unless($this->tenant->require()->hasModule('exams'), 404);
+        $session = AcademicSession::current();
+        $svc = app(ExamService::class);
+        $exams = $session ? Exam::query()->where('session_id', $session->id)->orderByDesc('start_date')->orderByDesc('id')->limit(20)->get() : collect();
+
+        return $this->etagJson($request, ['exams' => $exams->map(function (Exam $exam) use ($u, $svc) {
+            $ids = $svc->enterablePaperIds($u, $exam);
+            $papers = $exam->papers()->with(['subject:id,name', 'schoolClass:id,name'])->get()->filter(fn ($p) => $ids === null || $ids->contains($p->id));
+            $entered = ExamMark::query()->whereIn('paper_id', $papers->pluck('id'))->selectRaw('paper_id, count(*) as n')->groupBy('paper_id')->pluck('n', 'paper_id');
+
+            return [
+                'id' => $exam->id, 'name' => $exam->name, 'published' => $exam->isPublished(),
+                'from' => $exam->start_date?->toDateString(), 'to' => $exam->end_date?->toDateString(),
+                'papers' => $papers->sortBy(fn ($p) => ($p->schoolClass?->name ?? '').'|'.($p->subject?->name ?? ''))->map(fn ($p) => [
+                    'id' => $p->id, 'class' => $p->schoolClass?->name, 'subject' => $p->subject?->name, 'date' => $p->date?->toDateString(),
+                    'total_marks' => $p->total_marks, 'entered' => (int) ($entered[$p->id] ?? 0), 'students' => $svc->roster($exam, $p->class_id)->count(),
+                ])->values(),
+            ];
+        })->filter(fn ($e) => count($e['papers']) > 0)->values()]);
+    }
+
     /** Today at a glance: my periods, registers to take, hand-ins to check. */
     public function home(Request $request): JsonResponse
     {
@@ -59,7 +89,7 @@ class TeacherController extends Controller
         $periods = ($session && $emp) ? TimetableEntry::query()->where('session_id', $session->id)->where('teacher_id', $emp)->where('day_of_week', $today->dayOfWeekIso)
             ->with(['period' => fn ($q) => $q->withoutGlobalScope('branch'), 'subject:id,name', 'section:id,name,class_id', 'section.schoolClass:id,name'])->get()
             ->sortBy(fn ($t) => $t->period?->sort_order)->values()
-            ->map(fn ($t) => ['period' => $t->period?->name, 'starts' => substr((string) $t->period?->starts_at, 0, 5), 'ends' => substr((string) $t->period?->ends_at, 0, 5), 'subject' => $t->subject?->name, 'class' => trim(($t->section?->schoolClass?->name ?? '').' '.($t->section?->name ?? '')), 'section_id' => $t->section_id, 'room' => $t->room]) : collect();
+            ->map(fn ($t) => ['period_id' => $t->period_id, 'taken' => PeriodAttendanceSheet::query()->where('section_id', $t->section_id)->whereDate('date', $today->toDateString())->where('period_id', $t->period_id)->exists(), 'period' => $t->period?->name, 'starts' => substr((string) $t->period?->starts_at, 0, 5), 'ends' => substr((string) $t->period?->ends_at, 0, 5), 'subject' => $t->subject?->name, 'class' => trim(($t->section?->schoolClass?->name ?? '').' '.($t->section?->name ?? '')), 'section_id' => $t->section_id, 'room' => $t->room]) : collect();
 
         $canAttendance = $school->hasModule('attendance') && $u->hasAnyPermission(['attendance.mark', 'attendance.mark_all']);
         $registers = $canAttendance && $session ? $this->registers($u, $session, $today->toDateString()) : [];

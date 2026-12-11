@@ -22,6 +22,7 @@ type Settings = {
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both' };
+    chat: { enabled: boolean; parent_scope: 'all' | 'class_teacher'; parents_can_start: boolean; admin_can_read: boolean; quiet_hours: boolean; quiet_from: string; quiet_to: string };
     reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur' };
 };
@@ -73,6 +74,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
     const attendance = useGroup(slug, 'attendance', settings.attendance);
     const notifications = useGroup(slug, 'notifications', settings.notifications);
     const reminders = useGroup(slug, 'reminders', settings.reminders);
+    const chat = useGroup(slug, 'chat', settings.chat);
     const err = (f: { errors: Record<string, string> }, k: string) => f.errors[k];
 
     return (
@@ -82,7 +84,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                 <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
                 <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'profile'}>
                     <TabsList className="h-auto flex-wrap justify-start">
-                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'notifications'].map((t) => (
+                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'notifications', 'chat'].map((t) => (
                             <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t}</TabsTrigger>
                         ))}
                     </TabsList>
@@ -265,6 +267,35 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                 <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
                                 <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
                                 <Save processing={attendance.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="chat">
+                        <SectionCard title="Parent–teacher chat" description="Parents and teachers message each other on the website and in the TaleemERP app. Free — no SMS.">
+                            <form onSubmit={chat.submit} className="grid gap-3" noValidate>
+                                <Toggle disabled={!canEdit} label="Chat is on" hint="When off, nobody can see, read or send chats — not even old ones. Switch on again and everything comes back." checked={chat.form.data.enabled} onChange={(v) => chat.form.setData('enabled', v)} />
+                                <fieldset disabled={!canEdit || !chat.form.data.enabled} className={cn('grid gap-3', !chat.form.data.enabled && 'opacity-60')}>
+                                    <p className="text-small font-medium">Parents can message</p>
+                                    {([
+                                        ['all', 'All of their child’s teachers', 'The class teacher and every subject teacher of the child’s class.'],
+                                        ['class_teacher', 'Only the class teacher', 'Subject teachers do not get messages from parents.'],
+                                    ] as const).map(([v, l, h]) => (
+                                        <label key={v} className={cn('flex cursor-pointer gap-3 rounded-lg border p-3 text-small', chat.form.data.parent_scope === v && 'border-primary bg-primary/5')}>
+                                            <input type="radio" name="chat_scope" className="mt-1 accent-[var(--color-primary)]" checked={chat.form.data.parent_scope === v} onChange={() => chat.form.setData('parent_scope', v)} />
+                                            <span><span className="font-medium">{l}</span><span className="block text-muted-foreground">{h}</span></span>
+                                        </label>
+                                    ))}
+                                    <Toggle label="Parents can start a chat" hint="Off: only teachers start a chat; parents can reply." checked={chat.form.data.parents_can_start} onChange={(v) => chat.form.setData('parents_can_start', v)} />
+                                    <Toggle label="Owner and principal can read all chats" hint="For safety and complaints. Parents and teachers see a note that the school can read chats." checked={chat.form.data.admin_can_read} onChange={(v) => chat.form.setData('admin_can_read', v)} />
+                                    <div className="grid gap-3 sm:grid-cols-[1fr_8rem_8rem] sm:items-end">
+                                        <Toggle label="Quiet hours" hint="Messages still arrive, but phones are not buzzed." checked={chat.form.data.quiet_hours} onChange={(v) => chat.form.setData('quiet_hours', v)} />
+                                        <FormField label="From" htmlFor="c_qf" error={err(chat.form, 'quiet_from')}><Input id="c_qf" type="time" disabled={!chat.form.data.quiet_hours} value={chat.form.data.quiet_from} onChange={(e) => chat.form.setData('quiet_from', e.target.value)} /></FormField>
+                                        <FormField label="To" htmlFor="c_qt" error={err(chat.form, 'quiet_to')}><Input id="c_qt" type="time" disabled={!chat.form.data.quiet_hours} value={chat.form.data.quiet_to} onChange={(e) => chat.form.setData('quiet_to', e.target.value)} /></FormField>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">Teachers need the “Chat with parents of own classes” permission (on by default for Teacher and Class Teacher). Parents need a portal login.</p>
+                                </fieldset>
+                                <Save processing={chat.form.processing} canEdit={canEdit} />
                             </form>
                         </SectionCard>
                     </TabsContent>

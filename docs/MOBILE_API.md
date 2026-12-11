@@ -153,3 +153,27 @@ Not signed-in users: the phone uses its own key (`Authorization: Bearer gw_…`)
 | DELETE | `/gateway/pair` | Disconnect this phone |
 
 State: `school, phone, paused, active, daily_limit, sent_today, waiting, sim_slot, poll_seconds` (5 when there is work, otherwise 30).
+
+## Endpoints (Phase 9)
+
+### Chat (only while the school has chat on; otherwise `403 {code: "chat_off"}`)
+| Method | Path | Does |
+|---|---|---|
+| GET | `/chat/threads?all=1&q=` | My chats (owner/principal: `all=1` for every chat). `unread_total`, `can_start`, `can_monitor`, `school_can_read` |
+| GET | `/chat/contacts?q=` | Parent: children + their teachers. Teacher: students of my classes + their parents |
+| POST | `/chat/threads` | `{student_id, user_id}` → open or find the chat |
+| GET | `/chat/threads/{id}?after=&before=` | Messages (newest 40; `after` = only new ones); marks read |
+| POST | `/chat/threads/{id}/messages` | `{body}` (Idempotency-Key) |
+| POST | `/chat/threads/{id}/read` | Mark read |
+
+`/me` has `chat: {enabled, can_monitor, unread}`. The push type is `chat`, with `thread` and `child`.
+
+### School
+| Method | Path |
+|---|---|
+| GET | `/teacher/exams` · `/teacher/exams/{exam}/papers/{paper}/marks` · POST same (`entries[]`, Idempotency-Key) |
+| GET/POST | `/teacher/periods/{section}/{period}` (period attendance; home `periods[]` now has `period_id`, `taken`) |
+| GET/POST | `/leave` · POST `/leave/{id}/decide` `{decision, note}` · POST `/leave/{id}/cancel` |
+| GET | `/events?month=` (staff) · `/portal/events?month=` (families) |
+| GET | `/library?search=` · `/library/borrowers?q=` · POST `/library/issues` · POST `/library/issues/{id}/return` · `/portal/children/{child}/library` |
+| GET | `/admin/classes` · `/admin/exams` · `/admin/exams/{id}` · `/admin/reports` · `/admin/reports/{key}` (`result.columns/rows/totals`) · `/admin/certificates` · `/admin/inventory` |

@@ -152,6 +152,10 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Mobile Phase 9 upgrade notes (chat)
+
+`update.sh` creates the chat tables and gives the built-in roles the new chat permissions. Chat stays **off** until the school switches it on in Settings → Chat. Nothing else to set up: new messages are checked every few seconds (no websockets needed on shared hosting).
+
 ## Mobile Phase 8 upgrade notes (school phone for SMS)
 
 `update.sh` also installs `bacon/bacon-qr-code` (the QR code in "Connect a phone") through its `composer install` step. Nothing else to set up.

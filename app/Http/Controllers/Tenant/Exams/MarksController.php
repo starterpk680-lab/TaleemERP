@@ -9,7 +9,6 @@ use App\Models\Exams\ExamPaper;
 use App\Modules\Exams\ExamService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** The marks entry grid for one paper, with autosave. */
@@ -17,7 +16,7 @@ class MarksController extends Controller
 {
     public function __construct(private ExamService $exams) {}
 
-    public function sheet(Request $request, Exam $exam, ExamPaper $paper): Response
+    public function sheet(Request $request, Exam $exam, ExamPaper $paper): Response|JsonResponse
     {
         abort_unless($paper->exam_id === $exam->id, 404);
         abort_unless($this->exams->canEnter($request->user(), $paper), 403, 'You can enter marks only for subjects you teach.');
@@ -30,7 +29,7 @@ class MarksController extends Controller
             ->sortBy(fn ($p) => ($p->schoolClass?->name ?? '').'|'.($p->subject?->name ?? ''))
             ->map(fn ($p) => ['id' => $p->id, 'label' => ($p->schoolClass?->name ?? '').' · '.($p->subject?->name ?? '')])->values();
 
-        return Inertia::render('tenant/exams/marks', [
+        return $this->respondPage($request, 'tenant/exams/marks', [
             'exam' => ['id' => $exam->id, 'name' => $exam->name, 'published' => $exam->isPublished()],
             'paper' => ['id' => $paper->id, 'class' => $paper->schoolClass?->name, 'subject' => $paper->subject?->name, 'total_marks' => $paper->total_marks, 'pass_marks' => $paper->passMarks($this->exams->grading()['pass_percentage']), 'date' => $paper->date?->toDateString()],
             'students' => $roster->map(function ($e) use ($marks) {

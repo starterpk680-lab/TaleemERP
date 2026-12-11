@@ -11,11 +11,11 @@ use App\Models\Extras\Event;
 use App\Models\Institution;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Events calendar: school events and holidays plus exam papers from the Examinations module; private iCal feed. */
@@ -28,7 +28,7 @@ class EventController extends Controller
         return substr(hash_hmac('sha256', 'calendar:'.$i->id, (string) config('app.key')), 0, 40);
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $u = $request->user();
         $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month')) : LocalDate::today()->startOfMonth();
@@ -36,7 +36,7 @@ class EventController extends Controller
         $to = $month->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
         $inst = $this->tenant->require();
 
-        return Inertia::render('tenant/events/index', [
+        return $this->respondPage($request, 'tenant/events/index', [
             'month' => $month->format('Y-m'),
             'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             'events' => $this->events($from, $to)->values(),
@@ -50,30 +50,27 @@ class EventController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
-        Event::query()->create($this->validated($request) + ['created_by' => $request->user()->id]);
-        $this->toast('Added to the calendar.');
+        $e = Event::query()->create($this->validated($request) + ['created_by' => $request->user()->id]);
 
-        return back();
+        return $this->respondDone($request, 'Added to the calendar.', ['id' => $e->id], status: 201);
     }
 
-    public function update(Request $request, Event $event): RedirectResponse
+    public function update(Request $request, Event $event): RedirectResponse|JsonResponse
     {
         $this->own($event);
         $event->update($this->validated($request));
-        $this->toast('Event updated.');
 
-        return back();
+        return $this->respondDone($request, 'Event updated.');
     }
 
-    public function destroy(Event $event): RedirectResponse
+    public function destroy(Request $request, Event $event): RedirectResponse|JsonResponse
     {
         $this->own($event);
         $event->delete();
-        $this->toast('Event removed.');
 
-        return back();
+        return $this->respondDone($request, 'Event removed.');
     }
 
     /** Private iCal feed (Google Calendar / phone "subscribe by URL"). */

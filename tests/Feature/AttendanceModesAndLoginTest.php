@@ -184,4 +184,22 @@ class AttendanceModesAndLoginTest extends TestCase
         $this->post($this->url('login'), ['login' => '35202-7777777-1', 'password' => 'mother-pass'])->assertRedirect();
         $this->assertAuthenticatedAs($u);
     }
+
+    /** Phase 9: period attendance from the app (same checks as the website). */
+    public function test_period_attendance_from_the_app(): void
+    {
+        $this->mode('period');
+        $token = $this->mathsTeacher->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $api = fn () => $this->flushHeaders()->withToken($token);
+        $home = $api()->getJson('/api/v1/teacher/home')->assertOk()->json('periods');
+        $this->assertSame([$this->periods[1], false], [$home[0]['period_id'], $home[0]['taken']]);
+        $sheet = $api()->getJson("/api/v1/teacher/periods/{$this->a->id}/{$this->periods[1]}?date=2026-12-10")->assertOk()->assertJsonPath('canMark', true)->assertJsonCount(4, 'students')->json();
+        $this->assertSame('Maths', $sheet['period']['subject']);
+        $api()->withHeader('Idempotency-Key', 'period-1-0001')->postJson("/api/v1/teacher/periods/{$this->a->id}/{$this->periods[1]}", ['date' => '2026-12-10', 'marks' => $this->marks(['Bilal' => 'absent'])])
+            ->assertOk()->assertJsonPath('absent', 1);
+        $this->assertTrue($api()->getJson('/api/v1/teacher/home')->json('periods.0.taken'));
+        // Not this teacher's period.
+        $api()->postJson("/api/v1/teacher/periods/{$this->a->id}/{$this->periods[2]}", ['date' => '2026-12-10', 'marks' => $this->marks([])])->assertForbidden();
+    }
 }

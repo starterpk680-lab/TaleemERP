@@ -33,7 +33,7 @@ class PushService
     public const MAX_ATTEMPTS = 5;
 
     /** Notification type → Android notification channel in the app. */
-    public const CHANNELS = ['homework' => 'homework', 'diary' => 'diary', 'notice' => 'notices', 'result' => 'results', 'fees' => 'fees', 'attendance' => 'attendance', 'reminder' => 'reminders'];
+    public const CHANNELS = ['homework' => 'homework', 'diary' => 'diary', 'notice' => 'notices', 'result' => 'results', 'fees' => 'fees', 'attendance' => 'attendance', 'reminder' => 'reminders', 'chat' => 'chat'];
 
     private bool $flushScheduled = false;
 

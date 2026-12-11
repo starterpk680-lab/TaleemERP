@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 abstract class Controller
 {
@@ -29,5 +31,20 @@ abstract class Controller
         $this->toast($message);
 
         return $redirect ?? back();
+    }
+
+    /**
+     * Shows a page. The website gets the Inertia page; the app (JSON, from
+     * /api/v1) gets the same props. One query, one set of permission checks.
+     *
+     * @param  array<string, mixed>  $props
+     */
+    protected function respondPage(Request $request, string $component, array $props): Response|JsonResponse
+    {
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(array_map(fn ($v) => $v instanceof \Closure ? $v() : $v, $props));
+        }
+
+        return Inertia::render($component, $props);
     }
 }
