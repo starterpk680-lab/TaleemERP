@@ -10,6 +10,7 @@ use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Communication\AutoMessages;
+use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
 use App\Modules\Reminders\ReminderService;
@@ -144,6 +145,11 @@ Schedule::call(fn () => DB::table('api_idempotency_keys')->where('created_at', '
 // Phone notifications that could not be sent at once are retried every minute.
 Schedule::call(fn () => app(PushService::class)->flush())
     ->name('push-retry')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+// School SMS phones asleep in battery-saver mode: wake any that still have SMS waiting.
+Schedule::call(fn () => app(SmsPhoneWaker::class)->sweep())
+    ->name('sms-phone-wake')
     ->everyMinute()
     ->withoutOverlapping(5);
 Schedule::call(fn () => DB::table('push_outbox')->where('created_at', '<', now()->subDays(7))->delete())

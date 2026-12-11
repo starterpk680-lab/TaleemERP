@@ -1,5 +1,14 @@
 # Changelog
 
+## SMS phone battery saver (11 Dec 2026)
+
+- **The school SMS phone no longer has to stay awake all day.** In the new **Battery saver** mode (the default) the TaleemERP SMS app sleeps. When SMS is queued, the website sends the phone a silent high-priority Firebase push — the same way WhatsApp is woken for a new message. The app wakes, sends what is waiting, waits 45 seconds for delivery reports, then sleeps again.
+- Every 15 minutes Android runs a light check-in (battery, signal, push address), which also sends anything still waiting. In addition, every minute the website re-wakes a phone that still has SMS waiting (at most every 5 minutes).
+- SMS settings show **"Asleep · wakes for SMS"** instead of "Not seen". "Check connection" says the phone is asleep and wakes it.
+- **Always on** is still available in the app (fastest; keep the phone on charge).
+- Needs phone notifications (Firebase) set up on the website. Without it the app says why and stays on.
+- New optional GitHub secret `FIREBASE_SMS_APP_ID`: the Firebase app id of the Android app `store.taleemerp.gateway` (falls back to the main app's id).
+
 ## SMS phone fix (11 Dec 2026)
 
 - **"Check connection" and "Send test SMS" for the School phone showed a 500 page.** The phone driver was missing one required function, so PHP could not load it. Fixed, with a test that loads every SMS driver.

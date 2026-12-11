@@ -247,7 +247,7 @@ class SmsSettingsController extends Controller
             'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result,
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
-                'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
+                'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
             ])->values() : [],
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
         ];

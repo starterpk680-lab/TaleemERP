@@ -9,6 +9,9 @@ use App\Models\Communication\SmsPhone;
 use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Communication\MessagingService;
+use App\Modules\Communication\SmsPhoneWaker;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -177,5 +180,69 @@ class SmsPhoneGatewayTest extends TestCase
             $class = 'App\\Modules\\Communication\\Drivers\\'.basename($file, '.php');
             $this->assertTrue((new \ReflectionClass($class))->isInstantiable() || interface_exists($class), $class);
         }
+    }
+
+    public function test_a_sleeping_phone_is_woken_by_a_silent_push_when_sms_is_queued(): void
+    {
+        $token = $this->pairPhone();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+
+        // Without Firebase on the server, the app is told it must stay awake.
+        $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 80])->assertOk()->assertJsonPath('can_wake', false);
+
+        // Firebase set up on the server (fake key and fake Google).
+        $credentials = tempnam(sys_get_temp_dir(), 'fcm');
+        file_put_contents($credentials, '{}');
+        config(['services.fcm.project_id' => 'taleem-test', 'services.fcm.credentials' => $credentials]);
+        Cache::put('fcm:access-token', 'test-access', 60);
+        $removed = false;
+        Http::swap(new Factory);
+        Http::fake([
+            'fcm.googleapis.com/*' => function () use (&$removed) {
+                return $removed
+                    ? Http::response(['error' => ['details' => [['errorCode' => 'UNREGISTERED']]]], 404)
+                    : Http::response(['name' => 'projects/taleem-test/messages/1']);
+            },
+            '*' => Http::response('', 500), // nothing else may be called
+        ]);
+
+        // The app switches to battery saver and sends its push address.
+        $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 80, 'push_token' => 'phone-push-token-123', 'wake_mode' => 'push'])
+            ->assertOk()->assertJsonPath('can_wake', true);
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $this->assertSame('push', $phone->wake_mode);
+        $this->assertArrayNotHasKey('push_token', $phone->toArray()); // never sent to the browser
+
+        // Ten minutes later it is asleep: reachable, not "online".
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subMinutes(10)]));
+        $phone = $phone->fresh();
+        $this->assertFalse($phone->online());
+        $this->assertTrue($phone->sleeping());
+        $this->get($this->url('communication/sms-settings'))->assertOk()->assertInertia(fn ($p) => $p->where('providers.0.phones.0.sleeping', true));
+
+        // "Check connection" says it is asleep and wakes it.
+        $this->post($this->url("communication/providers/{$provider->id}/test"))->assertRedirect();
+        $this->assertStringStartsWith('Asleep to save battery: Samsung A12.', $provider->fresh()->last_test_result);
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'fcm.googleapis.com')
+            && $r['message']['token'] === 'phone-push-token-123' && $r['message']['data']['type'] === 'sms_wake'
+            && $r['message']['android']['priority'] === 'HIGH' && ! isset($r['message']['notification']));
+
+        // A test SMS while asleep is accepted (not "no phone connected").
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => null]));
+        $this->post($this->url("communication/providers/{$provider->id}/test"), ['phone' => '03114078225'])->assertRedirect();
+        $this->assertStringContainsString('accepted', $provider->fresh()->last_test_result);
+        Http::assertSentCount(2);
+
+        // The minute sweep re-wakes a phone that still has SMS waiting (at most every 5 minutes).
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinutes(6)]));
+        $this->assertSame(1, app(SmsPhoneWaker::class)->sweep());
+        $this->assertSame(0, app(SmsPhoneWaker::class)->sweep());
+
+        // Google says the app was removed: the push address is forgotten.
+        $removed = true;
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => null]));
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true));
+        $this->assertNull($this->inTenant(fn () => SmsPhone::query()->value('push_token')));
+        @unlink($credentials);
     }
 }

@@ -17,7 +17,7 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
 type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
@@ -30,7 +30,7 @@ function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
         <div className="rounded-md border p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 font-medium">{ph.name} {ph.paused ? <StatusBadge status="inactive" label="Paused" /> : ph.online ? <StatusBadge status="active" label="Online" /> : <StatusBadge status="overdue" label="Not seen" />}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-medium">{ph.name} {ph.paused ? <StatusBadge status="inactive" label="Paused" /> : ph.online ? <StatusBadge status="active" label="Online" /> : ph.sleeping ? <StatusBadge status="pending" label="Asleep · wakes for SMS" /> : <StatusBadge status="overdue" label="Not seen" />}</p>
                     <p className="text-xs text-muted-foreground">
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>

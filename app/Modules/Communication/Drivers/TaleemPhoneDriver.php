@@ -5,11 +5,13 @@ namespace App\Modules\Communication\Drivers;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
+use App\Modules\Communication\SmsPhoneWaker;
 
 /**
- * The school's own phone (TaleemERP SMS Phone app). Nothing is pushed from
- * here: messages stay "queued" and the phone collects them every few seconds,
- * sends them from its SIM and reports back. A test only queues one message.
+ * The school's own phone (TaleemERP SMS app). Messages stay "queued" and the phone
+ * collects them, sends them from its SIM and reports back. A phone in battery-saver
+ * mode sleeps and is woken by a silent push when something is queued (SmsPhoneWaker).
+ * A test only queues one message.
  */
 class TaleemPhoneDriver implements MessageDriver
 {
@@ -20,7 +22,9 @@ class TaleemPhoneDriver implements MessageDriver
         $m = new Message(['to' => $to, 'body' => $body]);
         $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => 1, 'status' => 'queued'])->save();
 
-        return $this->onlinePhones() ? SendResult::ok('queued-'.$m->id) : SendResult::fail('Queued, but no phone is connected right now. It is sent as soon as the phone checks in. Open the TaleemERP SMS app; if it stops when the screen is off, follow "Keep sending with the screen off" in the app.', true);
+        app(SmsPhoneWaker::class)->wake($this->provider->id);
+
+        return $this->onlinePhones() ? SendResult::ok('queued-'.$m->id) : SendResult::fail('Queued, but no phone is connected right now. It is sent as soon as the phone checks in. Open the TaleemERP SMS app and check it says "Ready"; if it stops when the screen is off, follow "Keep sending with the screen off" in the app.', true);
     }
 
     public function test(): string
@@ -30,10 +34,17 @@ class TaleemPhoneDriver implements MessageDriver
             return 'No phone is connected yet. Click "Connect a phone" and enter the code in the app.';
         }
         $on = $phones->filter->online();
+        if ($on->isNotEmpty()) {
+            return 'Connected: '.$on->pluck('name')->implode(', ').'.';
+        }
+        $asleep = $phones->filter->sleeping();
+        if ($asleep->isNotEmpty()) {
+            $woken = app(SmsPhoneWaker::class)->wake($this->provider->id, now: true);
 
-        return $on->isEmpty()
-            ? 'Phone not seen for a while. Check it is switched on, has internet and the app is running. If this happens when the screen is off, open the app and follow "Keep sending with the screen off" (TECNO, Infinix, Xiaomi and others stop apps to save battery).'
-            : 'Connected: '.$on->pluck('name')->implode(', ').'.';
+            return 'Asleep to save battery: '.$asleep->pluck('name')->implode(', ').'. '.($woken ? 'A wake-up was sent; it wakes up when there is SMS to send.' : 'It wakes up when there is SMS to send.');
+        }
+
+        return 'Phone not seen for a while. Check it is switched on, has internet and the TaleemERP SMS app says "Ready". If it stops when the screen is off, open the app and follow "Keep sending with the screen off" (TECNO, Infinix, Xiaomi and others stop apps to save battery).';
     }
 
     /** The phone reports results through its own app connection, never a webhook. */
@@ -44,6 +55,6 @@ class TaleemPhoneDriver implements MessageDriver
 
     private function onlinePhones(): int
     {
-        return SmsPhone::query()->where('provider_id', $this->provider->id)->where('paused', false)->get()->filter->online()->count();
+        return SmsPhone::query()->where('provider_id', $this->provider->id)->where('paused', false)->get()->filter->reachable()->count();
     }
 }
