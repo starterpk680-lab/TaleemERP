@@ -10,6 +10,7 @@ use App\Models\Communication\MessageBatch;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 use App\Models\Institution;
+use App\Modules\Communication\SmsPhoneWaker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -73,7 +74,12 @@ class GatewayController extends Controller
             'sims' => ['nullable', 'array', 'max:4'], 'sims.*.slot' => ['integer', 'between:0,3'], 'sims.*.carrier' => ['nullable', 'string', 'max:40'], 'sims.*.number' => ['nullable', 'string', 'max:20'],
             'app_version' => ['nullable', 'string', 'max:20'],
             'sms_allowed' => ['nullable', 'boolean'],
+            'push_token' => ['nullable', 'string', 'max:255'],
+            'wake_mode' => ['nullable', 'in:always,push'],
         ]);
+        if (array_key_exists('push_token', $data) || isset($data['wake_mode'])) {
+            $phone->forceFill(array_filter(['push_token' => $data['push_token'] ?? null, 'wake_mode' => $data['wake_mode'] ?? null], fn ($v) => $v !== null));
+        }
         $phone->forceFill(array_filter([
             'battery' => $data['battery'] ?? null, 'charging' => $data['charging'] ?? null, 'network' => $data['network'] ?? null,
             'sims' => $data['sims'] ?? null, 'last_seen_at' => now(),
@@ -197,6 +203,8 @@ class GatewayController extends Controller
             'waiting' => $waiting,
             'sim_slot' => $phone->sim_slot,
             'poll_seconds' => $waiting > 0 && ! $phone->paused ? self::POLL_BUSY : self::POLL_IDLE,
+            // The website can wake a sleeping phone (Firebase is set up), so the app may sleep.
+            'can_wake' => app(SmsPhoneWaker::class)->available(),
         ];
     }
 }

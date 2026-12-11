@@ -138,7 +138,9 @@ class MessagingService
             return;
         }
         if ($provider->driver === 'taleem_phone') {
-            return; // the school's phone collects it
+            app(SmsPhoneWaker::class)->wake($provider->id); // the school's phone collects it (woken if asleep)
+
+            return;
         }
         $m->forceFill(['status' => 'sending', 'attempts' => $m->attempts + 1])->save();
         $r = self::driver($provider)->send($m->to, $m->body);

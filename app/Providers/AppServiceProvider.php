@@ -7,6 +7,7 @@ use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Models\User;
+use App\Modules\Communication\SmsPhoneWaker;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
@@ -33,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
         // One tenant/branch context per request (scoped = reset between requests & jobs).
         $this->app->scoped(TenantContext::class);
         $this->app->scoped(BranchContext::class);
+        // Remembers which SMS phones were already woken in this request.
+        $this->app->scoped(SmsPhoneWaker::class);
     }
 
     public function boot(): void

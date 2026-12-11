@@ -181,6 +181,50 @@ class PushService
         ];
     }
 
+    /**
+     * Silent, high-priority data messages (no notification shown), sent now.
+     * Used to wake the school's SMS phone, like a chat app is woken for a new message.
+     *
+     * @param  list<string>  $tokens
+     * @param  array<string, string>  $data
+     * @return array{sent: int, gone: list<string>}
+     */
+    public function sendData(array $tokens, array $data, int $ttlSeconds = 600): array
+    {
+        $tokens = array_values(array_unique(array_filter($tokens)));
+        if (! $tokens || ! $this->configured()) {
+            return ['sent' => 0, 'gone' => []];
+        }
+        try {
+            $access = $this->accessToken();
+        } catch (Throwable $e) {
+            Log::warning('FCM sign-in failed: '.$e->getMessage());
+
+            return ['sent' => 0, 'gone' => []];
+        }
+        $url = 'https://fcm.googleapis.com/v1/projects/'.config('services.fcm.project_id').'/messages:send';
+        $responses = Http::pool(fn (Pool $pool) => array_map(
+            fn ($token) => $pool->withToken($access)->timeout(10)->connectTimeout(5)->post($url, ['message' => [
+                'token' => $token,
+                'data' => array_map('strval', $data),
+                'android' => ['priority' => 'HIGH', 'ttl' => $ttlSeconds.'s'],
+            ]]),
+            $tokens,
+        ));
+        $sent = 0;
+        $gone = [];
+        foreach ($tokens as $i => $token) {
+            $res = $responses[$i] ?? null;
+            if ($res instanceof Response && $res->successful()) {
+                $sent++;
+            } elseif ($res instanceof Response && $this->tokenGone($res)) {
+                $gone[] = $token;
+            }
+        }
+
+        return ['sent' => $sent, 'gone' => $gone];
+    }
+
     private function tokenGone(Response $res): bool
     {
         if ($res->status() === 404) {
