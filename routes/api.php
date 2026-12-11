@@ -7,7 +7,11 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PortalController;
 use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SubmissionController;
+use App\Http\Controllers\Api\V1\TeacherController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\Tenant\Attendance\AttendanceController;
+use App\Http\Controllers\Tenant\Extras\DiaryController;
+use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -52,6 +56,32 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                     Route::get('/results', [PortalController::class, 'results'])->name('results');
                     Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
                     Route::get('/timetable', [PortalController::class, 'timetable'])->name('timetable');
+                });
+            });
+
+            // Teacher app. Saving uses the website's own controllers (same rules, permissions and messages).
+            Route::prefix('teacher')->name('teacher.')->group(function () {
+                Route::get('/home', [TeacherController::class, 'home'])->name('home');
+                Route::get('/options', [TeacherController::class, 'options'])->name('options');
+
+                Route::middleware('module:attendance')->group(function () {
+                    Route::get('/attendance/{section}', [TeacherController::class, 'register'])->middleware('permission:attendance.mark|attendance.mark_all')->whereNumber('section')->name('attendance.show');
+                    Route::post('/attendance/{section}', [AttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'api.idempotent', 'throttle:60,1'])->whereNumber('section')->name('attendance.store');
+                });
+
+                Route::get('/diary', [TeacherController::class, 'diary'])->middleware('permission:diary.view|diary.create')->name('diary');
+                Route::post('/diary', [DiaryController::class, 'store'])->middleware(['permission:diary.create', 'api.idempotent', 'throttle:30,1'])->name('diary.store');
+                Route::put('/diary/{entry}', [DiaryController::class, 'update'])->middleware('permission:diary.edit|diary.create')->whereNumber('entry')->name('diary.update');
+                Route::delete('/diary/{entry}', [DiaryController::class, 'destroy'])->middleware('permission:diary.delete|diary.create')->whereNumber('entry')->name('diary.destroy');
+
+                Route::middleware('module:homework')->group(function () {
+                    Route::get('/homework', [TeacherController::class, 'homeworkList'])->middleware('permission:homework.view|homework.create')->name('homework');
+                    Route::post('/homework', [HomeworkController::class, 'store'])->middleware(['permission:homework.create', 'api.idempotent', 'throttle:30,1'])->name('homework.store');
+                    Route::put('/homework/{homework}', [HomeworkController::class, 'update'])->middleware('permission:homework.edit|homework.create')->whereNumber('homework')->name('homework.update');
+                    Route::delete('/homework/{homework}', [HomeworkController::class, 'destroy'])->middleware('permission:homework.delete|homework.create')->whereNumber('homework')->name('homework.destroy');
+                    Route::get('/homework/{homework}/check', [TeacherController::class, 'homeworkCheck'])->middleware('permission:homework.view|homework.create')->whereNumber('homework')->name('homework.check');
+                    Route::post('/homework/{homework}/check', [HomeworkController::class, 'saveChecks'])->middleware(['permission:homework.create|homework.edit', 'api.idempotent'])->whereNumber('homework')->name('homework.check.save');
+                    Route::post('/submissions/{submission}/review', [HomeworkController::class, 'review'])->middleware(['permission:homework.create|homework.edit', 'api.idempotent'])->whereNumber('submission')->name('submission.review');
                 });
             });
         });

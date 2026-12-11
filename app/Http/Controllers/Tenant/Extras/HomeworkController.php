@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Modules\Communication\NotificationService;
 use App\Modules\Homework\SubmissionService;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -40,7 +41,7 @@ class HomeworkController extends Controller
     }
 
     /** Class ids a teacher teaches (class teacher or subject teacher); null = all. */
-    private function myClassIds(User $u, ?AcademicSession $session): ?Collection
+    public function myClassIds(User $u, ?AcademicSession $session): ?Collection
     {
         if ($this->all($u)) {
             return null;
@@ -55,7 +56,7 @@ class HomeworkController extends Controller
         return $own->merge($taught)->unique()->values();
     }
 
-    private function canManage(User $u, Homework $h): bool
+    public function canManage(User $u, Homework $h): bool
     {
         return $this->all($u) || $h->created_by === $u->id;
     }
@@ -91,7 +92,7 @@ class HomeworkController extends Controller
         ]);
     }
 
-    public function store(Request $request, FileStorage $files, PlanLimits $limits, NotificationService $notifications): RedirectResponse
+    public function store(Request $request, FileStorage $files, PlanLimits $limits, NotificationService $notifications): RedirectResponse|JsonResponse
     {
         $session = AcademicSession::current();
         if (! $session) {
@@ -108,12 +109,11 @@ class HomeworkController extends Controller
         $data['allow_resubmit'] = (bool) ($data['allow_resubmit'] ?? true);
         $h = Homework::query()->create(collect($data)->except('files')->all() + ['session_id' => $session->id, 'attachments' => $uuids, 'created_by' => $request->user()->id]);
         $n = $notifications->notify($notifications->portalUserIds(null, [$h->class_id], true, true), 'homework', 'Homework: '.$h->title, 'Due '.$h->due_on->format('d M').' · '.($h->subject?->name ?? $h->schoolClass?->name), route('tenant.portal', ['institution' => $this->tenant->require()->slug]));
-        $this->toast('Homework set.'.($n ? " {$n} students/parents notified in the app." : ''));
 
-        return back();
+        return $this->respondDone($request, 'Homework set.'.($n ? " {$n} students/parents notified in the app." : ''), ['homework' => ['id' => $h->id]], status: 201);
     }
 
-    public function update(Request $request, Homework $homework): RedirectResponse
+    public function update(Request $request, Homework $homework): RedirectResponse|JsonResponse
     {
         abort_unless($this->canManage($request->user(), $homework), 403);
         $data = $this->validated($request, true);
@@ -121,24 +121,27 @@ class HomeworkController extends Controller
         $data['submission_type'] ??= $homework->submission_type;
         $data['allow_resubmit'] = array_key_exists('allow_resubmit', $data) && $data['allow_resubmit'] !== null ? (bool) $data['allow_resubmit'] : $homework->allow_resubmit;
         $homework->update($data);
-        $this->toast('Homework updated.');
 
-        return back();
+        return $this->respondDone($request, 'Homework updated.', ['homework' => ['id' => $homework->id]]);
     }
 
-    public function destroy(Request $request, Homework $homework): RedirectResponse
+    public function destroy(Request $request, Homework $homework): RedirectResponse|JsonResponse
     {
         abort_unless($this->canManage($request->user(), $homework), 403);
         $homework->delete();
-        $this->toast('Homework removed.');
 
-        return back();
+        return $this->respondDone($request, 'Homework removed.');
     }
 
     /** Who did it: roster with done / late / not done. */
     public function check(Request $request, Homework $homework, SubmissionService $submissions): Response
     {
-        $u = $request->user();
+        return Inertia::render('tenant/homework/check', $this->checkData($request->user(), $homework, $submissions, 'files.show'));
+    }
+
+    /** The check page's data; the teacher app uses it with its own file links. */
+    public function checkData(User $u, Homework $homework, SubmissionService $submissions, string $fileRoute): array
+    {
         $mine = $this->myClassIds($u, AcademicSession::current());
         abort_unless($mine === null || $mine->contains($homework->class_id) || $homework->created_by === $u->id, 403);
         $homework->load(['schoolClass:id,name', 'section:id,name', 'subject:id,name']);
@@ -151,17 +154,17 @@ class HomeworkController extends Controller
         $subs = HomeworkSubmission::query()->where('homework_id', $homework->id)->with(['events.user:id,name', 'submitter:id,name'])->get()->keyBy('student_id');
         $subFiles = $submissions->filesFor($subs->values()->flatMap(fn ($x) => $x->events->concat([$x])));
 
-        return Inertia::render('tenant/homework/check', [
-            'homework' => ['id' => $homework->id, 'title' => $homework->title, 'description' => $homework->description, 'class' => $homework->schoolClass?->name, 'section' => $homework->section?->name, 'subject' => $homework->subject?->name, 'due_on' => $homework->due_on->toDateString(), 'attachments' => $this->files($homework->attachments ?? []), 'submission_type' => $homework->submission_type ?: 'none'],
+        return [
+            'homework' => ['id' => $homework->id, 'title' => $homework->title, 'description' => $homework->description, 'class_id' => $homework->class_id, 'section_id' => $homework->section_id, 'subject_id' => $homework->subject_id, 'class' => $homework->schoolClass?->name, 'section' => $homework->section?->name, 'subject' => $homework->subject?->name, 'assigned_on' => $homework->assigned_on?->toDateString(), 'due_on' => $homework->due_on->toDateString(), 'attachments' => $this->files($homework->attachments ?? [], $fileRoute), 'submission_type' => $homework->submission_type ?: 'none', 'allow_resubmit' => (bool) $homework->allow_resubmit, 'can_manage' => $this->canManage($u, $homework)],
             'students' => $roster->map(fn ($e) => ['id' => $e->student_id, 'name' => $e->student->name, 'roll_no' => $e->roll_no, 'section' => $e->section?->name, 'status' => $checks->get($e->student_id)?->status, 'remark' => $checks->get($e->student_id)?->remark,
-                'submission' => $this->submissionRow($subs->get($e->student_id), $subFiles)]),
+                'submission' => $this->submissionRow($subs->get($e->student_id), $subFiles, $fileRoute)])->values(),
             'submissionType' => $homework->submission_type ?: 'none',
             'submissionCounts' => ['waiting' => $subs->filter->awaitingReview()->count(), 'returned' => $subs->where('status', HomeworkSubmission::RETURNED)->count(), 'completed' => $subs->where('status', HomeworkSubmission::COMPLETED)->count(), 'total' => $subs->count()],
             'canCheck' => $u->is_owner || $u->hasAnyPermission(['homework.create', 'homework.edit']),
-        ]);
+        ];
     }
 
-    public function saveChecks(Request $request, Homework $homework): RedirectResponse
+    public function saveChecks(Request $request, Homework $homework): RedirectResponse|JsonResponse
     {
         $u = $request->user();
         $mine = $this->myClassIds($u, AcademicSession::current());
@@ -183,13 +186,12 @@ class HomeworkController extends Controller
                 $n++;
             }
         });
-        $this->toast("Saved for {$n} ".str('student')->plural($n).'.');
 
-        return back();
+        return $this->respondDone($request, "Saved for {$n} ".str('student')->plural($n).'.', ['saved' => $n]);
     }
 
     /** Teacher accepts a hand-in (complete) or sends it back with a note (return). */
-    public function review(Request $request, HomeworkSubmission $submission, SubmissionService $submissions): RedirectResponse
+    public function review(Request $request, HomeworkSubmission $submission, SubmissionService $submissions): RedirectResponse|JsonResponse
     {
         $u = $request->user();
         $homework = $submission->homework;
@@ -197,18 +199,17 @@ class HomeworkController extends Controller
         $mine = $this->myClassIds($u, AcademicSession::current());
         abort_unless($mine === null || $mine->contains($homework->class_id) || $homework->created_by === $u->id, 403);
         $data = $request->validate(['action' => ['required', Rule::in(['complete', 'return'])], 'feedback' => ['nullable', 'string', 'max:1000']]);
-        $submissions->review($submission, $u, $data['action'], $data['feedback'] ?? null);
-        $this->toast($data['action'] === 'complete' ? 'Marked complete. The family has been told.' : 'Returned for correction. The family has been told.');
+        $s = $submissions->review($submission, $u, $data['action'], $data['feedback'] ?? null);
 
-        return back();
+        return $this->respondDone($request, $data['action'] === 'complete' ? 'Marked complete. The family has been told.' : 'Returned for correction. The family has been told.', ['submission' => ['id' => $s->id, 'status' => $s->status, 'feedback' => $s->feedback]]);
     }
 
-    private function submissionRow(?HomeworkSubmission $s, array $files): ?array
+    private function submissionRow(?HomeworkSubmission $s, array $files, string $fileRoute = 'files.show'): ?array
     {
         if (! $s) {
             return null;
         }
-        $file = fn ($u) => isset($files[$u]) ? ['name' => $files[$u]->original_name, 'url' => route('files.show', ['uuid' => $u]), 'mime' => $files[$u]->mime] : null;
+        $file = fn ($u) => isset($files[$u]) ? ['name' => $files[$u]->original_name, 'url' => route($fileRoute, ['uuid' => $u]), 'mime' => $files[$u]->mime] : null;
 
         return [
             'id' => $s->id, 'status' => $s->status, 'status_label' => HomeworkSubmission::LABELS[$s->status] ?? $s->status,
@@ -232,10 +233,10 @@ class HomeworkController extends Controller
         }
     }
 
-    private function files(array $uuids): array
+    public function files(array $uuids, string $route = 'files.show'): array
     {
-        return $uuids ? StoredFile::query()->whereIn('uuid', $uuids)->where('institution_id', $this->tenant->id())->get(['uuid', 'original_name'])
-            ->map(fn ($f) => ['name' => $f->original_name, 'url' => route('files.show', ['uuid' => $f->uuid])])->all() : [];
+        return $uuids ? StoredFile::query()->whereIn('uuid', $uuids)->where('institution_id', $this->tenant->id())->get(['uuid', 'original_name', 'mime', 'size_bytes'])
+            ->map(fn ($f) => ['name' => $f->original_name, 'url' => route($route, ['uuid' => $f->uuid]), 'mime' => $f->mime, 'size' => (int) $f->size_bytes])->all() : [];
     }
 
     private function validated(Request $request, bool $update = false): array
