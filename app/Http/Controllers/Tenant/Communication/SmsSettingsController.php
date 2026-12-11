@@ -12,6 +12,10 @@ use App\Models\Communication\SmsPhone;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -102,20 +106,48 @@ class SmsSettingsController extends Controller
         return back();
     }
 
-    /** A 6-digit code (valid 10 minutes) that links the TaleemERP SMS Phone app to this gateway. */
+    /**
+     * An 8-digit code (single use, 10 minutes) that links the TaleemERP SMS app to this school.
+     * The code alone identifies the school, so the app can scan the QR (or type the code) and
+     * connect without asking for the school address.
+     */
     public function pairCode(MessageProvider $provider): RedirectResponse
     {
         abort_unless($provider->driver === 'taleem_phone', 404);
-        $code = (string) random_int(100000, 999999);
-        Cache::put(self::pairKey($this->tenant->require()->id, $code), $provider->id, now()->addMinutes(10));
-        session()->flash('pairing', ['provider' => $provider->id, 'code' => $code, 'school' => $this->tenant->require()->slug, 'expires' => now()->addMinutes(10)->toIso8601String()]);
+        $school = $this->tenant->require();
+        do {
+            $code = (string) random_int(10000000, 99999999);
+        } while (Cache::has(self::pairKey($code)));
+        Cache::put(self::pairKey($code), ['institution' => $school->id, 'provider' => $provider->id], now()->addMinutes(10));
+        $link = self::pairLink($code);
+        session()->flash('pairing', [
+            'provider' => $provider->id, 'code' => $code, 'school' => $school->name, 'link' => $link,
+            'qr' => self::qrSvg($link), 'expires' => now()->addMinutes(10)->toIso8601String(),
+        ]);
 
         return back();
     }
 
-    public static function pairKey(int $institutionId, string $code): string
+    public static function pairKey(string $code): string
     {
-        return "sms-pair:{$institutionId}:{$code}";
+        return "sms-pair:{$code}";
+    }
+
+    /** What the QR holds. A normal camera opens a short help page; the TaleemERP SMS app reads the code from it. */
+    public static function pairLink(string $code): string
+    {
+        return rtrim((string) config('app.url'), '/').'/sms-pair?c='.$code;
+    }
+
+    /** Small inline SVG (about 3 KB), made on the server so the page loads no extra script. */
+    public static function qrSvg(string $text): string
+    {
+        $writer = new Writer(new ImageRenderer(
+            new RendererStyle(220, 2),
+            new SvgImageBackEnd,
+        ));
+
+        return preg_replace('/^<\?xml[^>]*>\s*/', '', $writer->writeString($text));
     }
 
     public function updatePhone(Request $request, SmsPhone $phone): RedirectResponse
@@ -213,7 +245,7 @@ class SmsSettingsController extends Controller
             'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result,
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
-                'network' => $ph->network, 'online' => $ph->online(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
+                'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
             ])->values() : [],
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
         ];

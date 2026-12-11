@@ -154,6 +154,8 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 
 ## Mobile Phase 8 upgrade notes (school phone for SMS)
 
+`update.sh` also installs `bacon/bacon-qr-code` (the QR code in "Connect a phone") through its `composer install` step. Nothing else to set up.
+
 `update.sh` runs the new migration (`sms_phones`). To offer the app download inside SMS settings:
 1. Upload the `taleem-sms.apk` file to `public_html/downloads/`.
 2. Add this line to `.env`:

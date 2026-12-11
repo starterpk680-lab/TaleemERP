@@ -1,5 +1,13 @@
 # Changelog
 
+## SMS phone: connect by QR (11 Dec 2026)
+
+- **"Connect a phone" shows a QR code** next to an 8-digit code. The code alone identifies the school, so the TaleemERP SMS app connects without anyone typing a school address, and it shows the school name.
+- Scanning the QR with a normal camera opens `/sms-pair`, a small help page with the download link (not indexed by search engines).
+- The phone tells the website when its SMS permission is off; the phone card then shows it in red.
+- A code typed with the wrong school address (older app) is refused.
+- New package `bacon/bacon-qr-code` (QR as a small SVG, made on the server).
+
 ## Mobile Phase 8 (backend) — School phone sends SMS (11 Dec 2026)
 
 - **New SMS option "School phone (TaleemERP SMS Phone app)".** Any Android phone with a SIM and an SMS package sends the school's SMS: absence alerts, fee reminders and bulk messages.
