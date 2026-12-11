@@ -1,5 +1,19 @@
 # Changelog
 
+## Mobile Phase 8 (backend) — School phone sends SMS (11 Dec 2026)
+
+- **New SMS option "School phone (TaleemERP SMS Phone app)".** Any Android phone with a SIM and an SMS package sends the school's SMS: absence alerts, fee reminders and bulk messages.
+- **Pairing with a 6-digit code:** SMS settings → Connect a phone. The code works once, for 10 minutes. The app reports the phone's model, Android version and **SIM cards** by itself. No passwords.
+- **How it works:**
+  - The phone collects waiting SMS every 5 seconds while there is work, and every 30 seconds when idle.
+  - It sends them from its SIM and reports sent / delivered / failed. The outbox updates the same way as for SMS companies.
+  - Messages are claimed in a locked transaction, so two phones never send the same SMS.
+  - If a phone switches off before confirming, its SMS go back to the queue after 10 minutes (failed after 3 tries).
+- **Settings for each phone:** online status, battery and charging, network, last seen, sent today; **which SIM to send from**; **daily limit** (default 200, to stay inside the SIM package); pause / resume; remove.
+- **Security:** each phone has its own long key (only a hash is stored), the school comes from that key, and a removed phone stops working at once.
+- `SMS_APP_URL` (optional) shows a download link for the app in the pairing steps.
+- **Tests:** `SmsPhoneGatewayTest` (3); the route safety test now also checks the phone routes. Full suite 285 passed.
+
 ## Mobile Phase 7 (backend) — Owner/admin app API (11 Dec 2026)
 
 - **Admin API (`/api/v1/admin`):**

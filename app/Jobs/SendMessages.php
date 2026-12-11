@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageBatch;
+use App\Models\Communication\MessageProvider;
 use App\Models\Institution;
 use App\Modules\Communication\MessagingService;
 use Illuminate\Bus\Queueable;
@@ -38,9 +39,11 @@ class SendMessages implements ShouldQueue
             if (! $batch) {
                 return;
             }
+            // Messages for the school's own phone are collected by the phone, not sent from here.
+            $phoneProviders = MessageProvider::query()->where('driver', 'taleem_phone')->pluck('id');
             $started = microtime(true);
             while (microtime(true) - $started < 40) {
-                $next = Message::query()->where('batch_id', $batch->id)->where('status', 'queued')->orderBy('id')->limit(20)->get();
+                $next = Message::query()->where('batch_id', $batch->id)->where('status', 'queued')->whereNotIn('provider_id', $phoneProviders)->orderBy('id')->limit(20)->get();
                 if ($next->isEmpty()) {
                     break;
                 }
@@ -49,7 +52,7 @@ class SendMessages implements ShouldQueue
                 }
             }
             $batch->refreshCounts();
-            if (Message::query()->where('batch_id', $batch->id)->where('status', 'queued')->exists()) {
+            if (Message::query()->where('batch_id', $batch->id)->where('status', 'queued')->whereNotIn('provider_id', $phoneProviders)->exists()) {
                 self::dispatch($this->institutionId, $this->batchId)->delay(now()->addSeconds(5));
             }
         });

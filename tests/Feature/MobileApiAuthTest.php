@@ -152,13 +152,20 @@ class MobileApiAuthTest extends TestCase
 
     public function test_every_private_api_route_requires_a_token_and_the_school_context(): void
     {
-        $public = ['api.v1.schools.search', 'api.v1.schools.show', 'api.v1.auth.login'];
+        // Pairing an SMS phone is open (it needs a one-time code from the website).
+        $public = ['api.v1.schools.search', 'api.v1.schools.show', 'api.v1.auth.login', 'api.v1.gateway.pair'];
         foreach (Route::getRoutes()->getRoutes() as $r) {
             $name = (string) $r->getName();
             if (! str_starts_with($name, 'api.v1.') || in_array($name, $public, true)) {
                 continue;
             }
             $mw = $r->gatherMiddleware();
+            if (str_starts_with($name, 'api.v1.gateway.')) {
+                // SMS phones use their own key, which also decides the school.
+                $this->assertContains('api.gateway', $mw, "{$name} needs the phone's key");
+
+                continue;
+            }
             $this->assertContains('auth:sanctum', $mw, "{$name} needs a token");
             $this->assertContains('api.tenant', $mw, "{$name} needs the school context");
         }

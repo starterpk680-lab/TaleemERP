@@ -13,6 +13,7 @@ class MessageProvider extends Model
 
     public const DRIVERS = [
         'http' => 'SMS gateway (HTTP API)',
+        'taleem_phone' => 'School phone (TaleemERP SMS Phone app) — recommended',
         'android_gateway' => 'Android phone (SMS Gateway for Android app)',
         'whatsapp_cloud' => 'WhatsApp Business Cloud API',
     ];
@@ -41,6 +42,6 @@ class MessageProvider extends Model
 
     public function isSms(): bool
     {
-        return in_array($this->driver, ['http', 'android_gateway'], true);
+        return in_array($this->driver, ['http', 'android_gateway', 'taleem_phone'], true);
     }
 }

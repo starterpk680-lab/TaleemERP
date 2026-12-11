@@ -139,3 +139,17 @@ All under `/api/v1/admin`, staff only (403 for parents and students), same permi
 | DELETE | `/notices/{id}` | notices.delete | |
 
 Attendance for owners uses the teacher endpoints (`/teacher/home` registers, `/teacher/attendance/{section}`), which already cover every section for them.
+
+## Endpoints (Phase 8G): TaleemERP SMS Phone app
+
+Not signed-in users: the phone uses its own key (`Authorization: Bearer gw_…`) returned by pairing.
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/gateway/pair` | `{school, code, device{brand,model,android,app_version}, sims[{slot,carrier,number?}]}` → `201 {token, phone, school, poll_seconds}`. Code from SMS settings, single use, 10 minutes. |
+| POST | `/gateway/heartbeat` | `{battery, charging, network, sims, app_version}` → state |
+| POST | `/gateway/jobs` | `{limit≤20}` → `{jobs[{id,to,body,segments,sim_slot}], ...state}`. Respects pause and the daily limit. |
+| POST | `/gateway/report` | `{results[{id, status: sent/delivered/failed/retry, error?}]}` |
+| DELETE | `/gateway/pair` | Disconnect this phone |
+
+State: `school, phone, paused, active, daily_limit, sent_today, waiting, sim_slot, poll_seconds` (5 when there is work, otherwise 30).

@@ -152,6 +152,16 @@ To keep the 3,072 MB database cap for school data, create a second MariaDB datab
 3. The cron job (`schedule:run` every minute) now also applies late fees nightly at 00:30 Pakistan time, and it runs large fee generations on the queue. Nothing new to configure.
 4. PDF receipts need a writable `storage/app/mpdf` folder; it is created automatically.
 
+## Mobile Phase 8 upgrade notes (school phone for SMS)
+
+`update.sh` runs the new migration (`sms_phones`). To offer the app download inside SMS settings:
+1. Upload the `taleem-sms.apk` file to `public_html/downloads/`.
+2. Add this line to `.env`:
+   ```
+   SMS_APP_URL=https://taleemerp.store/downloads/taleem-sms.apk
+   ```
+3. Run `php artisan config:cache`.
+
 ## Mobile Phase 4 upgrade notes (instant phone notifications)
 
 `update.sh` runs the new migration (`push_outbox`, push address on app sign-ins). Phone notifications stay **off** until you set up Firebase. The bell keeps working without it.

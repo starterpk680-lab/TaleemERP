@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\Drivers\MessageDriver;
+use App\Modules\Communication\Drivers\TaleemPhoneDriver;
 use App\Modules\Communication\Drivers\WhatsAppCloudDriver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,13 +33,14 @@ class MessagingService
         return match ($p->driver) {
             'http' => new HttpSmsDriver($config),
             'android_gateway' => new AndroidGatewayDriver($config),
+            'taleem_phone' => new TaleemPhoneDriver($p),
             default => new WhatsAppCloudDriver($config),
         };
     }
 
     public function activeSms(): ?MessageProvider
     {
-        return MessageProvider::query()->where('is_active', true)->whereIn('driver', ['http', 'android_gateway'])->latest('id')->first();
+        return MessageProvider::query()->where('is_active', true)->whereIn('driver', ['http', 'android_gateway', 'taleem_phone'])->latest('id')->first();
     }
 
     /** Number of SMS parts the gateway will bill. */
@@ -134,6 +136,9 @@ class MessagingService
             $m->forceFill(['status' => 'failed', 'error' => 'The SMS gateway was removed.'])->save();
 
             return;
+        }
+        if ($provider->driver === 'taleem_phone') {
+            return; // the school's phone collects it
         }
         $m->forceFill(['status' => 'sending', 'attempts' => $m->attempts + 1])->save();
         $r = self::driver($provider)->send($m->to, $m->body);

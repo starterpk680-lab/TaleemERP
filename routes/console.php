@@ -147,3 +147,9 @@ Schedule::call(fn () => app(ReminderService::class)->runDue())
 Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()->subDays(60))->delete())
     ->name('prune-reminder-runs')
     ->weeklyOn(0, '21:30');
+
+// SMS the school's phone picked up but never confirmed (phone switched off mid-way) go back to the queue.
+Schedule::call(function () {
+    DB::table('messages')->where('status', 'sending')->whereNotNull('sms_phone_id')->where('claimed_at', '<', now()->subMinutes(10))
+        ->update(['status' => DB::raw("CASE WHEN attempts >= 3 THEN 'failed' ELSE 'queued' END"), 'error' => DB::raw("CASE WHEN attempts >= 3 THEN 'The phone did not confirm sending.' ELSE error END"), 'sms_phone_id' => null, 'claimed_at' => null]);
+})->name('sms-phone-requeue')->everyFiveMinutes();

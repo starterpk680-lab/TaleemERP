@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Core\Tenancy\TenantContext;
+use App\Models\Communication\Message;
+use App\Models\Communication\MessageProvider;
+use App\Models\Communication\SmsPhone;
+use App\Models\Institution;
+use App\Models\User;
+use App\Modules\Communication\MessagingService;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** Phase 8G: the school's own phone sends SMS (TaleemERP SMS Phone app). */
+class SmsPhoneGatewayTest extends TestCase
+{
+    private Institution $school;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::fake(); // nothing must be sent to any outside SMS company
+        [$this->school, $this->owner] = $this->makeInstitution('Al-Noor School', 'al-noor');
+        $this->actingAs($this->owner);
+    }
+
+    private function url(string $p): string
+    {
+        return "/app/{$this->school->slug}/{$p}";
+    }
+
+    private function inTenant(\Closure $fn): mixed
+    {
+        return app(TenantContext::class)->runAs($this->school, $fn);
+    }
+
+    /** Website: add "School phone", get a code; app: pair with it. Returns the phone's key. */
+    private function pairPhone(string $model = 'A12'): string
+    {
+        $this->actingAs($this->owner)->post($this->url('communication/providers'), ['driver' => 'taleem_phone', 'name' => 'School phone'])->assertSessionHasNoErrors();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+        $this->post($this->url("communication/providers/{$provider->id}/pair"))->assertSessionHas('pairing');
+        $code = session('pairing')['code'];
+
+        return $this->postJson('/api/v1/gateway/pair', [
+            'school' => 'al-noor', 'code' => $code,
+            'device' => ['brand' => 'Samsung', 'model' => $model, 'android' => '11', 'app_version' => '1.0'],
+            'sims' => [['slot' => 0, 'carrier' => 'Jazz'], ['slot' => 1, 'carrier' => 'Zong']],
+        ])->assertCreated()->assertJsonPath('school.name', 'Al-Noor School')->assertJsonPath('phone.name', 'Samsung A12')->json('token');
+    }
+
+    private function phone(string $token): static
+    {
+        return $this->flushHeaders()->withToken($token);
+    }
+
+    public function test_phone_pairs_collects_sends_and_reports(): void
+    {
+        $token = $this->pairPhone();
+        $this->assertSame(1, $this->inTenant(fn () => SmsPhone::query()->count()));
+        // A code works once.
+        $this->postJson('/api/v1/gateway/pair', ['school' => 'al-noor', 'code' => '123456'])->assertUnprocessable();
+
+        // The school sends a batch; nothing goes to an outside company, it waits for the phone.
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Holiday', 'sms', [['to' => '0300 1110001', 'body' => 'School closed tomorrow.'], ['to' => '0321 2220002', 'body' => 'School closed tomorrow.']], $this->owner));
+        Http::assertNothingSent();
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 76, 'charging' => true, 'network' => 'wifi'])->assertOk()->assertJsonPath('waiting', 2)->assertJsonPath('poll_seconds', 5);
+
+        $jobs = $this->phone($token)->postJson('/api/v1/gateway/jobs', ['limit' => 10])->assertOk()->assertJsonCount(2, 'jobs')->json('jobs');
+        $this->assertSame('+923001110001', $jobs[0]['to']);
+        // Asking again gives nothing: they are already with this phone.
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertJsonCount(0, 'jobs');
+
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [
+            ['id' => $jobs[0]['id'], 'status' => 'sent'], ['id' => $jobs[1]['id'], 'status' => 'failed', 'error' => 'No service'],
+        ]])->assertOk()->assertJsonPath('sent_today', 1);
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $jobs[0]['id'], 'status' => 'delivered']]])->assertOk()->assertJsonPath('sent_today', 1);
+        $statuses = $this->inTenant(fn () => Message::query()->orderBy('id')->pluck('status')->all());
+        $this->assertSame(['delivered', 'failed'], $statuses);
+
+        // The settings page shows the phone with its SIMs and battery.
+        $this->actingAs($this->owner)->get($this->url('communication/sms-settings'))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('providers.0.phones.0.battery', 76)->where('providers.0.phones.0.sims.0.carrier', 'Jazz')->where('providers.0.phones.0.online', true));
+    }
+
+    public function test_limits_pause_and_unconfirmed_messages(): void
+    {
+        $token = $this->pairPhone();
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Fee', 'sms', array_map(fn ($i) => ['to' => '0300 11100'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), 'body' => 'Fee reminder'], range(1, 5)), $this->owner));
+
+        // Paused from the website: the phone gets nothing.
+        $this->actingAs($this->owner)->put($this->url("communication/sms-phones/{$phone->id}"), ['paused' => true])->assertSessionHasNoErrors();
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertJsonCount(0, 'jobs')->assertJsonPath('paused', true);
+        // Daily limit 10 with 9 already sent today: only 1 more.
+        $this->put($this->url("communication/sms-phones/{$phone->id}"), ['paused' => false, 'daily_limit' => 10])->assertSessionHasNoErrors();
+        $this->inTenant(fn () => SmsPhone::query()->whereKey($phone->id)->update(['sent_day' => now()->toDateString(), 'sent_today' => 9]));
+        $jobs = $this->phone($token)->postJson('/api/v1/gateway/jobs', ['limit' => 10])->assertJsonCount(1, 'jobs')->json('jobs');
+
+        // The phone switched off before confirming: after 10 minutes the SMS goes back to the queue.
+        $this->travel(11)->minutes();
+        $this->artisan('schedule:test', ['--name' => 'sms-phone-requeue'])->assertSuccessful();
+        $this->assertSame('queued', $this->inTenant(fn () => Message::query()->find($jobs[0]['id'])->status));
+
+        // Removed from the website: its key stops working.
+        $this->actingAs($this->owner)->delete($this->url("communication/sms-phones/{$phone->id}"))->assertSessionHasNoErrors();
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat')->assertUnauthorized();
+    }
+
+    public function test_keys_cannot_cross_schools(): void
+    {
+        $token = $this->pairPhone();
+        [$other, $otherOwner] = $this->makeInstitution('Other School', 'other-school');
+        // The other school has its own phone gateway and a waiting SMS.
+        app(TenantContext::class)->runAs($other, function () use ($otherOwner) {
+            MessageProvider::query()->create(['driver' => 'taleem_phone', 'name' => 'Their phone', 'is_active' => true, 'config' => []]);
+            app(MessagingService::class)->queue('x', 'sms', [['to' => '0300 9999999', 'body' => 'Other school message']], $otherOwner);
+        });
+        // Our phone never sees it.
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(0, 'jobs')->assertJsonPath('waiting', 0);
+        $this->phone('gw_'.str_repeat('x', 48))->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
+        $this->phone('not-a-gateway-key')->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
+    }
+}

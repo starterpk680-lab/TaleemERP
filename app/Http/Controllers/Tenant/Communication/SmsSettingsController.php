@@ -6,12 +6,15 @@ use App\Core\Phone\PhoneNumber;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
+use App\Models\Communication\SmsPhone;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -34,6 +37,8 @@ class SmsSettingsController extends Controller
             'drivers' => MessageProvider::DRIVERS,
             'cloudUrl' => AndroidGatewayDriver::CLOUD,
             'smsEnabled' => (bool) $settings->get($inst, 'notifications.sms_enabled', false),
+            'smsAppUrl' => config('taleem.sms_app_url'),
+            'pairing' => session('pairing'),
         ]);
     }
 
@@ -97,6 +102,46 @@ class SmsSettingsController extends Controller
         return back();
     }
 
+    /** A 6-digit code (valid 10 minutes) that links the TaleemERP SMS Phone app to this gateway. */
+    public function pairCode(MessageProvider $provider): RedirectResponse
+    {
+        abort_unless($provider->driver === 'taleem_phone', 404);
+        $code = (string) random_int(100000, 999999);
+        Cache::put(self::pairKey($this->tenant->require()->id, $code), $provider->id, now()->addMinutes(10));
+        session()->flash('pairing', ['provider' => $provider->id, 'code' => $code, 'school' => $this->tenant->require()->slug, 'expires' => now()->addMinutes(10)->toIso8601String()]);
+
+        return back();
+    }
+
+    public static function pairKey(int $institutionId, string $code): string
+    {
+        return "sms-pair:{$institutionId}:{$code}";
+    }
+
+    public function updatePhone(Request $request, SmsPhone $phone): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:80'],
+            'daily_limit' => ['sometimes', 'integer', 'between:10,5000'],
+            'sim_slot' => ['nullable', 'integer', 'between:0,3'],
+            'paused' => ['sometimes', 'boolean'],
+        ]);
+        $phone->fill($data)->save();
+        $this->toast(isset($data['paused']) ? ($phone->paused ? "{$phone->name} paused. Messages wait until you resume it." : "{$phone->name} is sending again.") : 'Phone updated.');
+
+        return back();
+    }
+
+    public function removePhone(SmsPhone $phone): RedirectResponse
+    {
+        // Messages it had picked up but not confirmed go back to the queue.
+        Message::query()->where('sms_phone_id', $phone->id)->where('status', 'sending')->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null]);
+        $phone->delete();
+        $this->toast('Phone removed. It can no longer send for this school.');
+
+        return back();
+    }
+
     public function registerWebhooks(MessageProvider $provider): RedirectResponse
     {
         abort_unless($provider->driver === 'android_gateway', 404);
@@ -110,7 +155,7 @@ class SmsSettingsController extends Controller
     {
         $driver = $p?->driver ?? $request->input('driver');
         $rules = [
-            'driver' => [$p ? 'prohibited' : 'required', Rule::in(['http', 'android_gateway'])],
+            'driver' => [$p ? 'prohibited' : 'required', Rule::in(['http', 'android_gateway', 'taleem_phone'])],
             'name' => ['required', 'string', 'max:80'],
             'cost_per_sms' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ];
@@ -121,7 +166,7 @@ class SmsSettingsController extends Controller
                 'phone_format' => ['required', 'in:plus,intl,local'], 'success_contains' => ['nullable', 'string', 'max:60'], 'id_path' => ['nullable', 'string', 'max:60'],
                 'id_field' => ['nullable', 'string', 'max:40'], 'status_field' => ['nullable', 'string', 'max:40'],
             ];
-        } else {
+        } elseif ($driver === 'android_gateway') {
             $rules += [
                 'base_url' => ['nullable', 'url:https,http', 'max:300'], 'username' => ['required', 'string', 'max:100'], 'password' => [$p ? 'nullable' : 'required', 'string', 'max:200'],
                 'sim_number' => ['nullable', 'integer', 'between:1,4'], 'signing_key' => ['nullable', 'string', 'max:200'],
@@ -138,9 +183,11 @@ class SmsSettingsController extends Controller
     /** Merge new values; empty secret fields keep the stored value. */
     private function config(array $data, array $old): array
     {
-        $keys = $data['driver'] === 'http'
-            ? ['url', 'method', 'body_format', 'params', 'headers', 'sender', 'phone_format', 'success_contains', 'id_path', 'id_field', 'status_field']
-            : ['base_url', 'username', 'password', 'sim_number', 'signing_key'];
+        $keys = match ($data['driver']) {
+            'http' => ['url', 'method', 'body_format', 'params', 'headers', 'sender', 'phone_format', 'success_contains', 'id_path', 'id_field', 'status_field'],
+            'android_gateway' => ['base_url', 'username', 'password', 'sim_number', 'signing_key'],
+            default => [], // the school's phone needs no settings: it pairs with a code
+        };
         $out = [];
         foreach ($keys as $k) {
             $v = $data[$k] ?? null;
@@ -163,6 +210,12 @@ class SmsSettingsController extends Controller
         }
 
         return ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'driver_label' => MessageProvider::DRIVERS[$p->driver] ?? $p->driver, 'is_active' => $p->is_active, 'cost_per_sms' => $p->cost_per_sms,
-            'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result];
+            'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result,
+            'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
+                'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
+                'network' => $ph->network, 'online' => $ph->online(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
+            ])->values() : [],
+            'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
+        ];
     }
 }
