@@ -1,5 +1,17 @@
 # Changelog
 
+## Mobile Phase 6 (backend) — Teacher app API (11 Dec 2026)
+
+- **Teacher API:**
+  - Today: my periods, registers to take, hand-ins waiting, diary written today.
+  - Form options: my classes and sections, subjects, hand-in types.
+  - One register with each student's mark.
+  - Diary list, homework list, and the homework check page (roster, marks, hand-ins with app file links).
+- **One set of rules:** saving from the app (attendance, diary, homework, done/late marks, checking hand-ins) goes through the **same controllers** as the website, so permissions, checks and messages are identical. The website gets a toast; the app gets the same message as JSON (`Controller::respondDone`).
+- Safe retries (`Idempotency-Key`) for saving attendance, diary, homework and reviews.
+- "Period attendance" mode now shows its message as a normal form error on the website too.
+- **Tests:** `TeacherApiTest` (4). Full suite 278 passed.
+
 ## Mobile Phase 5 (backend) — Homework reminders (11 Dec 2026)
 
 - **Evening reminder** (default 8 PM): parents and students get the homework due tomorrow, one message per family listing each child's items. Work returned for correction is pointed out.

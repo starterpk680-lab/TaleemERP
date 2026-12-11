@@ -102,3 +102,23 @@ Attachment URLs point to `/api/v1/files/{uuid}` and need the token.
 
 - `/me` now has `preferences` (`reminders_evening`, `reminders_morning`; on by default) and `reminders` (the school's `evening`, `evening_time`, `morning`, `morning_time`, Pakistan time).
 - Reminders arrive as notifications with `type = reminder` (Android channel `reminders`). `child` is set when the message is about one child.
+
+## Endpoints (Phase 6): teacher app
+
+All under `/api/v1/teacher`, behind the same permissions and plan modules as the website.
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/home` | `date`, `working_day`, `periods` (today's timetable for me), `registers` (sections I can mark, with today's counts), `attendance_mode`, `hand_ins_waiting`, `diary_today`, `can{attendance,diary,homework}` |
+| GET | `/options` | `diary_classes`, `homework_classes` (with sections), `subjects`, `submission_types`, `today` |
+| GET | `/attendance/{section}?date=` | Register: `students[{id,name,roll_no,father_name,photo,status,remark}]`, `sheet`, `can_mark`, `needs_reason`, `allow_late`, `period_mode`, `other_sections` |
+| POST | `/attendance/{section}` | `{date, marks:{studentId:{status,remark?}}, reason?}` (every student is required) → `message`, `sheet` |
+| GET | `/diary?before_id=` | My and my classes' entries, 30 per page |
+| POST/PUT/DELETE | `/diary[/{id}]` | Same fields as the website (`class_id, section_id?, subject_id?, entry_date, title?, body, status, publish_at?, files[]?` on create) → `message`, `entry` |
+| GET | `/homework` | Due from 14 days ago: counts `done`, `handed_in`, `waiting` |
+| POST/PUT/DELETE | `/homework[/{id}]` | Same fields as the website (`submission_type`, `allow_resubmit`, `files[]?` on create) |
+| GET | `/homework/{id}/check` | Roster with done/late marks and each hand-in (text, files, history) |
+| POST | `/homework/{id}/check` | `{checks:{studentId:{status: done/late/not_done/null, remark?}}}` |
+| POST | `/submissions/{id}/review` | `{action: complete/return, feedback?}` (feedback needed to return) |
+
+Writes accept `Idempotency-Key`. Errors are the website's own messages (422 with `errors`).

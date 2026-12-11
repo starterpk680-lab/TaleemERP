@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Modules\Diary\DiaryService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -60,7 +61,7 @@ class DiaryController extends Controller
         ]);
     }
 
-    public function store(Request $request, FileStorage $files, PlanLimits $limits): RedirectResponse
+    public function store(Request $request, FileStorage $files, PlanLimits $limits): RedirectResponse|JsonResponse
     {
         $session = AcademicSession::current();
         if (! $session) {
@@ -74,12 +75,11 @@ class DiaryController extends Controller
             $uuids[] = $files->store($f, 'document', 'files')->uuid;
         }
         $entry = DiaryEntry::query()->create(collect($data)->except(['files', 'publish'])->all() + ['session_id' => $session->id, 'attachments' => $uuids, 'created_by' => $request->user()->id]);
-        $this->toast($this->afterSave($entry));
 
-        return back();
+        return $this->respondDone($request, $this->afterSave($entry), ['entry' => $this->apiRow($request, $entry->fresh())], status: 201);
     }
 
-    public function update(Request $request, DiaryEntry $entry): RedirectResponse
+    public function update(Request $request, DiaryEntry $entry): RedirectResponse|JsonResponse
     {
         abort_unless($this->diary->canManage($request->user(), $entry), 403);
         $data = $this->validated($request, true);
@@ -87,18 +87,32 @@ class DiaryController extends Controller
         $wasPublished = $entry->status === DiaryEntry::PUBLISHED;
         $entry->update(collect($data)->except('publish')->all());
         // An edit to something parents already saw does not notify them again.
-        $this->toast($wasPublished && $entry->status === DiaryEntry::PUBLISHED ? 'Diary entry updated.' : $this->afterSave($entry));
+        $message = $wasPublished && $entry->status === DiaryEntry::PUBLISHED ? 'Diary entry updated.' : $this->afterSave($entry);
 
-        return back();
+        return $this->respondDone($request, $message, ['entry' => $this->apiRow($request, $entry->fresh())]);
     }
 
-    public function destroy(Request $request, DiaryEntry $entry): RedirectResponse
+    /** One entry as the teacher app shows it. */
+    public function apiRow(Request $request, DiaryEntry $d): array
+    {
+        $d->loadMissing(['schoolClass:id,name', 'section:id,name', 'subject:id,name', 'author:id,name']);
+
+        return [
+            'id' => $d->id, 'class_id' => $d->class_id, 'section_id' => $d->section_id, 'subject_id' => $d->subject_id,
+            'class' => $d->schoolClass?->name, 'section' => $d->section?->name, 'subject' => $d->subject?->name,
+            'date' => $d->entry_date->toDateString(), 'title' => $d->title, 'body' => $d->body, 'status' => $d->status,
+            'publish_at' => $d->publish_at?->toIso8601String(), 'author' => $d->author?->name,
+            'attachments' => $this->diary->files($d->attachments ?? [], $request->expectsJson() ? 'api.v1.files.show' : 'files.show'),
+            'can_manage' => $this->diary->canManage($request->user(), $d),
+        ];
+    }
+
+    public function destroy(Request $request, DiaryEntry $entry): RedirectResponse|JsonResponse
     {
         abort_unless($this->diary->canManage($request->user(), $entry), 403);
         $entry->delete();
-        $this->toast('Diary entry removed.');
 
-        return back();
+        return $this->respondDone($request, 'Diary entry removed.');
     }
 
     private function afterSave(DiaryEntry $entry): string

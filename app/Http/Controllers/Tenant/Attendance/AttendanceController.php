@@ -16,8 +16,10 @@ use App\Modules\Attendance\AttendanceService;
 use App\Modules\Attendance\PeriodAttendanceService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -127,13 +129,13 @@ class AttendanceController extends Controller
         ]);
     }
 
-    public function store(Request $request, Section $section): RedirectResponse
+    public function store(Request $request, Section $section): RedirectResponse|JsonResponse
     {
         $session = AcademicSession::current() ?? abort(422, 'No current session.');
         abort_unless($this->attendance->inBranch($section), 404);
         abort_unless($this->attendance->canMark($request->user(), $section, $session), 403);
         if (app(PeriodAttendanceService::class)->mode() === 'period') {
-            return back()->withErrors(['marks' => 'This school takes attendance in each period. The day’s register is filled in from the periods automatically.']);
+            throw ValidationException::withMessages(['marks' => 'This school takes attendance in each period. The day’s register is filled in from the periods automatically.']);
         }
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
@@ -145,13 +147,13 @@ class AttendanceController extends Controller
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $data['date']);
         $sheet = $this->attendance->save($section, $session, $date, $data['marks'], $request->user(), $data['reason'] ?? null);
 
-        $this->toast("Attendance saved: {$sheet->present} present, {$sheet->absent} absent".($sheet->late ? ", {$sheet->late} late" : '').($sheet->leave ? ", {$sheet->leave} on leave" : '').'.');
-
-        return redirect()->route('tenant.attendance.index', ['institution' => $this->tenant->require()->slug, 'date' => $date->toDateString()]);
+        return $this->respondDone($request, "Attendance saved: {$sheet->present} present, {$sheet->absent} absent".($sheet->late ? ", {$sheet->late} late" : '').($sheet->leave ? ", {$sheet->leave} on leave" : '').'.',
+            ['sheet' => ['present' => $sheet->present, 'absent' => $sheet->absent, 'late' => $sheet->late, 'leave' => $sheet->leave, 'locked' => $sheet->locked_at !== null]],
+            redirect()->route('tenant.attendance.index', ['institution' => $this->tenant->require()->slug, 'date' => $date->toDateString()]));
     }
 
     /** @return list<array{id: int, label: string}> */
-    private function otherSections($user, AcademicSession $session, int $current): array
+    public function otherSections($user, AcademicSession $session, int $current): array
     {
         $ids = $this->attendance->markableSectionIds($user, $session);
 
