@@ -25,6 +25,11 @@ use Illuminate\Support\Facades\DB;
  */
 class ChatService
 {
+    /** Per-request memory: the same child appears in many rows of a list. */
+    private array $teachersMemo = [];
+
+    private array $parentsMemo = [];
+
     public function __construct(private TenantContext $tenant, private InstitutionSettings $settings, private PushService $push) {}
 
     /** @return array{enabled: bool, parent_scope: string, parents_can_start: bool, admin_can_read: bool, quiet_hours: bool, quiet_from: string, quiet_to: string} */
@@ -61,6 +66,12 @@ class ChatService
     /** Users who teach this child now: [user_id => "Class teacher" / subject names]. */
     public function teachersOf(Student $s): array
     {
+        return $this->teachersMemo[$s->id] ??= $this->findTeachers($s);
+    }
+
+    private function findTeachers(Student $s): array
+    {
+        $s->loadMissing('currentEnrollment');
         $e = $s->currentEnrollment;
         if (! $e) {
             return [];
@@ -88,7 +99,7 @@ class ChatService
     /** Parent users of this child (guardians with a sign-in): [user_id => relation]. */
     public function parentsOf(Student $s): array
     {
-        return DB::table('guardians')->join('guardian_student', 'guardian_student.guardian_id', '=', 'guardians.id')
+        return $this->parentsMemo[$s->id] ??= DB::table('guardians')->join('guardian_student', 'guardian_student.guardian_id', '=', 'guardians.id')
             ->join('users', 'users.id', '=', 'guardians.user_id')
             ->where('guardian_student.student_id', $s->id)->where('guardians.institution_id', $this->tenant->id())
             ->where('users.user_type', User::TYPE_PARENT)->where('users.status', 'active')
@@ -108,7 +119,7 @@ class ChatService
 
         return $kids->map(fn (Student $s) => [
             'student' => ['id' => $s->id, 'name' => $s->name, 'class' => $s->currentEnrollment?->label()],
-            'people' => collect($this->teachersOf($s))->map(fn ($role, $id) => ['user_id' => $id, 'name' => User::query()->whereKey($id)->value('name'), 'role' => $role])->values()->all(),
+            'people' => collect($this->teachersOf($s))->map(fn ($role, $id) => ['user_id' => $id, 'name' => $this->name($id), 'role' => $role])->values()->all(),
         ])->values()->all();
     }
 
@@ -131,14 +142,31 @@ class ChatService
 
         return $students->map(fn (Student $s) => [
             'student' => ['id' => $s->id, 'name' => $s->name, 'class' => $s->currentEnrollment?->label()],
-            'people' => collect($this->parentsOf($s))->map(fn ($rel, $id) => ['user_id' => $id, 'name' => User::query()->whereKey($id)->value('name'), 'role' => $rel])->values()->all(),
+            'people' => collect($this->parentsOf($s))->map(fn ($rel, $id) => ['user_id' => $id, 'name' => $this->name($id), 'role' => $rel])->values()->all(),
         ])->filter(fn ($r) => $r['people'])->values()->all();
+    }
+
+    private array $names = [];
+
+    private function name(int $id): ?string
+    {
+        if (! array_key_exists($id, $this->names)) {
+            // Load every user the memos know about at once, instead of one query per person.
+            $want = collect($this->teachersMemo)->flatMap(fn ($r) => array_keys($r))->merge(collect($this->parentsMemo)->flatMap(fn ($r) => array_keys($r)))->push($id)->unique()->diff(array_keys($this->names));
+            $this->names += User::query()->whereIn('id', $want)->pluck('name', 'id')->all();
+            $this->names[$id] ??= null;
+        }
+
+        return $this->names[$id];
     }
 
     /** Conversations this user may open (their own, or every one for a monitor). */
     public function threads(User $u, bool $monitor = false): Builder
     {
-        $q = ChatThread::query()->with(['student:id,name', 'parent:id,name', 'staff:id,name']);
+        $q = ChatThread::query()->with([
+            'student' => fn ($s) => $s->withoutGlobalScope('branch')->withTrashed()->select('id', 'name', 'institution_id', 'branch_id')->with('currentEnrollment'),
+            'parent:id,name', 'staff:id,name',
+        ]);
         if ($monitor && $this->canMonitor($u)) {
             return $q;
         }
@@ -162,6 +190,25 @@ class ChatService
         $read = (int) ($t->parent_user_id === $u->id ? $t->parent_read_id : ($t->staff_user_id === $u->id ? $t->staff_read_id : PHP_INT_MAX));
 
         return ChatMessage::query()->where('thread_id', $t->id)->where('id', '>', $read)->where('sender_id', '!=', $u->id)->count();
+    }
+
+    /**
+     * Unread counts for a page of conversations in one query.
+     *
+     * @param  iterable<ChatThread>  $threads
+     * @return array<int, int>
+     */
+    public function unreadMap(User $u, iterable $threads): array
+    {
+        $ids = collect($threads)->pluck('id')->all();
+        if (! $ids) {
+            return [];
+        }
+
+        return DB::table('chat_messages')->join('chat_threads', 'chat_threads.id', '=', 'chat_messages.thread_id')
+            ->whereIn('chat_messages.thread_id', $ids)->where('chat_messages.sender_id', '!=', $u->id)
+            ->whereRaw('chat_messages.id > (case when chat_threads.parent_user_id = ? then chat_threads.parent_read_id when chat_threads.staff_user_id = ? then chat_threads.staff_read_id else 18446744073709551615 end)', [$u->id, $u->id])
+            ->groupBy('chat_messages.thread_id')->selectRaw('chat_messages.thread_id as t, count(*) as n')->pluck('n', 't')->map(fn ($n) => (int) $n)->all();
     }
 
     public function unreadTotal(User $u): int
@@ -223,7 +270,7 @@ class ChatService
         return $from <= $to ? ($now >= $from && $now < $to) : ($now >= $from || $now < $to);
     }
 
-    public function threadRow(User $u, ChatThread $t): array
+    public function threadRow(User $u, ChatThread $t, ?int $unread = null): array
     {
         $mine = $t->involves($u);
 
@@ -235,7 +282,7 @@ class ChatService
             'with' => $t->parent_user_id === $u->id ? $t->staff?->name : ($t->staff_user_id === $u->id ? $t->parent?->name : null),
             'last_message_at' => $t->last_message_at?->toIso8601String(),
             'last_preview' => $t->last_preview,
-            'unread' => $mine ? $this->unreadFor($u, $t) : 0,
+            'unread' => $mine ? ($unread ?? $this->unreadFor($u, $t)) : 0,
             'can_send' => $mine && $this->canWrite($u, $t),
             'mine' => $mine,
         ];

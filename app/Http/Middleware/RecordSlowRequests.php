@@ -25,9 +25,14 @@ class RecordSlowRequests
     {
         $queries = 0;
         $dbMs = 0.0;
-        Event::listen(QueryExecuted::class, function (QueryExecuted $q) use (&$queries, &$dbMs) {
+        $slowest = null;
+        Event::listen(QueryExecuted::class, function (QueryExecuted $q) use (&$queries, &$dbMs, &$slowest) {
             $queries++;
             $dbMs += $q->time;
+            // The slowest query (its first query on a connection includes opening that connection).
+            if ($slowest === null || $q->time > $slowest['ms']) {
+                $slowest = ['ms' => (int) $q->time, 'connection' => $q->connectionName, 'sql' => mb_substr(preg_replace('/\s+/', ' ', $q->sql), 0, 90)];
+            }
         });
 
         $response = $next($request);
@@ -47,6 +52,7 @@ class RecordSlowRequests
                     'ms' => (int) $totalMs,
                     'db_ms' => (int) $dbMs,
                     'queries' => $queries,
+                    'slowest' => $slowest,
                 ]);
                 Cache::forever('perf:slow', array_slice($list, 0, self::KEEP));
             } catch (Throwable) {

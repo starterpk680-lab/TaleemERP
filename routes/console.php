@@ -17,6 +17,7 @@ use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schedule;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -104,6 +105,16 @@ Artisan::command('taleem:create-super-admin {email} {--name=Super Admin}', funct
 })->purpose('Create or reset the platform Super Admin account');
 
 // Monitoring heartbeat: System status shows when the cron last ran.
+// Keeps the website warm: shared hosting stops idle PHP workers, so the first visit after a
+// quiet spell (or a browser waking a sleeping tab) used to wait for a cold start.
+Schedule::call(function () {
+    try {
+        Http::timeout(15)->withHeaders(['User-Agent' => 'TaleemERP-keepwarm'])->get(rtrim((string) config('app.url'), '/').'/up');
+    } catch (Throwable) {
+        // The next run tries again.
+    }
+})->name('keep-warm')->everyFiveMinutes()->when(fn () => app()->environment('production'));
+
 Schedule::call(fn () => Cache::forever('scheduler:heartbeat', now()->toIso8601String()))
     ->name('scheduler-heartbeat')
     ->everyMinute();

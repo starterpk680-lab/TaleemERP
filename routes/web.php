@@ -40,6 +40,8 @@ Route::get('/media/institutions/{institution}/logo', [BrandingController::class,
 Route::get('/register', [RegistrationController::class, 'create'])->name('register');
 Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:public-forms')->name('register.store');
 Route::get('/register/done', [RegistrationController::class, 'done'])->name('register.done');
+Route::get('/register/status', [RegistrationController::class, 'status'])->name('register.status');
+Route::post('/register/status', [RegistrationController::class, 'lookup'])->middleware('throttle:10,1')->name('register.status.lookup');
 Route::get('/register/slug-check', [RegistrationController::class, 'slugCheck'])->middleware('throttle:60,1')->name('register.slug-check');
 Route::get('/request-quote', [QuotationController::class, 'create'])->name('quote');
 Route::post('/request-quote', [QuotationController::class, 'store'])->middleware('throttle:public-forms')->name('quote.store');

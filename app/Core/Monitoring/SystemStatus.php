@@ -7,6 +7,7 @@ use App\Core\Push\PushService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /** Collects the operational health of the installation for the Super Admin status page and the health check. */
@@ -33,6 +34,7 @@ class SystemStatus
 
         return [
             'database' => $db,
+            'audit_db' => $this->auditDatabase(),
             'scheduler' => ['ok' => $beatAge !== null && $beatAge < 600, 'last_run' => $beat, 'age_seconds' => $beatAge],
             'queue' => ['ok' => $pending !== null && $pending < 500 && ($failed ?? 0) < 50, 'pending' => $pending, 'failed' => $failed],
             'backup' => ['ok' => $lastAge !== null && $lastAge <= 36, 'last' => $last, 'count' => count($backups), 'age_hours' => $lastAge],
@@ -61,6 +63,32 @@ class SystemStatus
         } catch (Throwable $e) {
             return ['ok' => false, 'latency_ms' => null, 'error' => 'Database unreachable'];
         }
+    }
+
+    /**
+     * The audit log's own connection (LOG_DB_* in .env, or the main database).
+     * Opening it is timed separately: a slow or wrong host here used to add
+     * seconds to sign-in, sign-out and every save.
+     *
+     * @return array{ok: bool, connect_ms: ?float, separate: bool, host: string, error: ?string, last_failure: ?array}
+     */
+    private function auditDatabase(): array
+    {
+        $main = config('database.connections.'.config('database.default'));
+        $logs = config('database.connections.logs');
+        $separate = ($logs['host'] ?? null) !== ($main['host'] ?? null) || ($logs['database'] ?? null) !== ($main['database'] ?? null);
+        $out = ['ok' => false, 'connect_ms' => null, 'separate' => $separate, 'host' => (string) ($logs['host'] ?? ''), 'error' => null, 'last_failure' => Cache::get('audit:failing')];
+        try {
+            DB::purge('logs');
+            $t = microtime(true);
+            DB::connection('logs')->select('select 1');
+            $out['connect_ms'] = round((microtime(true) - $t) * 1000, 1);
+            $out['ok'] = $out['connect_ms'] < 1000;
+        } catch (Throwable $e) {
+            $out['error'] = 'Cannot reach the audit log database: '.Str::limit($e->getMessage(), 160);
+        }
+
+        return $out;
     }
 
     /** @return array{ok: bool, free_mb: ?int, used_mb: int} */

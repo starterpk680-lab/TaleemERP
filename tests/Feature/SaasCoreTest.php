@@ -79,6 +79,27 @@ class SaasCoreTest extends TestCase
         Notification::assertSentTo($admin, NewApplicationAlert::class);
     }
 
+    /** Phase 10: after registering, the school sees the waiting list; later it can check with number + email only. */
+    public function test_waiting_list_after_registering_and_status_check(): void
+    {
+        $this->superAdmin();
+        $this->post('/register', $this->applicationData(['desired_slug' => 'first-school', 'institution_name' => 'First School']));
+        $this->post('/register', $this->applicationData())->assertRedirect('/register/done');
+        $this->get('/register/done')->assertOk()->assertInertia(fn ($p) => $p->component('public/register-done')
+            ->where('application.institution', 'Iqra Model School')->where('application.status', 'pending')->where('application.ahead', 1));
+        $app = InstitutionApplication::query()->where('desired_slug', 'iqra-model')->sole();
+
+        $this->get('/register/status')->assertOk()->assertInertia(fn ($p) => $p->component('public/register-status')->where('application', null));
+        // The right number with someone else's email shows nothing.
+        $this->post('/register/status', ['reference' => $app->reference(), 'email' => 'other@example.com'])->assertInertia(fn ($p) => $p->where('application', null)->where('notFound', true));
+        $this->post('/register/status', ['reference' => strtolower($app->reference()), 'email' => 'AYESHA@example.com'])
+            ->assertInertia(fn ($p) => $p->where('application.reference', $app->reference())->where('application.ahead', 1));
+        $this->post('/register/status', ['reference' => 'TE-%', 'email' => 'ayesha@example.com'])->assertInertia(fn ($p) => $p->where('notFound', true));
+        // Approved: no longer in the queue.
+        $app->forceFill(['status' => InstitutionApplication::APPROVED])->save();
+        $this->post('/register/status', ['reference' => $app->reference(), 'email' => 'ayesha@example.com'])->assertInertia(fn ($p) => $p->where('application.status', 'approved')->where('application.ahead', 0));
+    }
+
     public function test_registration_rejects_bad_phone_missing_consent_and_taken_slug(): void
     {
         $this->post('/register', $this->applicationData(['phone' => '042 1234567', 'agree' => '']))
