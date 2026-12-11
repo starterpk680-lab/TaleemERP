@@ -1,5 +1,19 @@
 # Changelog
 
+## Mobile Phase 9 — Parent–teacher chat and the rest of the school in the app (11 Dec 2026)
+
+- **Parent–teacher chat (website + app), switched off by default.** Settings → Chat:
+  - **on/off**: while off, nobody can see, read or send chats, not even old ones, and switching on brings them back;
+  - who parents can message: all of their child's teachers, or the class teacher only;
+  - whether parents can start a chat (or only reply);
+  - whether the **owner and principal can read all chats** (everyone sees a note when they can);
+  - **quiet hours** (default 9 PM–7 AM): messages still arrive, but phones are not buzzed.
+- Teachers: **Communication → Parent chat**. Parents: **Portal → Messages**. Both pages check for new messages every few seconds; phones get a push.
+- A parent can only reach the teachers who teach their own child now. When a teacher stops teaching that class, the old chat stays readable but closed.
+- New permissions: *Chat with parents of own classes* (Teacher, Class Teacher) and *Read all parent–teacher chats* (Principal, Vice Principal). Existing schools get them automatically.
+- **App endpoints** for marks entry, period attendance, leave (apply / approve), the school calendar (families see family events only), the library (child's books, issue/return), certificates, inventory, classes, exams and reports. The website pages and the app use the same queries and checks (`respondPage`).
+- Tests: `ChatTest` (6), plus app tests for marks, periods, leave, library, calendar and owner views. 297 passing.
+
 ## SMS phone: connect by QR (11 Dec 2026)
 
 - **"Connect a phone" shows a QR code** next to an 8-digit code. The code alone identifies the school, so the TaleemERP SMS app connects without anyone typing a school address, and it shows the school name.
