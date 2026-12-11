@@ -16,6 +16,7 @@ type Checks = {
     backup: { ok: boolean; last: Backup | null; count: number; age_hours: number | null };
     storage: { ok: boolean; free_mb: number | null; used_mb: number };
     push: { ok: boolean; configured: boolean; phones: number; waiting: number; sent_today: number };
+    audit_db: { ok: boolean; connect_ms: number | null; separate: boolean; host: string; error: string | null; last_failure: { at: string; error: string } | null };
 };
 type AppInfo = { php: string; laravel: string; environment: string; debug: boolean; release: string | null; timezone: string; mail: string; health_configured: boolean };
 
@@ -34,7 +35,7 @@ function Check({ icon, title, ok, children }: { icon: ReactNode; title: string; 
     );
 }
 
-type Slow = { at: string; method: string; path: string; status: number; ms: number; db_ms: number; queries: number };
+type Slow = { at: string; method: string; path: string; status: number; ms: number; db_ms: number; queries: number; slowest?: { ms: number; connection: string; sql: string } | null };
 
 export default function SystemStatus({ checks, backups, errors, slow, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string }[]; slow: Slow[]; app: AppInfo }) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'System status' }]);
@@ -66,6 +67,11 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     </Check>
                     <Check icon={<HardDrive className="size-4 text-primary" />} title="Storage" ok={checks.storage.ok}>
                         {checks.storage.used_mb} MB used{checks.storage.free_mb !== null ? ` · ${checks.storage.free_mb.toLocaleString()} MB free` : ''}
+                    </Check>
+                    <Check icon={<Database className="size-4 text-primary" />} title="Audit log database" ok={checks.audit_db.ok && !checks.audit_db.last_failure}>
+                        {checks.audit_db.error ?? `Connects in ${checks.audit_db.connect_ms} ms${checks.audit_db.separate ? ` (separate: ${checks.audit_db.host})` : ' (same as main database)'}.`}
+                        {checks.audit_db.ok === false && !checks.audit_db.error && ' Slow: check LOG_DB_HOST in .env (use the same host as DB_HOST, or remove the LOG_DB_* lines).'}
+                        {checks.audit_db.last_failure && <span className="block text-destructive">Last failed write {when(checks.audit_db.last_failure.at)}: {checks.audit_db.last_failure.error}</span>}
                     </Check>
                     <Check icon={<BellRing className="size-4 text-primary" />} title="Phone notifications" ok={checks.push.ok}>
                         {checks.push.configured ? `${checks.push.phones} phones · ${checks.push.sent_today} sent today · ${checks.push.waiting} waiting` : 'Not configured. Add FCM_PROJECT_ID and FCM_CREDENTIALS to .env (see Deployment guide). The bell still works.'}
@@ -111,7 +117,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead className="text-left text-xs text-muted-foreground">
-                                    <tr><th className="py-1.5 pr-3 font-medium">When</th><th className="pr-3 font-medium">Page</th><th className="pr-3 text-right font-medium">Total</th><th className="pr-3 text-right font-medium">Database</th><th className="text-right font-medium">Queries</th></tr>
+                                    <tr><th className="py-1.5 pr-3 font-medium">When</th><th className="pr-3 font-medium">Page</th><th className="pr-3 text-right font-medium">Total</th><th className="pr-3 text-right font-medium">Database</th><th className="pr-3 text-right font-medium">Queries</th><th className="font-medium">Slowest query</th></tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {slow.map((r, i) => (
@@ -120,7 +126,8 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                                             <td className="pr-3 font-mono text-xs break-all">{r.method} {r.path} <span className="text-muted-foreground">({r.status})</span></td>
                                             <td className="pr-3 text-right tabular-nums">{(r.ms / 1000).toFixed(1)} s</td>
                                             <td className="pr-3 text-right tabular-nums">{(r.db_ms / 1000).toFixed(1)} s</td>
-                                            <td className="text-right tabular-nums">{r.queries}</td>
+                                            <td className="pr-3 text-right tabular-nums">{r.queries}</td>
+                                            <td className="max-w-72 font-mono text-xs break-all text-muted-foreground">{r.slowest ? `${(r.slowest.ms / 1000).toFixed(1)} s · ${r.slowest.connection} · ${r.slowest.sql}` : '—'}</td>
                                         </tr>
                                     ))}
                                 </tbody>

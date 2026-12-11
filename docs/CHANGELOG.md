@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 10 — Speed, waiting list (11 Dec 2026)
+
+- **Sign-in, sign-out and saving no longer wait for the audit log:** audit entries are written after the page is sent. System status gets an **Audit log database** check (connect time, last failure), and **Slow pages** now names the slowest query.
+- **Keep-warm:** the scheduler visits `/up` every 5 minutes on production, so the first visit after a quiet spell is not a cold start.
+- **Waiting list for new schools:** after registering, the school sees a card with:
+  - its application number and its place in the queue (real count);
+  - the steps ahead, and that **we will contact them**;
+  - how to reach us.
+- New page **/register/status**: check an application with its number and email. The login page links to it.
+- Fixed: the chat list failed for teachers and parents with several chats (one class lookup per chat). Now it uses a few batched queries.
+- Measured results in `docs/PERFORMANCE.md`. 301 tests pass.
+
 ## Mobile Phase 9 — Parent–teacher chat and the rest of the school in the app (11 Dec 2026)
 
 - **Parent–teacher chat (website + app), switched off by default.** Settings → Chat:

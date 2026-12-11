@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Core\Phone\PhoneNumber;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
+use App\Models\InstitutionApplication;
 use App\Models\Plan;
 use App\Modules\Platform\Services\ApplicationService;
 use App\Rules\InstitutionSlug;
@@ -64,13 +66,64 @@ class RegistrationController extends Controller
 
         $application = $this->applications->submit($data, $request->ip(), $request->userAgent());
         $request->session()->flash('application_ref', $application->reference());
+        $request->session()->flash('application_id', $application->id);
 
         return redirect()->route('register.done');
     }
 
     public function done(Request $request): Response
     {
-        return Inertia::render('public/register-done', ['reference' => $request->session()->get('application_ref')]);
+        $app = ($id = $request->session()->get('application_id')) ? InstitutionApplication::query()->find($id) : null;
+
+        return Inertia::render('public/register-done', [
+            'reference' => $request->session()->get('application_ref'),
+            'application' => $app ? self::statusRow($app) : null,
+            'contact' => self::contact(),
+        ]);
+    }
+
+    /** "Where is my application?" — needs both the application number and the email, so nobody can look up someone else's. */
+    public function status(Request $request): Response
+    {
+        return Inertia::render('public/register-status', ['application' => null, 'contact' => self::contact(), 'notFound' => false]);
+    }
+
+    public function lookup(Request $request): Response
+    {
+        $data = $request->validate(['reference' => ['required', 'string', 'max:20'], 'email' => ['required', 'email', 'max:150']]);
+        $suffix = strtolower(preg_replace('/^TE-?/i', '', trim($data['reference'])));
+        $app = preg_match('/^[0-9a-z]{8}$/', $suffix)
+            ? InstitutionApplication::query()->where('uuid', 'like', '%'.$suffix)->whereRaw('lower(email) = ?', [strtolower(trim($data['email']))])->latest('id')->first()
+            : null;
+
+        return Inertia::render('public/register-status', ['application' => $app ? self::statusRow($app) : null, 'contact' => self::contact(), 'notFound' => $app === null, 'reference' => $data['reference']]);
+    }
+
+    /** @return array<string, mixed> Real status only: no invented numbers. */
+    private static function statusRow(InstitutionApplication $a): array
+    {
+        return [
+            'reference' => $a->reference(),
+            'institution' => $a->institution_name,
+            'contact_person' => $a->contact_person,
+            'phone' => PhoneNumber::display($a->phone),
+            'email' => $a->email,
+            'status' => $a->status,
+            'submitted_at' => $a->created_at?->toIso8601String(),
+            // Applications waiting that were sent before this one.
+            'ahead' => $a->status === InstitutionApplication::PENDING
+                ? InstitutionApplication::query()->where('status', InstitutionApplication::PENDING)->where('id', '<', $a->id)->count()
+                : 0,
+        ];
+    }
+
+    /** @return array<string, string|null> */
+    private static function contact(): array
+    {
+        $c = array_filter(config('taleem.contact', []));
+        $wa = isset($c['whatsapp']) ? PhoneNumber::whatsapp(PhoneNumber::normalize($c['whatsapp'])) : null;
+
+        return ['phone' => $c['phone'] ?? null, 'email' => $c['email'] ?? null, 'whatsapp' => $wa ? "https://wa.me/{$wa}" : null];
     }
 
     /** Live availability check for the institution address field. */

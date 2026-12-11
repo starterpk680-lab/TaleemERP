@@ -72,9 +72,10 @@ class ChatController extends Controller
         }
         $page = $q->paginate(30);
         $c = $this->chat->config();
+        $unread = $this->chat->unreadMap($u, $page->items());
 
         return response()->json([
-            'data' => collect($page->items())->map(fn (ChatThread $t) => $this->chat->threadRow($u, $t))->values(),
+            'data' => collect($page->items())->map(fn (ChatThread $t) => $this->chat->threadRow($u, $t, $unread[$t->id] ?? 0))->values(),
             'next' => $page->hasMorePages() ? $page->currentPage() + 1 : null,
             'unread_total' => $this->chat->unreadTotal($u),
             'can_start' => $this->chat->isTeacher($u) || ($this->chat->isParent($u) && $c['parents_can_start']),
@@ -111,7 +112,7 @@ class ChatController extends Controller
             abort(403);
         }
         abort_unless($this->chat->allowed($student, $parent, $staff), 403, 'You can only chat about your own child with their teachers.');
-        $t = $this->chat->open($student, $parent, $staff)->load(['student:id,name', 'parent:id,name', 'staff:id,name']);
+        $t = $this->chat->open($student, $parent, $staff)->load(['student' => fn ($s) => $s->withoutGlobalScope('branch')->with('currentEnrollment'), 'parent:id,name', 'staff:id,name']);
 
         return response()->json(['thread' => $this->chat->threadRow($u, $t)]);
     }
@@ -130,10 +131,10 @@ class ChatController extends Controller
         if ($thread->involves($u)) {
             $this->chat->markRead($u, $thread);
         }
-        $thread->load(['student:id,name', 'parent:id,name', 'staff:id,name']);
+        $thread->refresh()->load(['student' => fn ($s) => $s->withoutGlobalScope('branch')->withTrashed()->with('currentEnrollment'), 'parent:id,name', 'staff:id,name']);
 
         return response()->json([
-            'thread' => $this->chat->threadRow($u, $thread->refresh()),
+            'thread' => $this->chat->threadRow($u, $thread),
             'messages' => $rows->map(fn (ChatMessage $m) => ChatService::messageRow($m, $u))->values(),
             'has_older' => ! $request->integer('after') && $rows->isNotEmpty() && ChatMessage::query()->where('thread_id', $thread->id)->where('id', '<', $rows->first()->id)->exists(),
         ]);

@@ -16,6 +16,7 @@ use App\Models\Students\Student;
 use App\Models\User;
 use App\Modules\Communication\ChatService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Phase 9: parent ↔ teacher chat, website and app, with the school's own rules. */
@@ -203,6 +204,25 @@ class ChatTest extends TestCase
         // On again: everything is back.
         $this->chat(['enabled' => true]);
         $this->as($parent)->getJson("/api/v1/chat/threads/{$t}")->assertOk()->assertJsonCount(2, 'messages');
+    }
+
+    /** Phase 10: a list with several chats (this used to fail: one class lookup per chat). */
+    public function test_chat_list_with_several_conversations_uses_few_queries(): void
+    {
+        $this->chat(['enabled' => true]);
+        $ahmedsDad = $this->parentOf('Ahmed Raza');
+        $bilalsDad = $this->parentOf('Bilal Khan');
+        foreach ([[$ahmedsDad, 'Ahmed Raza'], [$bilalsDad, 'Bilal Khan']] as [$dad, $kid]) {
+            $t = $this->as($this->mathsTeacher)->postJson('/api/v1/chat/threads', ['student_id' => $this->students[$kid], 'user_id' => $dad->id])->assertOk()->json('thread.id');
+            $this->as($dad)->postJson("/api/v1/chat/threads/{$t}/messages", ['body' => 'Salam'])->assertCreated();
+        }
+        DB::enableQueryLog();
+        $list = $this->as($this->mathsTeacher)->getJson('/api/v1/chat/threads')->assertOk()->assertJsonCount(2, 'data')->json('data');
+        $queries = count(DB::getQueryLog());
+        $this->assertSame([1, 1], array_column($list, 'unread'));
+        $this->assertTrue($list[0]['can_send']);
+        $this->assertLessThan(40, $queries, "Chat list ran {$queries} queries");
+        $this->as($this->mathsTeacher)->getJson('/api/v1/chat/contacts')->assertOk()->assertJsonCount(2, 'data');
     }
 
     public function test_quiet_hours_cross_midnight(): void

@@ -105,6 +105,11 @@ export default function Login({ status }: { status?: string }) {
                     </Button>
                 </div>
             </form>
+
+            <p className="mt-6 text-center text-small text-muted-foreground">
+                Registered a new school or academy?{' '}
+                <Link href="/register/status" className="font-medium text-primary hover:underline">Check your application</Link>
+            </p>
         </>
     );
 }
