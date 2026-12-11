@@ -7,6 +7,7 @@ import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
@@ -105,8 +106,7 @@ export default function Employees({ items, filters, types, statuses, counts, can
                             <FormField label="Full name" htmlFor="e_name" error={form.errors.name} required><Input id="e_name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
                             <FormField label="Father / husband name" htmlFor="e_father" error={form.errors.father_name}><Input id="e_father" value={form.data.father_name} onChange={(e) => form.setData('father_name', e.target.value)} /></FormField>
                             <FormField label="Designation" htmlFor="e_des" error={form.errors.designation}>
-                                <Input id="e_des" list="designations" value={form.data.designation} onChange={(e) => form.setData('designation', e.target.value)} />
-                                <datalist id="designations">{DESIGNATIONS.map((d) => <option key={d} value={d} />)}</datalist>
+                                <SuggestInput id="e_des" suggestions={DESIGNATIONS} value={form.data.designation} onValueChange={(v) => form.setData('designation', v)} />
                             </FormField>
                             <FormField label="Staff no." htmlFor="e_no" error={form.errors.employee_no} hint={editing === 'new' ? 'Leave empty to number automatically' : undefined}><Input id="e_no" value={form.data.employee_no} onChange={(e) => form.setData('employee_no', e.target.value)} /></FormField>
                             <FormField label="Mobile" htmlFor="e_phone" error={form.errors.phone} hint="03XX XXXXXXX or +92…"><Input id="e_phone" type="tel" inputMode="tel" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></FormField>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -86,8 +87,7 @@ export default function Faqs({ items, categories }: { items: Faq[]; categories: 
                         <FormField label="Question" htmlFor="f_q" error={form.errors.question} required><Input id="f_q" value={form.data.question} onChange={(e) => form.setData('question', e.target.value)} /></FormField>
                         <FormField label="Answer" htmlFor="f_a" error={form.errors.answer} required><Textarea id="f_a" className="min-h-32" value={form.data.answer} onChange={(e) => form.setData('answer', e.target.value)} /></FormField>
                         <FormField label="Category" htmlFor="f_c" error={form.errors.category} required hint="Type a new name to create a category.">
-                            <Input id="f_c" list="faq-categories" value={form.data.category} onChange={(e) => form.setData('category', e.target.value)} />
-                            <datalist id="faq-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+                            <SuggestInput id="f_c" suggestions={categories} value={form.data.category} onValueChange={(v) => form.setData('category', v)} />
                         </FormField>
                         <label className="flex items-center justify-between gap-4 rounded-lg border p-3 text-small">Show on the homepage <Switch checked={form.data.on_home} onCheckedChange={(c) => form.setData('on_home', c)} /></label>
                         <label className="flex items-center justify-between gap-4 rounded-lg border p-3 text-small">Visible on the website <Switch checked={form.data.is_visible} onCheckedChange={(c) => form.setData('is_visible', c)} /></label>

@@ -1,6 +1,6 @@
 import { localToday } from '@/lib/dates';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowUpCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowUpCircle, CheckCircle2, Info, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -18,16 +18,18 @@ import type { ClassOption } from '@/types/students';
 
 type Row = { student_id: number; name: string; admission_no: string; father_name: string | null; section: string; section_id: number; roll_no: number | null; status: string; placed: boolean };
 type Action = 'promote' | 'repeat' | 'leave' | 'graduate';
-type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[] };
+type Result = { result: 'pass' | 'fail' | 'incomplete' | string; percentage: number; grade: string; failed_subjects: number };
+type ExamOption = { id: number; name: string; end_date: string | null; published: boolean };
+type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null; exam: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[]; exams: ExamOption[]; results: Record<number, Result> };
 
-const ACTIONS: { value: Action; label: string; tone: string }[] = [
-    { value: 'promote', label: 'Promote', tone: 'border-success/40 bg-success/10 text-success' },
-    { value: 'repeat', label: 'Repeat', tone: 'border-warning/40 bg-warning/10 text-amber-700 dark:text-warning' },
-    { value: 'graduate', label: 'Pass out', tone: 'border-primary/40 bg-primary/10 text-primary' },
-    { value: 'leave', label: 'Left', tone: 'border-destructive/40 bg-destructive/10 text-destructive' },
+const ACTIONS: { value: Action; label: string; tone: string; help: string }[] = [
+    { value: 'promote', label: 'Promote', tone: 'border-success/40 bg-success/10 text-success', help: 'Moves up to the next class in the new session.' },
+    { value: 'repeat', label: 'Repeat', tone: 'border-warning/40 bg-warning/10 text-amber-700 dark:text-warning', help: 'Stays in the same class for the new session. No class to choose.' },
+    { value: 'graduate', label: 'Pass out', tone: 'border-primary/40 bg-primary/10 text-primary', help: 'Finished school (completed the last class, e.g. Matric or 2nd year). Leaves with a passed-out record.' },
+    { value: 'leave', label: 'Left', tone: 'border-destructive/40 bg-destructive/10 text-destructive', help: 'Left the school (moved away, changed school). No class to choose.' },
 ];
 
-export default function Promotion({ sessions, classes, filters, suggestedTo, students }: Props) {
+export default function Promotion({ sessions, classes, filters, suggestedTo, students, exams, results }: Props) {
     useBreadcrumbs([{ title: 'Students', href: tenantUrl(usePage().props.tenant?.slug ?? '', 'students') }, { title: 'Promotion' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'students/promotion');
@@ -35,6 +37,14 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     const fromClass = classes.find((c) => c.id === filters.class);
     const pending = students.filter((s) => !s.placed);
     const isLast = !suggestedTo.class;
+    const hasResults = Object.keys(results).length > 0;
+    /** Pass → promote (or pass out from the last class); fail → repeat; no full result → the usual default, to be checked. */
+    const suggest = (id: number): Action => {
+        const r = results[id];
+        if (r?.result === 'fail') return 'repeat';
+        return isLast ? 'graduate' : 'promote';
+    };
+    const noResult = hasResults ? pending.filter((s) => !results[s.student_id] || (results[s.student_id].result !== 'pass' && results[s.student_id].result !== 'fail')).length : 0;
 
     const form = useForm({
         from_session_id: filters.from, from_class_id: filters.class, to_session_id: suggestedTo.session ?? ('' as number | ''), to_class_id: suggestedTo.class ?? ('' as number | ''), to_section_id: '' as number | '', repeat_section_id: '' as number | '',
@@ -47,20 +57,21 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
         form.setData((d) => ({
             ...d, from_session_id: filters.from, from_class_id: filters.class, to_session_id: suggestedTo.session ?? '', to_class_id: suggestedTo.class ?? '',
             to_section_id: '', repeat_section_id: fromClass?.sections[0]?.id ?? '',
-            decisions: Object.fromEntries(pending.map((s) => [s.student_id, { action: (isLast ? 'graduate' : 'promote') as Action }])),
+            decisions: Object.fromEntries(pending.map((s) => [s.student_id, { action: suggest(s.student_id) }])),
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filters.from, filters.class, students]);
+    }, [filters.from, filters.class, filters.exam, students]);
     useEffect(() => { if (toClass && toClass.sections.length === 1) form.setData('to_section_id', toClass.sections[0].id); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [form.data.to_class_id]);
 
     const counts = useMemo(() => { const c: Record<Action, number> = { promote: 0, repeat: 0, leave: 0, graduate: 0 }; Object.values(form.data.decisions).forEach((d) => c[d.action]++); return c; }, [form.data.decisions]);
     const setAll = (a: Action) => form.setData('decisions', Object.fromEntries(pending.map((s) => [s.student_id, { action: a }])));
+    const useResults = () => form.setData('decisions', Object.fromEntries(pending.map((s) => [s.student_id, { action: suggest(s.student_id) }])));
     const go = (next: Record<string, unknown>) => router.get(url, { ...filters, ...next }, { preserveScroll: true });
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         const toSession = sessions.find((s) => s.id === form.data.to_session_id)?.name;
-        if (!(await confirm({ title: `Apply to ${pending.length} students?`, description: `${counts.promote} promoted to ${toClass?.name ?? '—'}, ${counts.repeat} repeating ${fromClass?.name}, ${counts.graduate} passing out, ${counts.leave} leaving — in session ${toSession}. New roll numbers are assigned. You can correct individual students afterwards.`, confirmText: 'Apply' }))) return;
+        if (!(await confirm({ title: `Apply to ${pending.length} students?`, description: `${[counts.promote && `${counts.promote} promoted to ${toClass?.name ?? '—'}`, counts.repeat && `${counts.repeat} repeating ${fromClass?.name}`, counts.graduate && `${counts.graduate} passing out (finished school)`, counts.leave && `${counts.leave} leaving the school`].filter(Boolean).join(', ')} — session ${toSession}. New roll numbers are assigned. You can correct individual students afterwards.`, confirmText: 'Apply' }))) return;
         form.transform((d) => ({ ...d, decisions: Object.fromEntries(Object.entries(d.decisions).map(([id, v]) => [id, { action: v.action, section_id: v.section_id ?? null }])), to_class_id: d.to_class_id || null, to_section_id: d.to_section_id || null, repeat_section_id: d.repeat_section_id || null }));
         form.post(url, { preserveScroll: true });
     };
@@ -72,9 +83,12 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                 <PageHeader title="Promote students" description="End of session: move a class up into the new session, keep repeaters in the same class and mark students who left. Do one class at a time." />
 
                 <SectionCard title="1. Choose the class">
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid items-start gap-4 sm:grid-cols-3">
                         <FormField label="From session" htmlFor="pr_from"><NativeSelect id="pr_from" value={filters.from ?? ''} onChange={(e) => go({ from: e.target.value })}>{sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_current ? ' (current)' : ''}</option>)}</NativeSelect></FormField>
-                        <FormField label="Class" htmlFor="pr_class"><NativeSelect id="pr_class" value={filters.class ?? ''} onChange={(e) => go({ class: e.target.value })}>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
+                        <FormField label="Class" htmlFor="pr_class"><NativeSelect id="pr_class" value={filters.class ?? ''} onChange={(e) => go({ class: e.target.value, exam: undefined })}>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
+                        <FormField label="Suggest from exam results" htmlFor="pr_exam" hint={exams.length ? 'Pass → Promote, Fail → Repeat. You can change anyone.' : 'No exam results for this class yet (Exams → Results → Calculate).'}>
+                            <NativeSelect id="pr_exam" value={filters.exam ?? ''} disabled={!exams.length} onChange={(e) => go({ exam: e.target.value || undefined })}><option value="">Don’t use results</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}{x.published ? '' : ' (not published)'}</option>)}</NativeSelect>
+                        </FormField>
                     </div>
                 </SectionCard>
 
@@ -87,21 +101,34 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                         <SectionCard title="2. Where do they go?">
                             <div className="grid gap-4 sm:grid-cols-4">
                                 <FormField label="Into session" htmlFor="pr_to" error={form.errors.to_session_id} required><NativeSelect id="pr_to" value={form.data.to_session_id} onChange={(e) => form.setData('to_session_id', e.target.value ? Number(e.target.value) : '')}><option value="">Choose</option>{sessions.filter((s) => s.id !== filters.from).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></FormField>
-                                <FormField label="Promoted to class" htmlFor="pr_toclass" error={form.errors.to_class_id}><NativeSelect id="pr_toclass" value={form.data.to_class_id} onChange={(e) => form.setData('to_class_id', e.target.value ? Number(e.target.value) : '')}><option value="">—</option>{classes.filter((c) => c.id !== filters.class).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
-                                <FormField label="Section" htmlFor="pr_tosec" error={form.errors.to_section_id}><NativeSelect id="pr_tosec" value={form.data.to_section_id} disabled={!toClass} onChange={(e) => form.setData('to_section_id', e.target.value ? Number(e.target.value) : '')}><option value="">—</option>{toClass?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></FormField>
+                                {counts.promote > 0 && <>
+                                    <FormField label={`Promoted to class (${counts.promote})`} htmlFor="pr_toclass" error={form.errors.to_class_id} required><NativeSelect id="pr_toclass" value={form.data.to_class_id} onChange={(e) => form.setData('to_class_id', e.target.value ? Number(e.target.value) : '')}><option value="">Choose</option>{classes.filter((c) => c.id !== filters.class).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
+                                    <FormField label="Section" htmlFor="pr_tosec" error={form.errors.to_section_id} required><NativeSelect id="pr_tosec" value={form.data.to_section_id} disabled={!toClass} onChange={(e) => form.setData('to_section_id', e.target.value ? Number(e.target.value) : '')}><option value="">Choose</option>{toClass?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></FormField>
+                                </>}
                                 <FormField label="Date" htmlFor="pr_date" error={form.errors.date}><Input id="pr_date" type="date" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} /></FormField>
-                                {counts.repeat > 0 && fromClass && fromClass.sections.length > 1 && <FormField label={`Repeaters stay in ${fromClass.name}`} htmlFor="pr_rep"><NativeSelect id="pr_rep" value={form.data.repeat_section_id} onChange={(e) => form.setData('repeat_section_id', e.target.value ? Number(e.target.value) : '')}>{fromClass.sections.map((s) => <option key={s.id} value={s.id}>Section {s.name}</option>)}</NativeSelect></FormField>}
+                                {counts.repeat > 0 && fromClass && fromClass.sections.length > 1 && <FormField label={`Repeaters stay in ${fromClass.name} — section`} htmlFor="pr_rep"><NativeSelect id="pr_rep" value={form.data.repeat_section_id} onChange={(e) => form.setData('repeat_section_id', e.target.value ? Number(e.target.value) : '')}>{fromClass.sections.map((s) => <option key={s.id} value={s.id}>Section {s.name}</option>)}</NativeSelect></FormField>}
                             </div>
-                            {isLast && <p className="mt-3 text-small text-muted-foreground">{fromClass?.name} is your highest class, so students are marked as passed out by default.</p>}
+                            <ul className="mt-3 space-y-1 text-small text-muted-foreground">
+                                {counts.repeat > 0 && <li>{counts.repeat} repeating: they stay in <b className="text-foreground">{fromClass?.name}</b> for the new session — no class to choose.</li>}
+                                {counts.graduate > 0 && <li>{counts.graduate} passing out: they finished school and are marked as passed out — no class to choose.</li>}
+                                {counts.leave > 0 && <li>{counts.leave} left: they are marked as left the school — no class to choose.</li>}
+                                {isLast && <li>{fromClass?.name} is your highest class, so students are marked as passed out by default.</li>}
+                            </ul>
                         </SectionCard>
 
-                        <SectionCard title={`3. Decide for each student (${pending.length})`} actions={<div className="flex flex-wrap gap-1">{ACTIONS.map((a) => <Button key={a.value} type="button" size="sm" variant="ghost" onClick={() => setAll(a.value)}>All: {a.label}</Button>)}</div>}>
+                        <div className="grid gap-2 rounded-xl border bg-muted/30 p-3 text-small sm:grid-cols-2 lg:grid-cols-4">
+                            {ACTIONS.map((a) => <p key={a.value} className="flex gap-2"><span className={cn('h-fit shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium', a.tone)}>{a.label}</span><span className="text-muted-foreground">{a.help}</span></p>)}
+                        </div>
+
+                        <SectionCard title={`3. Decide for each student (${pending.length})`} actions={<div className="flex flex-wrap gap-1">{hasResults && <Button type="button" size="sm" variant="outline" onClick={useResults}><Sparkles /> Use results</Button>}{ACTIONS.map((a) => <Button key={a.value} type="button" size="sm" variant="ghost" onClick={() => setAll(a.value)}>All: {a.label}</Button>)}</div>}>
+                            {hasResults && noResult > 0 && <Alert className="mb-3"><Info /><AlertDescription>{noResult} student{noResult === 1 ? ' has' : 's have'} no full result in this exam (absent from a paper or not calculated). Check their choice before applying.</AlertDescription></Alert>}
                             <ul className="divide-y">
                                 {students.map((s) => {
                                     const d = form.data.decisions[s.student_id];
+                                    const r = results[s.student_id];
                                     return (
                                         <li key={s.student_id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                            <div className="min-w-0"><p className="font-medium">{s.roll_no ? <span className="mr-2 text-muted-foreground tabular-nums">{s.roll_no}.</span> : null}{s.name}</p><p className="text-small text-muted-foreground">{s.admission_no} · {s.section}{s.father_name ? ` · ${s.father_name}` : ''}{s.status === 'inactive' ? ' · inactive' : ''}</p></div>
+                                            <div className="min-w-0"><p className="font-medium">{s.roll_no ? <span className="mr-2 text-muted-foreground tabular-nums">{s.roll_no}.</span> : null}{s.name}</p><p className="text-small text-muted-foreground">{s.admission_no} · {s.section}{s.father_name ? ` · ${s.father_name}` : ''}{s.status === 'inactive' ? ' · inactive' : ''}</p>{hasResults && <p className={cn('mt-0.5 text-xs font-medium', r?.result === 'pass' ? 'text-success' : r?.result === 'fail' ? 'text-destructive' : 'text-amber-700 dark:text-warning')}>{r ? `${r.result === 'pass' ? 'Passed' : r.result === 'fail' ? `Failed${r.failed_subjects ? ` in ${r.failed_subjects} subject${r.failed_subjects === 1 ? '' : 's'}` : ''}` : 'Result incomplete'} · ${r.percentage}% · ${r.grade}` : 'No result in this exam'}</p>}</div>
                                             {s.placed ? (
                                                 <span className="inline-flex items-center gap-1.5 text-small text-success"><CheckCircle2 className="size-4" /> Already placed in the new session</span>
                                             ) : (

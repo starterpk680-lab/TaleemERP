@@ -5,6 +5,7 @@ import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -57,7 +58,7 @@ function HwForm({ hw, url, classes, subjects, submissionTypes, today, onClose }:
                         <FormField label="Hand-in from parents" htmlFor="hw_st" error={err.submission_type} hint="Parents can send the work from the app or website."><NativeSelect id="hw_st" value={form.data.submission_type} onChange={(e) => form.setData('submission_type', e.target.value)}>{submissionTypes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</NativeSelect></FormField>
                         {form.data.submission_type !== 'none' && <label className="flex items-center gap-2 text-small sm:pt-9"><Checkbox checked={form.data.allow_resubmit} onCheckedChange={(v) => form.setData('allow_resubmit', v === true)} /> Allow sending again before you check</label>}
                     </div>
-                    {!hw && <FormField label="Attachments" htmlFor="hw_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><Input id="hw_f" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => form.setData('files', Array.from(e.target.files ?? []).slice(0, 3))} /></FormField>}
+                    {!hw && <FormField label="Attachments" htmlFor="hw_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><FilePicker id="hw_f" multiple max={3} accept=".pdf,.jpg,.jpeg,.png" files={form.data.files} onFilesChange={(fs) => form.setData('files', fs)} /></FormField>}
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>{hw ? 'Save' : 'Set homework'}</Button></DialogFooter>
                 </form>
             </DialogContent>

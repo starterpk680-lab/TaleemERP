@@ -95,10 +95,12 @@ class FileStorage
             throw ValidationException::withMessages(['file' => 'The image could not be read.']);
         }
 
-        // Downscale very large photos to keep storage and page weight low.
+        // Downscale very large photos to keep storage and page weight low, but keep
+        // 2400 px on the longest side: a full A4 page at about 200 dpi, so small print
+        // and handwriting on homework, receipts and notices stay readable.
         $width = imagesx($image);
         $height = imagesy($image);
-        $max = 1600;
+        $max = 2400;
 
         if ($width > $max || $height > $max) {
             $ratio = min($max / $width, $max / $height);

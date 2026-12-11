@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CmsIcon, IconPicker } from '@/components/cms/icon-picker';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -122,8 +123,7 @@ export default function Menus({ locations, items, pages }: { locations: Record<s
                         )}
                         <FormField label="Label" htmlFor="m_label" error={form.errors.label} required><Input id="m_label" value={form.data.label} onChange={(e) => form.setData('label', e.target.value)} /></FormField>
                         <FormField label="Link" htmlFor="m_url" error={form.errors.url} required hint="A page like /pricing, a section like /features#feature-fees, or a full https:// link.">
-                            <Input id="m_url" list="menu-pages" value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} />
-                            <datalist id="menu-pages">{pages.map((p) => <option key={p.url} value={p.url}>{p.title}</option>)}</datalist>
+                            <SuggestInput id="m_url" suggestions={pages.map((p) => ({ value: p.url, label: p.title, hint: p.url }))} value={form.data.url} onValueChange={(v) => form.setData('url', v)} />
                         </FormField>
                         {form.data.parent_id && (
                             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">

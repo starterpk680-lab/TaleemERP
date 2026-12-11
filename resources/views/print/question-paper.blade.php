@@ -141,7 +141,7 @@
                                 </table>
                             @endif
 
-                            @if (($q['lines'] ?? 0) > 0)
+                            @if (($h['show_answer_lines'] ?? true) && ($q['lines'] ?? 0) > 0)
                                 <div class="lines">@for ($i = 0; $i < $q['lines']; $i++)<div></div>@endfor</div>
                             @endif
                         </td>

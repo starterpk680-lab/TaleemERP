@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -50,7 +51,7 @@ export function EntryDialog({ kind, entry, url, categoryUrl, categories, methods
                     <FormField label={kind === 'expense' ? 'Paid to' : 'Received from'} htmlFor="e_party" error={err[partyKey]}><Input id="e_party" value={String(form.data[partyKey] ?? '')} onChange={(e) => form.setData(partyKey, e.target.value)} /></FormField>
                     <FormField label="Method" htmlFor="e_method" error={err.method}><NativeSelect id="e_method" value={String(form.data.method)} onChange={(e) => form.setData('method', e.target.value)}>{Object.entries(methods).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect></FormField>
                     <FormField label="Reference / bill no." htmlFor="e_ref" error={err.reference}><Input id="e_ref" value={String(form.data.reference ?? '')} onChange={(e) => form.setData('reference', e.target.value)} /></FormField>
-                    <FormField label="Bill / receipt (photo or PDF)" htmlFor="e_file" error={err.attachment}><Input id="e_file" type="file" accept=".pdf,image/*" onChange={(e) => form.setData('attachment', e.target.files?.[0] ?? null)} /></FormField>
+                    <FormField label="Bill / receipt (photo or PDF)" htmlFor="e_file" error={err.attachment}><FilePicker id="e_file" accept=".pdf,image/*" files={form.data.attachment ? [form.data.attachment as File] : []} onFilesChange={(fs) => form.setData('attachment', fs[0] ?? null)} /></FormField>
                     <FormField label="Details" htmlFor="e_desc" error={err.description} className="sm:col-span-2"><Textarea id="e_desc" className="min-h-16" value={String(form.data.description ?? '')} onChange={(e) => form.setData('description', e.target.value)} /></FormField>
                     <DialogFooter className="sm:col-span-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>
                 </form>

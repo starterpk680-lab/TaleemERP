@@ -5,6 +5,7 @@ import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
@@ -25,7 +26,7 @@ type Rules = { loan_days: number; fine_per_day: number; max_books: number };
 type Props = { books: Paginated<Book>; issues: Issue[]; categories: string[]; filters: { search: string | null; category: string | null }; rules: Rules; today: string; stats: { titles: number; copies: number; out: number; overdue: number }; can: { create: boolean; edit: boolean; delete: boolean; issue: boolean } };
 type Borrower = { type: 'student' | 'employee'; id: number; name: string; detail: string };
 
-function BookForm({ book, url, onClose }: { book: Book | null; url: string; onClose: () => void }) {
+function BookForm({ book, url, categories, onClose }: { book: Book | null; url: string; categories: string[]; onClose: () => void }) {
     const form = useForm({ accession_no: book?.accession_no ?? '', title: book?.title ?? '', author: book?.author ?? '', isbn: book?.isbn ?? '', publisher: book?.publisher ?? '', category: book?.category ?? '', rack: book?.rack ?? '', copies: String(book?.copies ?? 1) });
     const submit = (e: FormEvent) => { e.preventDefault(); if (book) form.put(`${url}/${book.id}`, { preserveScroll: true, onSuccess: onClose }); else form.post(url, { preserveScroll: true, onSuccess: onClose }); };
     const f = (k: keyof typeof form.data, label: string, extra: Record<string, unknown> = {}) => <FormField label={label} htmlFor={`bk_${k}`} error={form.errors[k]} required={k === 'title' || k === 'copies'}><Input id={`bk_${k}`} value={form.data[k]} onChange={(e) => form.setData(k, e.target.value)} {...extra} /></FormField>;
@@ -36,7 +37,7 @@ function BookForm({ book, url, onClose }: { book: Book | null; url: string; onCl
                     <DialogHeader><DialogTitle>{book ? 'Edit book' : 'Add a book'}</DialogTitle><DialogDescription>Add one entry per title, with the number of copies you have.</DialogDescription></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="sm:col-span-2">{f('title', 'Title', { autoFocus: true })}</div>
-                        {f('author', 'Author')}{f('publisher', 'Publisher')}{f('category', 'Category', { list: 'bk_cats', placeholder: 'e.g. Fiction, Science' })}{f('isbn', 'ISBN')}
+                        {f('author', 'Author')}{f('publisher', 'Publisher')}<FormField label="Category" htmlFor="bk_category" error={form.errors.category}><SuggestInput id="bk_category" placeholder="e.g. Fiction, Science" suggestions={categories} value={form.data.category} onValueChange={(v) => form.setData('category', v)} /></FormField>{f('isbn', 'ISBN')}
                         {f('accession_no', 'Accession no.')}{f('rack', 'Rack / shelf')}{f('copies', 'Copies', { type: 'number', min: 1 })}
                     </div>
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>
@@ -112,7 +113,6 @@ export default function Library({ books, issues, categories, filters, rules, tod
                             <div className="relative w-full sm:w-72"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" aria-label="Search books" placeholder="Title, author, ISBN or accession no." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
                             {categories.length > 0 && <NativeSelect aria-label="Category" className="w-44" value={filters.category ?? ''} onChange={(e) => router.get(base, { search: filters.search ?? undefined, category: e.target.value || undefined }, { preserveState: true })}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</NativeSelect>}
                         </form>
-                        <datalist id="bk_cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
                         {books.data.length === 0 ? <EmptyState icon={BookMarked} title={filters.search ? 'No books match' : 'The catalogue is empty'} description={can.create ? 'Add your books to start issuing them.' : undefined} /> : (
                             <div className="overflow-x-auto rounded-lg border">
                                 <table className="w-full text-small">
@@ -153,7 +153,7 @@ export default function Library({ books, issues, categories, filters, rules, tod
                     </TabsContent>
                 </Tabs>
             </div>
-            {editing && <BookForm book={editing === 'new' ? null : editing} url={`${base}/books`} onClose={() => setEditing(null)} />}
+            {editing && <BookForm book={editing === 'new' ? null : editing} url={`${base}/books`} categories={categories} onClose={() => setEditing(null)} />}
             {issuing && <IssueForm book={issuing} base={base} rules={rules} today={today} onClose={() => setIssuing(null)} />}
             <Dialog open={!!returning} onOpenChange={(v) => !v && setReturning(null)}>
                 <DialogContent>

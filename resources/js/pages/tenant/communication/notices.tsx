@@ -5,6 +5,7 @@ import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
@@ -55,7 +56,7 @@ function NoticeForm({ notice, url, classes, audiences, today, smsReady, multiBra
                         )}
                         <FormField label="Publish on" htmlFor="nt_p" error={err.publish_on}><Input id="nt_p" type="date" value={form.data.publish_on} onChange={(e) => form.setData('publish_on', e.target.value)} /></FormField>
                         <FormField label="Remove after" htmlFor="nt_x" error={err.expires_on} hint="Optional"><Input id="nt_x" type="date" min={form.data.publish_on} value={form.data.expires_on} onChange={(e) => form.setData('expires_on', e.target.value)} /></FormField>
-                        {!notice && <FormField label="Attachment" htmlFor="nt_f" error={err.attachment} hint="PDF or image, up to 5 MB" className="sm:col-span-2"><Input id="nt_f" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => form.setData('attachment', e.target.files?.[0] ?? null)} /></FormField>}
+                        {!notice && <FormField label="Attachment" htmlFor="nt_f" error={err.attachment} hint="PDF or image, up to 5 MB" className="sm:col-span-2"><FilePicker id="nt_f" accept=".pdf,.jpg,.jpeg,.png" files={form.data.attachment ? [form.data.attachment] : []} onFilesChange={(fs) => form.setData('attachment', fs[0] ?? null)} /></FormField>}
                     </div>
                     <div className="space-y-2 text-small">
                         <label className="flex items-center gap-2"><Switch checked={form.data.is_pinned} onCheckedChange={(v) => form.setData('is_pinned', v)} /> Pin to the top</label>

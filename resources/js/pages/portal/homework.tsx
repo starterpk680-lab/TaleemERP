@@ -3,6 +3,7 @@ import { NotebookText, Paperclip, Upload, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { SubmissionChip, SubmissionFiles, type SubFile, type SubmissionStatus } from '@/components/homework/submission-status';
 import { PortalPage, type PortalProps } from '@/components/portal/portal-page';
 import { Button } from '@/components/ui/button';
@@ -40,10 +41,10 @@ function SubmitDialog({ hw, onClose }: { hw: Hw; onClose: () => void }) {
     const err = form.errors as Record<string, string>;
     const type = hw.submission_type;
 
-    const add = async (list: FileList | null) => {
-        if (!list?.length) return;
+    const add = async (list: File[]) => {
+        if (!list.length) return;
         setShrinking(true);
-        const shrunk = await Promise.all(Array.from(list).map((f) => compressImage(f)));
+        const shrunk = await Promise.all(list.map((f) => compressImage(f)));
         setShrinking(false);
         form.setData('files', [...form.data.files, ...shrunk].slice(0, MAX_FILES));
     };
@@ -68,7 +69,7 @@ function SubmitDialog({ hw, onClose }: { hw: Hw; onClose: () => void }) {
                     )}
                     {type !== 'text' && (
                         <FormField label={type === 'photo' ? 'Photos' : 'Files'} htmlFor="sub_f" error={err.files ?? Object.entries(err).find(([k]) => k.startsWith('files.'))?.[1]} hint={`Up to ${MAX_FILES}. Photos are made smaller before sending.`}>
-                            <Input id="sub_f" type="file" multiple accept={accept[type]} disabled={form.data.files.length >= MAX_FILES} onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
+                            <FilePicker id="sub_f" multiple max={MAX_FILES} accept={accept[type]} files={form.data.files} hideList onPick={(picked) => void add(picked)} />
                         </FormField>
                     )}
                     {form.data.files.length > 0 && (

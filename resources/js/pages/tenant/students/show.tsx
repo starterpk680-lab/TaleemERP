@@ -6,6 +6,7 @@ import { DescriptionList } from '@/components/data/description-list';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { SectionCard } from '@/components/section-card';
 import { StatusBadge } from '@/components/status-badge';
@@ -582,7 +583,7 @@ function DocumentsTab({ url, documents, types, canEdit }: { url: string; documen
                     <form onSubmit={upload} className="grid gap-3" noValidate>
                         <FormField label="Type" htmlFor="doc_type" error={form.errors.type}><NativeSelect id="doc_type" value={form.data.type} onChange={(e) => { form.setData((d) => ({ ...d, type: e.target.value, title: d.title || types[e.target.value] })); }}>{Object.entries(types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect></FormField>
                         <FormField label="Title" htmlFor="doc_title" error={form.errors.title} required><Input id="doc_title" value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} placeholder={types[form.data.type]} /></FormField>
-                        <FormField label="File" htmlFor="doc_file" error={form.errors.file} required><Input id="doc_file" type="file" accept=".pdf,image/*" onChange={(e) => { const f = e.target.files?.[0] ?? null; form.setData((d) => ({ ...d, file: f, title: d.title || types[d.type] })); }} /></FormField>
+                        <FormField label="File" htmlFor="doc_file" error={form.errors.file} required><FilePicker id="doc_file" accept=".pdf,image/*" files={form.data.file ? [form.data.file] : []} onFilesChange={(fs) => { const f = fs[0] ?? null; form.setData((d) => ({ ...d, file: f, title: d.title || (f ? types[d.type] : d.title) })); }} /></FormField>
                         <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={form.processing} disabled={!form.data.file}>Upload</Button></DialogFooter>
                     </form>
                 </DialogContent>

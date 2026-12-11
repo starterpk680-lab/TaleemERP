@@ -17,6 +17,7 @@ use App\Models\Exams\QuestionPaper;
 use App\Models\Institution;
 use App\Models\Plan;
 use App\Models\Students\Student;
+use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Exams\ExamService;
 use Carbon\CarbonImmutable;
@@ -221,6 +222,28 @@ class ExamsTest extends TestCase
         $this->assertSame('pass', $this->res('Hira')->result);
     }
 
+    /** Live bug: a class with a paper but no students (and a paper dated after the exam) made "Calculate results" fail with 500. */
+    public function test_calculate_with_an_empty_class_and_a_late_paper(): void
+    {
+        $this->post($this->url('academics/classes'), ['name' => 'Class 2', 'numeric_level' => 2, 'sections' => ['A']])->assertSessionHasNoErrors();
+        $c2 = $this->inTenant(fn () => SchoolClass::query()->withoutGlobalScope('branch')->where('name', 'Class 2')->firstOrFail());
+        $this->post($this->url("exams/{$this->exam->id}/papers"), ['class_id' => $c2->id, 'subject_id' => $this->subjects['ENG'], 'total_marks' => 100, 'date' => '2026-12-12'])->assertSessionHasNoErrors();
+        // A single paper for a subject that is not in the class's subject list, with times.
+        $bio = $this->inTenant(fn () => Subject::query()->create(['name' => 'Biology', 'code' => 'BIO', 'type' => 'theory']));
+        $this->post($this->url("exams/{$this->exam->id}/papers"), ['class_id' => $this->class->id, 'subject_id' => $bio->id, 'total_marks' => 100, 'date' => '2026-12-09', 'start_time' => '16:54', 'end_time' => '17:57'])->assertSessionHasNoErrors();
+        $this->subjects['BIO'] = $bio->id;
+        foreach (['ENG' => 70, 'MATH' => 30, 'COMP' => 40, 'BIO' => 'A'] as $code => $m) {
+            $this->enter($code, ['Ahmed' => $m, 'Bilal' => $m === 'A' ? 55 : $m, 'Fatima' => $m, 'Hira' => $m])->assertOk();
+        }
+        $this->withoutExceptionHandling();
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+
+        // Ahmed moves to Class 2 after results were calculated: recalculating must not fail.
+        $this->inTenant(fn () => StudentEnrollment::query()->where('student_id', $this->students['Ahmed'])->update(['class_id' => $c2->id, 'section_id' => $c2->sections()->value('id')]));
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $this->assertSame($c2->id, $this->inTenant(fn () => ExamResult::query()->where('student_id', $this->students['Ahmed'])->sole()->class_id));
+    }
+
     public function test_missing_marks_make_result_incomplete_and_absent_counts_as_zero(): void
     {
         $this->enter('ENG', ['Ahmed' => 60, 'Bilal' => 'A', 'Fatima' => 50, 'Hira' => 50]);
@@ -298,6 +321,11 @@ class ExamsTest extends TestCase
 
         // Print (Nastaliq web font) and server PDF.
         $this->get($this->url("question-papers/{$qp->id}/print"))->assertOk()->assertSee('noto-nastaliq-urdu.woff2')->assertSee('حصہ اول')->assertSee('H<sub>2</sub>O', false)->assertDontSee('onerror', false);
+        $this->assertStringContainsString('class="lines"', $this->get($this->url("question-papers/{$qp->id}/print"))->getContent());
+        // Older classes write on a separate answer sheet: no lines on the paper.
+        $this->putJson($this->url("question-papers/{$qp->id}"), ['title' => $qp->fresh()->title, 'header' => [...$qp->fresh()->header, 'show_answer_lines' => false], 'content' => $qp->fresh()->content])->assertOk();
+        $this->assertFalse($qp->fresh()->header['show_answer_lines']);
+        $this->assertStringNotContainsString('class="lines"', $this->get($this->url("question-papers/{$qp->id}/print"))->getContent());
         $pdf = $this->get($this->url("question-papers/{$qp->id}/print?pdf=1"))->assertOk();
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
 

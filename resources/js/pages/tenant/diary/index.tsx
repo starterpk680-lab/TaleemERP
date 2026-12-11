@@ -5,6 +5,7 @@ import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -68,7 +69,7 @@ function EntryForm({ entry, url, classes, subjects, today, onClose }: { entry: E
                     <FormField label="What was done / work for today" htmlFor="d_b" error={err.body} required>
                         <Textarea id="d_b" dir="auto" className="min-h-32" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Classwork done, pages read, things to revise at home…" />
                     </FormField>
-                    {!entry && <FormField label="Attachments" htmlFor="d_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><Input id="d_f" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => form.setData('files', Array.from(e.target.files ?? []).slice(0, 3))} /></FormField>}
+                    {!entry && <FormField label="Attachments" htmlFor="d_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><FilePicker id="d_f" multiple max={3} accept=".pdf,.jpg,.jpeg,.png" files={form.data.files} onFilesChange={(fs) => form.setData('files', fs)} /></FormField>}
                     {!alreadyPublished && (
                         <FormField label="Schedule for later (optional)" htmlFor="d_at" error={err.publish_at} hint="Pakistan time. Leave empty and choose Publish now, or Save draft.">
                             <Input id="d_at" type="datetime-local" value={form.data.publish_at} onChange={(e) => form.setData('publish_at', e.target.value)} />

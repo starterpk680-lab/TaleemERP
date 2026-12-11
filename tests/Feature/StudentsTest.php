@@ -7,6 +7,8 @@ use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Branch;
+use App\Models\Exams\Exam;
+use App\Models\Exams\ExamResult;
 use App\Models\Fees\FeeHead;
 use App\Models\Fees\StudentFeeHistory;
 use App\Models\Fees\StudentFeeProfile;
@@ -341,6 +343,38 @@ class StudentsTest extends TestCase
 
         // Promoting into the same or an earlier session is refused.
         $this->post($this->url('students/promotion'), ['from_session_id' => $this->s['s2027']->id, 'to_session_id' => $this->s['session']->id, 'date' => '2027-03-31', 'decisions' => [$a->id => ['action' => 'repeat']]])->assertSessionHasErrors('to_session_id');
+    }
+
+    public function test_promotion_suggested_from_exam_results(): void
+    {
+        $pass = $this->admit(['name' => 'Good Marks']);
+        $fail = $this->admit(['name' => 'Low Marks', 'father' => ['phone' => '0333 1000004', 'cnic' => null]]);
+        $none = $this->admit(['name' => 'No Result', 'father' => ['phone' => '0333 1000005', 'cnic' => null]]);
+        $exam = $this->inTenant(function () use ($pass, $fail) {
+            $exam = Exam::query()->create(['session_id' => $this->s['session']->id, 'name' => 'Final term', 'type' => 'final', 'start_date' => '2027-03-01', 'end_date' => '2027-03-10']);
+            foreach ([[$pass, 'pass', 0, 80], [$fail, 'fail', 2, 30]] as [$st, $r, $f, $pc]) {
+                ExamResult::query()->create(['exam_id' => $exam->id, 'student_id' => $st->id, 'class_id' => $this->s['class3']->id, 'obtained' => $pc, 'total' => 100, 'percentage' => $pc, 'grade' => $r === 'pass' ? 'A+' : 'F', 'result' => $r, 'failed_subjects' => $f, 'subjects' => []]);
+            }
+
+            return $exam;
+        });
+
+        $this->get($this->url("students/promotion?class={$this->s['class3']->id}"))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->has('exams', 1)->where('exams.0.name', 'Final term')->where('filters.exam', null));
+        $this->get($this->url("students/promotion?class={$this->s['class3']->id}&exam={$exam->id}"))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('filters.exam', $exam->id)
+                ->where("results.{$pass->id}.result", 'pass')->where("results.{$fail->id}.result", 'fail')->where("results.{$fail->id}.failed_subjects", 2)->missing("results.{$none->id}"));
+
+        // Nobody promoted: repeat and leave need no "to class".
+        $this->post($this->url('students/promotion'), [
+            'from_session_id' => $this->s['session']->id, 'to_session_id' => $this->s['s2027']->id, 'date' => '2027-03-31',
+            'decisions' => [$fail->id => ['action' => 'repeat'], $none->id => ['action' => 'leave'], $pass->id => ['action' => 'graduate']],
+        ])->assertSessionHasNoErrors();
+        $this->inTenant(function () use ($fail, $none, $pass) {
+            $this->assertSame($this->s['class3']->id, StudentEnrollment::query()->where('student_id', $fail->id)->where('session_id', $this->s['s2027']->id)->value('class_id'));
+            $this->assertSame('withdrawn', $none->fresh()->status);
+            $this->assertSame('graduated', $pass->fresh()->status);
+        });
     }
 
     // ── Import / export / ID cards ───────────────────────────────────
