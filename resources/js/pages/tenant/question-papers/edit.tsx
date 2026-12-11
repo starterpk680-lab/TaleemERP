@@ -19,7 +19,7 @@ type Pair = { left: string; right: string; left_ur: string; right_ur: string };
 type QType = 'mcq' | 'true_false' | 'fill_blank' | 'short' | 'long' | 'matching' | 'custom';
 type Question = { id: string; type: QType; marks: number; text: string; text_ur: string; image: string | null; lines: number; options?: Option[]; pairs?: Pair[] };
 type Section = { id: string; title: string; title_ur: string; instructions: string; instructions_ur: string; attempt?: string; questions: Question[] };
-type Header = { exam_title: string; time_allowed: string; date: string; show_logo: boolean; show_student_fields: boolean; instructions: string; instructions_ur: string; urdu_first: boolean };
+type Header = { exam_title: string; time_allowed: string; date: string; show_logo: boolean; show_student_fields: boolean; show_answer_lines: boolean; instructions: string; instructions_ur: string; urdu_first: boolean };
 type Paper = { id: number; title: string; class_id: number | null; subject_id: number | null; exam_id: number | null; class: string | null; subject: string | null; header: Header; content: { sections: Section[] }; total_marks: number; status: 'draft' | 'final'; updated_at: string | null; editor: string | null; images: Record<string, string> };
 type Opt = { id: number; name: string };
 type Props = { paper: Paper; institution: { name: string; logo: string | null; address: string | null }; types: Record<QType, string>; classes: Opt[]; subjects: Opt[]; exams: Opt[]; can: { create: boolean; edit: boolean; delete: boolean } };
@@ -141,7 +141,7 @@ function Preview({ paper, institution, header, sections, images, className, subj
                                             <table className="mt-1.5 w-[92%] border-collapse text-[9.5pt]"><thead><tr><th className="w-1/2 border border-slate-400 bg-slate-50 px-2 py-1">Column A</th><th className="border border-slate-400 bg-slate-50 px-2 py-1">Column B</th></tr></thead>
                                                 <tbody>{q.pairs.map((p, i) => <tr key={i}><td className="border border-slate-400 px-2 py-1">{i + 1}. {p.left}{p.left_ur && <> <Ur block={false}>{p.left_ur}</Ur></>}</td><td className="border border-slate-400 px-2 py-1">{letters[i] ?? String.fromCharCode(97 + i)}. {p.right}{p.right_ur && <> <Ur block={false}>{p.right_ur}</Ur></>}</td></tr>)}</tbody></table>
                                         )}
-                                        {q.lines > 0 && <div>{Array.from({ length: q.lines }, (_, i) => <div key={i} className="h-[7.5mm] border-b border-dotted border-slate-400" />)}</div>}
+                                        {header.show_answer_lines !== false && q.lines > 0 && <div>{Array.from({ length: q.lines }, (_, i) => <div key={i} className="h-[7.5mm] border-b border-dotted border-slate-400" />)}</div>}
                                     </div>
                                     <span className="w-[12mm] shrink-0 text-right text-[9.5pt] font-bold">{q.marks ? `[${q.marks}]` : ''}</span>
                                 </div>
@@ -332,6 +332,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                                 <div className="flex flex-col justify-end gap-2 text-small">
                                     <label className="flex items-center gap-2"><Switch checked={header.show_logo} onCheckedChange={(v) => setHeader((h) => ({ ...h, show_logo: v }))} /> School logo</label>
                                     <label className="flex items-center gap-2"><Switch checked={header.show_student_fields} onCheckedChange={(v) => setHeader((h) => ({ ...h, show_student_fields: v }))} /> Name / roll no. lines</label>
+                                    <label className="flex items-center gap-2" title="Turn off when students write on a separate answer sheet"><Switch checked={header.show_answer_lines !== false} onCheckedChange={(v) => setHeader((h) => ({ ...h, show_answer_lines: v }))} /> Answer lines (turn off for a separate answer sheet)</label>
                                 </div>
                                 <div className="sm:col-span-3"><span className="mb-1.5 block text-small font-medium">Instructions</span><RichText label="Instructions" value={header.instructions} onChange={(v) => setHeader((h) => ({ ...h, instructions: v }))} placeholder="e.g. Attempt all questions. Write neatly." /></div>
                                 <div className="sm:col-span-3"><span className="mb-1.5 block text-small font-medium">Instructions in Urdu <span className="font-normal text-muted-foreground">(optional)</span></span><UrduInput multiline label="Instructions in Urdu" value={header.instructions_ur} onChange={(v) => setHeader((h) => ({ ...h, instructions_ur: v }))} placeholder="تمام سوالات حل کریں۔" /></div>
@@ -412,7 +413,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                                                             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void upload(si, qi, e.target.files?.[0], q.id); e.target.value = ''; }} />
                                                         </label>
                                                     )}
-                                                    <label className="flex items-center gap-1.5 text-muted-foreground">Answer lines <Input aria-label="Answer lines" type="number" min={0} max={30} className="h-8 w-16" value={q.lines} onChange={(e) => setQuestion(si, qi, { lines: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} /></label>
+                                                    {header.show_answer_lines !== false && (<label className="flex items-center gap-1.5 text-muted-foreground">Answer lines <Input aria-label="Answer lines" type="number" min={0} max={30} className="h-8 w-16" value={q.lines} onChange={(e) => setQuestion(si, qi, { lines: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} /></label>)}
                                                 </div>
                                             </div>
                                         </li>

@@ -3,6 +3,7 @@ import { Check, ChevronDown, Eye, History, ImagePlus, Laptop, Monitor, Moon, Rot
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -422,9 +423,8 @@ function BrandSlot({ kind, label, hint, url, bg, square = false }: { kind: strin
 
 function CustomFonts({ fonts }: { fonts: Font[] }) {
     const confirm = useConfirm();
-    const input = useRef<HTMLInputElement>(null);
     const form = useForm<{ name: string; file: File | null; licence: boolean }>({ name: '', file: null, licence: false });
-    const submit = () => form.post('/admin/appearance/fonts', { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); if (input.current) input.current.value = ''; } });
+    const submit = () => form.post('/admin/appearance/fonts', { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); } });
     const remove = async (f: Font) => {
         if (await confirm({ title: `Remove font “${f.label}”?`, confirmText: 'Remove', tone: 'danger' })) router.delete(`/admin/appearance/fonts/${f.key}`, { preserveScroll: true });
     };
@@ -444,7 +444,7 @@ function CustomFonts({ fonts }: { fonts: Font[] }) {
                 <p className="text-[12px] text-muted-foreground">Upload a WOFF2 web font (max 1 MB) that you are licensed to use on websites. It then appears in the font lists above.</p>
                 <Input placeholder="Font name, e.g. Noto Sans" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} aria-label="Font name" />
                 {err.name && <p className="text-[12px] text-destructive">{err.name}</p>}
-                <input ref={input} type="file" accept=".woff2,font/woff2" onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)} className="block w-full text-small file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-small" aria-label="Font file" />
+                <FilePicker id="font_file" accept=".woff2" files={form.data.file ? [form.data.file] : []} onFilesChange={(fs) => form.setData('file', fs[0] ?? null)} />
                 {err.file && <p className="text-[12px] text-destructive">{err.file}</p>}
                 <label className="flex items-start gap-2 text-[12.5px]"><Checkbox checked={form.data.licence} onCheckedChange={(c) => form.setData('licence', c === true)} className="mt-0.5" /> I have a licence to use this font on the web.</label>
                 {err.licence && <p className="text-[12px] text-destructive">{err.licence}</p>}

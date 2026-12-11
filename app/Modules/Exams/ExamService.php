@@ -165,7 +165,8 @@ class ExamService
             foreach ($papers as $classId => $classPapers) {
                 $roster = $this->roster($exam, (int) $classId);
                 $marks = ExamMark::query()->whereIn('paper_id', $classPapers->pluck('id'))->get()->groupBy('student_id');
-                $existing = ExamResult::query()->where('exam_id', $exam->id)->where('class_id', $classId)->get()->keyBy('student_id');
+                // One result per student per exam: a student who moved class keeps one row, now for this class.
+                $existing = ExamResult::query()->where('exam_id', $exam->id)->whereIn('student_id', $roster->pluck('student_id'))->get()->keyBy('student_id');
                 $rows = [];
                 foreach ($roster as $enr) {
                     $rows[] = $this->studentResult($enr, $classPapers, ($marks[$enr->student_id] ?? collect())->keyBy('paper_id'), $g, $from, $to);

@@ -3,6 +3,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, Link2, Search, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
@@ -222,8 +223,7 @@ export default function StudentForm({ student, session, classes, feeHeads, class
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <FormField label="Name" htmlFor="g_name" error={err['guardian.name']} required={needsGuardian}><Input id="g_name" value={data.guardian.name} onChange={(e) => setData('guardian', { ...data.guardian, name: e.target.value })} /></FormField>
                                     <FormField label="Relation to child" htmlFor="g_rel" error={err['guardian.relation_detail']} required={needsGuardian}>
-                                        <Input id="g_rel" list="g_relations" placeholder="e.g. Uncle" value={data.guardian.relation_detail} onChange={(e) => setData('guardian', { ...data.guardian, relation_detail: e.target.value })} />
-                                        <datalist id="g_relations">{['Grandfather', 'Grandmother', 'Uncle', 'Aunt', 'Elder brother', 'Elder sister', 'Step-father', 'Step-mother'].map((r) => <option key={r} value={r} />)}</datalist>
+                                        <SuggestInput id="g_rel" placeholder="e.g. Uncle" suggestions={['Grandfather', 'Grandmother', 'Uncle', 'Aunt', 'Elder brother', 'Elder sister', 'Step-father', 'Step-mother']} value={data.guardian.relation_detail} onValueChange={(v) => setData('guardian', { ...data.guardian, relation_detail: v })} />
                                     </FormField>
                                     <FormField label="Mobile" htmlFor="g_phone" error={err['guardian.phone']} required={needsGuardian}><Input id="g_phone" type="tel" inputMode="tel" value={data.guardian.phone} onChange={(e) => setData('guardian', { ...data.guardian, phone: e.target.value })} /></FormField>
                                     <FormField label="CNIC" htmlFor="g_cnic" error={err['guardian.cnic']}><Input id="g_cnic" inputMode="numeric" value={data.guardian.cnic} onChange={(e) => setData('guardian', { ...data.guardian, cnic: e.target.value })} /></FormField>

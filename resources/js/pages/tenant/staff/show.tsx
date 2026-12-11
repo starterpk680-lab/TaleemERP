@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { DescriptionList } from '@/components/data/description-list';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
 import { SectionCard } from '@/components/section-card';
 import { StatusBadge } from '@/components/status-badge';
@@ -220,7 +221,7 @@ function DocumentsCard({ url, documents, types, canEdit }: { url: string; docume
                     <form onSubmit={(ev) => { ev.preventDefault(); form.post(`${url}/documents`, { preserveScroll: true, forceFormData: true, onSuccess: () => { form.reset(); setOpen(false); } }); }} className="grid gap-3" noValidate>
                         <FormField label="Type" htmlFor="ed_type" error={form.errors.type}><NativeSelect id="ed_type" value={form.data.type} onChange={(ev) => form.setData((d) => ({ ...d, type: ev.target.value, title: d.title || types[ev.target.value] }))}>{Object.entries(types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</NativeSelect></FormField>
                         <FormField label="Title" htmlFor="ed_title" error={form.errors.title} required><Input id="ed_title" value={form.data.title} placeholder={types[form.data.type]} onChange={(ev) => form.setData('title', ev.target.value)} /></FormField>
-                        <FormField label="File" htmlFor="ed_file" error={form.errors.file} required><Input id="ed_file" type="file" accept=".pdf,.doc,.docx,image/*" onChange={(ev) => { const f = ev.target.files?.[0] ?? null; form.setData((d) => ({ ...d, file: f, title: d.title || types[d.type] })); }} /></FormField>
+                        <FormField label="File" htmlFor="ed_file" error={form.errors.file} required><FilePicker id="ed_file" accept=".pdf,.doc,.docx,image/*" files={form.data.file ? [form.data.file] : []} onFilesChange={(fs) => { const f = fs[0] ?? null; form.setData((d) => ({ ...d, file: f, title: d.title || (f ? types[d.type] : d.title) })); }} /></FormField>
                         <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={form.processing} disabled={!form.data.file}>Upload</Button></DialogFooter>
                     </form>
                 </DialogContent>

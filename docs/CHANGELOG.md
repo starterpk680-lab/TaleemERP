@@ -1,5 +1,19 @@
 # Changelog
 
+## Feedback round after Phase 11 (11 Dec 2026)
+
+- **Class names:** "Add class" now has a themed list of common Pakistani class names grouped by stage — Playgroup to Class 8, 9th/10th Science (Biology/Computer) and Arts, and 1st/2nd Year FSc Pre-Medical, Pre-Engineering, ICS, I.Com, FA and General Science. The level fills in by itself (9th = 9, 1st Year = 11, 2nd Year = 12). Any other name can still be typed.
+- **One themed suggestion box everywhere:** the browser's dark, unstyled suggestion lists are replaced on Designation (staff), Book and Inventory category, Guardian relation, FAQ category and Menu link.
+- **Text colour on small green buttons** (e.g. "Enter marks" on the exam page) was dark grey; it is white again. Cause: the class-name merger treated our `text-small` size as a colour and removed the white text. Fixed once for the whole site.
+- **Question papers:** new **Answer lines** switch. Turn it off for older classes that write on a separate answer sheet; the preview, print and PDF then show questions only.
+- **Themed file picker** (tap to browse or drop a file, shows name and size, remove button) on Notices, Diary, Homework, hand-in homework (portal), student and staff documents, expense/income bills, student import and custom fonts.
+- **Clearer photos and screenshots:** uploads keep **2400 px** on the longest side (was 1600) — a full A4 page at about 200 dpi, so small print and handwriting stay readable. Screenshots stay PNG (sharp text). Camera photos are JPEG at quality 82. PDFs are never changed. Teachers' photos on the website are now shrunk before upload too, so a big phone photo no longer hits the 5 MB limit.
+- **Promotion:**
+  - "Promoted to class" and its section only appear when at least one student is set to Promote. Repeat keeps the same class; Left and Pass out need no class.
+  - A short guide explains each choice. **Pass out** means finished school (completed the last class), not "going to the next class".
+  - New **Suggest from exam results**: pick an exam and students who passed are set to Promote (Pass out in the last class) and students who failed to Repeat. Each student's result shows beside their name. You can still change anyone.
+- **Results:** recalculating no longer fails when a student moved to another class after the last calculation.
+
 ## Phase 11 — Apps from the website, self-update, layout fixes (11 Dec 2026)
 
 - **/download page:** both Android apps (TaleemERP and TaleemERP SMS) with version, size, date, a QR code and simple install steps. It says "not available yet" until files are uploaded. The login page links to it.

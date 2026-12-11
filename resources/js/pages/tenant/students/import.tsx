@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Link2, Upload } from 'lucide-react';
 import { type FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
+import { FilePicker } from '@/components/form/file-picker';
 import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -45,7 +46,7 @@ export default function StudentImport({ columns, report, session }: Props) {
                         </SectionCard>
                         <SectionCard title="2. Upload the filled file">
                             <form onSubmit={send} className="flex flex-col gap-3 sm:flex-row sm:items-end" noValidate>
-                                <FormField label="File" htmlFor="imp_file" error={upload.errors.file} className="flex-1"><Input id="imp_file" type="file" accept=".xlsx,.csv" onChange={(e) => upload.setData('file', e.target.files?.[0] ?? null)} /></FormField>
+                                <FormField label="File" htmlFor="imp_file" error={upload.errors.file} className="flex-1"><FilePicker id="imp_file" accept=".xlsx,.csv" files={upload.data.file ? [upload.data.file] : []} onFilesChange={(fs) => upload.setData('file', fs[0] ?? null)} /></FormField>
                                 <Button type="submit" loading={upload.processing} disabled={!upload.data.file || !session}><Upload /> Check file</Button>
                             </form>
                         </SectionCard>

@@ -24,7 +24,7 @@ class QuestionPaperContent
 
     public static function emptyHeader(string $title = ''): array
     {
-        return ['exam_title' => $title, 'time_allowed' => '', 'date' => '', 'show_logo' => true, 'show_student_fields' => true, 'instructions' => '', 'instructions_ur' => '', 'urdu_first' => false];
+        return ['exam_title' => $title, 'time_allowed' => '', 'date' => '', 'show_logo' => true, 'show_student_fields' => true, 'show_answer_lines' => true, 'instructions' => '', 'instructions_ur' => '', 'urdu_first' => false];
     }
 
     public static function emptyContent(): array
@@ -40,6 +40,8 @@ class QuestionPaperContent
             'date' => $this->plain($h['date'] ?? '', 40),
             'show_logo' => (bool) ($h['show_logo'] ?? true),
             'show_student_fields' => (bool) ($h['show_student_fields'] ?? true),
+            // Off when students write on a separate answer sheet (older classes).
+            'show_answer_lines' => (bool) ($h['show_answer_lines'] ?? true),
             'instructions' => $this->rich($h['instructions'] ?? '', 2000),
             'instructions_ur' => $this->plain($h['instructions_ur'] ?? '', 2000, true),
             'urdu_first' => (bool) ($h['urdu_first'] ?? false),

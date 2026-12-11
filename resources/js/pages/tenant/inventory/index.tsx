@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ type Move = { id: number; type: 'in' | 'out' | 'adjust'; quantity: number; unit_
 type Props = { items: Item[]; history: Move[]; historyItem: number | null; categories: string[]; lowCount: number; filters: { search: string | null; category: string | null; low: boolean }; today: string; can: { create: boolean; edit: boolean; delete: boolean } };
 const n = (v: number) => String(Number(v));
 
-function ItemForm({ item, url, onClose }: { item: Item | null; url: string; onClose: () => void }) {
+function ItemForm({ item, url, categories, onClose }: { item: Item | null; url: string; categories: string[]; onClose: () => void }) {
     const form = useForm({ name: item?.name ?? '', category: item?.category ?? '', unit: item?.unit ?? 'pcs', location: item?.location ?? '', min_stock: item ? n(item.min_stock) : '', opening_stock: '' });
     const submit = (e: FormEvent) => { e.preventDefault(); if (item) form.put(`${url}/${item.id}`, { preserveScroll: true, onSuccess: onClose }); else form.post(url, { preserveScroll: true, onSuccess: onClose }); };
     return (
@@ -29,7 +30,7 @@ function ItemForm({ item, url, onClose }: { item: Item | null; url: string; onCl
                     <DialogHeader><DialogTitle>{item ? 'Edit item' : 'Add an item'}</DialogTitle><DialogDescription>Stationery, furniture, lab equipment, uniforms, cleaning supplies…</DialogDescription></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Name" htmlFor="iv_n" error={form.errors.name} required className="sm:col-span-2"><Input id="iv_n" autoFocus value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
-                        <FormField label="Category" htmlFor="iv_c" error={form.errors.category}><Input id="iv_c" list="iv_cats" value={form.data.category} onChange={(e) => form.setData('category', e.target.value)} /></FormField>
+                        <FormField label="Category" htmlFor="iv_c" error={form.errors.category}><SuggestInput id="iv_c" suggestions={categories} value={form.data.category} onValueChange={(v) => form.setData('category', v)} /></FormField>
                         <FormField label="Unit" htmlFor="iv_u" error={form.errors.unit} required><Input id="iv_u" value={form.data.unit} onChange={(e) => form.setData('unit', e.target.value)} placeholder="pcs, box, ream…" /></FormField>
                         <FormField label="Kept at" htmlFor="iv_l" error={form.errors.location}><Input id="iv_l" value={form.data.location} onChange={(e) => form.setData('location', e.target.value)} placeholder="e.g. Store room" /></FormField>
                         <FormField label="Warn below" htmlFor="iv_m" error={form.errors.min_stock} hint="Low-stock level (optional)"><Input id="iv_m" type="number" min={0} value={form.data.min_stock} onChange={(e) => form.setData('min_stock', e.target.value)} /></FormField>
@@ -81,7 +82,6 @@ export default function Inventory({ items, history, historyItem, categories, low
             <Head title="Inventory" />
             <div className="space-y-6">
                 <PageHeader title="Inventory" description="What the school has, what was bought and what was issued." actions={can.create ? <Button onClick={() => setEditing('new')}><Plus /> Add item</Button> : undefined} />
-                <datalist id="iv_cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
                 <div className="flex flex-wrap gap-2">
                     <form className="relative w-full sm:w-64" onSubmit={(e) => { e.preventDefault(); go({ search: search || undefined }); }}><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} /></form>
                     {categories.length > 0 && <NativeSelect aria-label="Category" className="w-44" value={filters.category ?? ''} onChange={(e) => go({ category: e.target.value || undefined })}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</NativeSelect>}
@@ -127,7 +127,7 @@ export default function Inventory({ items, history, historyItem, categories, low
                     </div>
                 )}
             </div>
-            {editing && <ItemForm item={editing === 'new' ? null : editing} url={url} onClose={() => setEditing(null)} />}
+            {editing && <ItemForm item={editing === 'new' ? null : editing} url={url} categories={categories} onClose={() => setEditing(null)} />}
             {moving && <MoveForm item={moving.item} type={moving.type} url={url} today={today} onClose={() => setMoving(null)} />}
         </>
     );

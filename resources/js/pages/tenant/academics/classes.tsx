@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
 import { NativeSelect } from '@/components/form/native-select';
+import { SuggestInput } from '@/components/form/suggest-input';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -18,10 +19,28 @@ type Section = { id: number; name: string; capacity: number | null; room: string
 type Klass = { id: number; name: string; numeric_level: number; status: string; sections: Section[] };
 type Can = { create: boolean; edit: boolean; delete: boolean; sections: boolean; deleteSection: boolean };
 
-const PRESETS = ['Playgroup', 'Nursery', 'Prep', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
+// Common class names in Pakistan. The school can still type any name of its own.
+const year = (y: 1 | 2) => ['FSc Pre-Medical', 'FSc Pre-Engineering', 'ICS', 'I.Com', 'FA', 'General Science'].map((g) => `${g} ${y === 1 ? '1st' : '2nd'} Year`);
+const PRESET_GROUPS: { label: string; level: (name: string) => number; items: string[] }[] = [
+    { label: 'Early years', level: (n) => ({ Playgroup: -2, Nursery: -1, Prep: 0, KG: 0 })[n] ?? 0, items: ['Playgroup', 'Nursery', 'Prep', 'KG'] },
+    { label: 'Primary', level: (n) => Number(n.replace(/\D/g, '')), items: [1, 2, 3, 4, 5].map((n) => `Class ${n}`) },
+    { label: 'Middle', level: (n) => Number(n.replace(/\D/g, '')), items: [6, 7, 8].map((n) => `Class ${n}`) },
+    { label: 'Matric — 9th', level: () => 9, items: ['9th Science (Biology)', '9th Science (Computer)', '9th Arts'] },
+    { label: 'Matric — 10th', level: () => 10, items: ['10th Science (Biology)', '10th Science (Computer)', '10th Arts'] },
+    { label: 'Intermediate — 1st year', level: () => 11, items: year(1) },
+    { label: 'Intermediate — 2nd year', level: () => 12, items: year(2) },
+];
+const SUGGESTIONS = PRESET_GROUPS.map((g) => ({ label: g.label, items: g.items.map((n) => ({ value: n, hint: `Level ${g.level(n)}` })) }));
+/** A sensible level for a class name; the school can still change it. */
 const levelFor = (name: string) => {
-    const n = name.match(/\d+/);
-    return n ? Number(n[0]) : name.toLowerCase().includes('prep') ? 0 : name.toLowerCase().includes('nursery') ? -1 : name.toLowerCase().includes('play') ? -2 : 0;
+    const preset = PRESET_GROUPS.find((g) => g.items.includes(name));
+    if (preset) return preset.level(name);
+    const n = name.toLowerCase();
+    if (/(1st|first)\s*year|part\s*(i|1)\b|\bxi\b|11th/.test(n)) return 11;
+    if (/(2nd|second)\s*year|part\s*(ii|2)\b|\bxii\b|12th/.test(n)) return 12;
+    const d = n.match(/\d+/);
+    if (d) return Number(d[0]);
+    return n.includes('nursery') ? -1 : n.includes('play') ? -2 : 0;
 };
 
 export default function Classes({ classes, teachers, branch, can }: { classes: Klass[]; teachers: { id: number; name: string; designation: string | null }[]; branch: { id: number; name: string } | null; can: Can }) {
@@ -125,11 +144,10 @@ export default function Classes({ classes, teachers, branch, can }: { classes: K
                     </DialogHeader>
                     <form onSubmit={saveClass} className="grid gap-4" noValidate>
                         <FormField label="Class name" htmlFor="c_name" error={cf.errors.name} required>
-                            <Input id="c_name" list="class-presets" value={cf.data.name} onChange={(e) => cf.setData({ ...cf.data, name: e.target.value, numeric_level: classDialog === 'new' ? levelFor(e.target.value) : cf.data.numeric_level })} />
-                            <datalist id="class-presets">{PRESETS.map((p) => <option key={p} value={p} />)}</datalist>
+                            <SuggestInput id="c_name" placeholder="e.g. Class 5, 9th Science (Biology), ICS 1st Year" suggestions={SUGGESTIONS} value={cf.data.name} onValueChange={(v) => cf.setData({ ...cf.data, name: v, numeric_level: classDialog === 'new' ? levelFor(v) : cf.data.numeric_level })} />
                         </FormField>
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <FormField label="Level" htmlFor="c_level" error={cf.errors.numeric_level} required><Input id="c_level" type="number" min={-5} max={30} value={cf.data.numeric_level} onChange={(e) => cf.setData('numeric_level', Number(e.target.value))} /></FormField>
+                            <FormField label="Level" htmlFor="c_level" error={cf.errors.numeric_level} hint="Classes with the same level (e.g. ICS and FA 1st year) are side by side." required><Input id="c_level" type="number" min={-5} max={30} value={cf.data.numeric_level} onChange={(e) => cf.setData('numeric_level', Number(e.target.value))} /></FormField>
                             {classDialog !== 'new' && (
                                 <FormField label="Status" htmlFor="c_status"><NativeSelect id="c_status" value={cf.data.status} onChange={(e) => cf.setData('status', e.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option></NativeSelect></FormField>
                             )}

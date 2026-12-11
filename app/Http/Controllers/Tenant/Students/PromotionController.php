@@ -7,6 +7,8 @@ use App\Core\Tenancy\TenantRules;
 use App\Http\Controllers\Controller;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
+use App\Models\Exams\Exam;
+use App\Models\Exams\ExamResult;
 use App\Models\Students\StudentEnrollment;
 use App\Modules\Students\StudentLifecycle;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +18,11 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** End-of-session promotion wizard: choose class, mark repeaters/leavers, promote. */
+/**
+ * End-of-session promotion wizard: choose class, mark repeaters/leavers, promote.
+ * Decisions can be suggested from an exam's results (pass → promote, fail → repeat);
+ * the school can still change any student before applying.
+ */
 class PromotionController extends Controller
 {
     public function index(Request $request): Response
@@ -33,13 +39,24 @@ class PromotionController extends Controller
                 'placed' => StudentEnrollment::query()->where('student_id', $e->student_id)->where('session_id', '!=', $from)->whereHas('session', fn ($s) => $s->where('starts_on', '>', $sessions->firstWhere('id', $from)?->starts_on))->exists()])
             : collect();
 
+        // Exams of this session that have results for this class, newest first (usually the final term).
+        $exams = $from && $classId ? Exam::query()->where('session_id', $from)->whereHas('results', fn ($q) => $q->where('class_id', $classId))
+            ->orderByDesc('end_date')->orderByDesc('id')->get(['id', 'name', 'end_date', 'published_at']) : collect();
+        $examId = (int) $request->query('exam');
+        $results = $examId && $exams->contains('id', $examId)
+            ? ExamResult::query()->where('exam_id', $examId)->whereIn('student_id', $students->pluck('student_id'))->get(['student_id', 'result', 'percentage', 'grade', 'failed_subjects'])
+                ->mapWithKeys(fn ($r) => [$r->student_id => ['result' => $r->result, 'percentage' => (float) $r->percentage, 'grade' => $r->grade, 'failed_subjects' => (int) $r->failed_subjects]])
+            : collect();
+
         $current = $classes->firstWhere('id', $classId);
         $next = $current ? $classes->first(fn ($c) => $c->numeric_level > $current->numeric_level) : null;
 
         return Inertia::render('tenant/students/promotion', [
             'sessions' => $sessions->map->only(['id', 'name', 'is_current']),
             'classes' => $classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'level' => $c->numeric_level, 'sections' => $c->sections->map->only(['id', 'name'])->values()]),
-            'filters' => ['from' => $from ?: null, 'class' => $classId ?: null],
+            'filters' => ['from' => $from ?: null, 'class' => $classId ?: null, 'exam' => $results->isNotEmpty() || ($examId && $exams->contains('id', $examId)) ? $examId : null],
+            'exams' => $exams->map(fn ($e) => ['id' => $e->id, 'name' => $e->name, 'end_date' => $e->end_date?->toDateString(), 'published' => $e->isPublished()])->values(),
+            'results' => (object) $results->all(),
             'suggestedTo' => ['session' => $sessions->filter(fn ($s) => $s->starts_on > ($sessions->firstWhere('id', $from)?->starts_on))->sortBy('starts_on')->first()?->id, 'class' => $next?->id],
             'students' => $students,
         ]);
