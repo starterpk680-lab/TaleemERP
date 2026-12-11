@@ -151,4 +151,31 @@ class SmsPhoneGatewayTest extends TestCase
         $code = session('pairing')['code'];
         $this->postJson('/api/v1/gateway/pair', ['school' => 'AL-NOOR', 'code' => $code])->assertCreated()->assertJsonPath('school.slug', 'al-noor');
     }
+
+    public function test_check_and_test_sms_work_when_the_phone_is_asleep(): void
+    {
+        $this->pairPhone();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+        $this->withoutExceptionHandling();
+        // Phone awake.
+        $this->actingAs($this->owner)->from($this->url('communication/sms-settings'))->post($this->url("communication/providers/{$provider->id}/test"))->assertRedirect();
+        $this->post($this->url("communication/providers/{$provider->id}/test"), ['phone' => '03114078225'])->assertRedirect();
+        $this->get($this->url('communication/sms-settings'))->assertOk();
+        // Screen off: not seen for 10 minutes.
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subMinutes(10)]));
+        $this->post($this->url("communication/providers/{$provider->id}/test"))->assertRedirect();
+        $this->post($this->url("communication/providers/{$provider->id}/test"), ['phone' => '03114078225'])->assertRedirect();
+        $this->get($this->url('communication/sms-settings'))->assertOk();
+        $this->assertStringStartsWith('Test failed: Queued, but no phone is connected', $provider->fresh()->last_test_result);
+        // The test message waits for the phone to wake up and collect it.
+        $this->assertSame(2, $this->inTenant(fn () => Message::query()->where('provider_id', $provider->id)->where('status', 'queued')->count()));
+    }
+
+    public function test_every_message_driver_class_loads(): void
+    {
+        foreach (glob(app_path('Modules/Communication/Drivers/*Driver.php')) as $file) {
+            $class = 'App\\Modules\\Communication\\Drivers\\'.basename($file, '.php');
+            $this->assertTrue((new \ReflectionClass($class))->isInstantiable() || interface_exists($class), $class);
+        }
+    }
 }

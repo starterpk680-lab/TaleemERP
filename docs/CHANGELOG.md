@@ -1,5 +1,10 @@
 # Changelog
 
+## SMS phone fix (11 Dec 2026)
+
+- **"Check connection" and "Send test SMS" for the School phone showed a 500 page.** The phone driver was missing one required function, so PHP could not load it. Fixed, with a test that loads every SMS driver.
+- **Phone shown offline when its screen is off:** the TaleemERP SMS app now keeps the phone awake while sending is on, and shows phone-specific steps (TECNO/Infinix/itel, Xiaomi, Oppo/Realme/Vivo, Samsung) under "Keep sending with the screen off". Website messages point to these steps.
+
 ## Feedback round after Phase 11 (11 Dec 2026)
 
 - **Class names:** "Add class" now has a themed list of common Pakistani class names grouped by stage — Playgroup to Class 8, 9th/10th Science (Biology/Computer) and Arts, and 1st/2nd Year FSc Pre-Medical, Pre-Engineering, ICS, I.Com, FA and General Science. The level fills in by itself (9th = 9, 1st Year = 11, 2nd Year = 12). Any other name can still be typed.
