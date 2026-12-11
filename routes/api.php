@@ -11,11 +11,21 @@ use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\Api\V1\TeacherController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\Tenant\Academics\ClassController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
+use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
 use App\Http\Controllers\Tenant\Communication\ChatController;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
+use App\Http\Controllers\Tenant\Exams\ExamController;
+use App\Http\Controllers\Tenant\Exams\MarksController;
+use App\Http\Controllers\Tenant\Extras\CertificateController;
 use App\Http\Controllers\Tenant\Extras\DiaryController;
+use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Controllers\Tenant\Extras\HomeworkController;
+use App\Http\Controllers\Tenant\Extras\InventoryController;
+use App\Http\Controllers\Tenant\Extras\LibraryController;
+use App\Http\Controllers\Tenant\Hr\LeaveController;
+use App\Http\Controllers\Tenant\Reports\ReportController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -61,6 +71,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             // Parent / student app: own children only (404 for anyone else's).
             Route::middleware(['module:portal', 'permission:portal.access'])->prefix('portal')->name('portal.')->group(function () {
                 Route::get('/notices', [PortalController::class, 'notices'])->name('notices');
+                Route::get('/events', [PortalController::class, 'events'])->name('events');
                 Route::prefix('children/{child}')->whereNumber('child')->group(function () {
                     Route::get('/summary', [PortalController::class, 'summary'])->name('summary');
                     Route::get('/diary', [PortalController::class, 'diary'])->name('diary');
@@ -71,6 +82,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                     Route::get('/results', [PortalController::class, 'results'])->name('results');
                     Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
                     Route::get('/timetable', [PortalController::class, 'timetable'])->name('timetable');
+                    Route::get('/library', [PortalController::class, 'library'])->name('library');
                 });
             });
 
@@ -104,6 +116,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/options', [TeacherController::class, 'options'])->name('options');
 
                 Route::middleware('module:attendance')->group(function () {
+                    Route::get('/periods/{section}/{period}', [PeriodAttendanceController::class, 'take'])->middleware('permission:attendance.mark|attendance.mark_all|attendance.reports')->whereNumber(['section', 'period'])->name('periods.show');
+                    Route::post('/periods/{section}/{period}', [PeriodAttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'api.idempotent', 'throttle:60,1'])->whereNumber(['section', 'period'])->name('periods.store');
                     Route::get('/attendance/{section}', [TeacherController::class, 'register'])->middleware('permission:attendance.mark|attendance.mark_all')->whereNumber('section')->name('attendance.show');
                     Route::post('/attendance/{section}', [AttendanceController::class, 'store'])->middleware(['permission:attendance.mark|attendance.mark_all', 'api.idempotent', 'throttle:60,1'])->whereNumber('section')->name('attendance.store');
                 });
@@ -122,7 +136,44 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                     Route::post('/homework/{homework}/check', [HomeworkController::class, 'saveChecks'])->middleware(['permission:homework.create|homework.edit', 'api.idempotent'])->whereNumber('homework')->name('homework.check.save');
                     Route::post('/submissions/{submission}/review', [HomeworkController::class, 'review'])->middleware(['permission:homework.create|homework.edit', 'api.idempotent'])->whereNumber('submission')->name('submission.review');
                 });
+
+                // Marks entry (same rule as the website: only subjects you teach, unless you may enter all).
+                Route::middleware('module:exams')->group(function () {
+                    Route::get('/exams', [TeacherController::class, 'exams'])->middleware('permission:marks.enter|marks.enter_all')->name('exams');
+                    Route::get('/exams/{exam}/papers/{paper}/marks', [MarksController::class, 'sheet'])->middleware('permission:marks.enter|marks.enter_all')->whereNumber(['exam', 'paper'])->name('marks');
+                    Route::post('/exams/{exam}/papers/{paper}/marks', [MarksController::class, 'save'])->middleware(['permission:marks.enter|marks.enter_all', 'api.idempotent', 'throttle:120,1'])->whereNumber(['exam', 'paper'])->name('marks.save');
+                });
             });
+
+            // Staff: own leave (and approvals), school calendar, library desk. Same pages as the website, answered as JSON.
+            Route::middleware('module:payroll')->prefix('leave')->name('leave.')->group(function () {
+                Route::get('/', [LeaveController::class, 'index'])->middleware('permission:leave.view|leave.apply|leave.approve')->name('index');
+                Route::post('/', [LeaveController::class, 'store'])->middleware(['permission:leave.apply|leave.approve', 'api.idempotent', 'throttle:30,1'])->name('store');
+                Route::post('/{leave}/decide', [LeaveController::class, 'decide'])->middleware('permission:leave.approve')->whereNumber('leave')->name('decide');
+                Route::post('/{leave}/cancel', [LeaveController::class, 'cancel'])->middleware('permission:leave.apply|leave.approve')->whereNumber('leave')->name('cancel');
+            });
+            Route::middleware('module:events')->prefix('events')->name('events.')->group(function () {
+                Route::get('/', [EventController::class, 'index'])->middleware('permission:events.view|events.create')->name('index');
+                Route::post('/', [EventController::class, 'store'])->middleware(['permission:events.create', 'api.idempotent'])->name('store');
+                Route::delete('/{event}', [EventController::class, 'destroy'])->middleware('permission:events.delete')->whereNumber('event')->name('destroy');
+            });
+            Route::middleware('module:library')->prefix('library')->name('library.')->group(function () {
+                Route::get('/', [LibraryController::class, 'index'])->middleware('permission:library.view|library.issue')->name('index');
+                Route::get('/borrowers', [LibraryController::class, 'borrowers'])->middleware('permission:library.issue')->name('borrowers');
+                Route::post('/issues', [LibraryController::class, 'issue'])->middleware(['permission:library.issue', 'api.idempotent'])->name('issue');
+                Route::post('/issues/{issue}/return', [LibraryController::class, 'return'])->middleware(['permission:library.issue', 'api.idempotent'])->whereNumber('issue')->name('return');
+            });
+            // Owner / admin: classes, exams and reports (same pages as the website, answered as JSON).
+            Route::get('/admin/classes', [ClassController::class, 'index'])->middleware('permission:classes.view')->name('admin.classes');
+            Route::middleware('module:exams')->group(function () {
+                $any = 'permission:exams.view|marks.enter|marks.enter_all|results.calculate|report_cards.print';
+                Route::get('/admin/exams', [ExamController::class, 'index'])->middleware($any)->name('admin.exams');
+                Route::get('/admin/exams/{exam}', [ExamController::class, 'show'])->middleware($any)->whereNumber('exam')->name('admin.exams.show');
+            });
+            Route::get('/admin/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|leave.view|messages.send|messages.bulk|library.view|library.issue|inventory.view')->name('admin.reports');
+            Route::get('/admin/reports/{report}', [ReportController::class, 'show'])->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|leave.view|messages.send|messages.bulk|library.view|library.issue|inventory.view')->where('report', '[a-z-]{3,40}')->name('admin.reports.show');
+            Route::get('/admin/certificates', [CertificateController::class, 'index'])->middleware(['module:certificates', 'permission:certificates.view|certificates.create'])->name('admin.certificates');
+            Route::get('/admin/inventory', [InventoryController::class, 'index'])->middleware(['module:inventory', 'permission:inventory.view'])->name('admin.inventory');
         });
     });
 });

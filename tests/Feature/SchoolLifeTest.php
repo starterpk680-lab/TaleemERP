@@ -195,4 +195,40 @@ class SchoolLifeTest extends TestCase
         $this->get('/app/other/library')->assertOk()->assertInertia(fn (Assert $a) => $a->has('books.data', 0));
         $this->postJson('/app/other/certificates/fill', ['template_id' => 1, 'student_id' => $this->students['Ahmed']])->assertNotFound();
     }
+
+    /** Phase 9: the app shows the same library, calendar, certificates and inventory as the website; families see only their own. */
+    public function test_library_calendar_certificates_and_inventory_in_the_app(): void
+    {
+        $this->post($this->url('library/books'), ['title' => 'Umro Ayyar', 'author' => 'Ishtiaq Ahmed', 'copies' => 2])->assertSessionHasNoErrors();
+        $book = $this->inTenant(fn () => LibraryBook::query()->withoutGlobalScope('branch')->firstOrFail());
+        $this->post($this->url('calendar'), ['title' => 'Quaid Day', 'type' => 'holiday', 'starts_on' => '2026-12-25', 'ends_on' => '2026-12-25', 'audience' => 'everyone'])->assertSessionHasNoErrors();
+        $this->post($this->url('calendar'), ['title' => 'Staff meeting', 'type' => 'meeting', 'starts_on' => '2026-12-14', 'ends_on' => '2026-12-14', 'audience' => 'staff'])->assertSessionHasNoErrors();
+        $this->post($this->url('calendar'), ['title' => 'Parents day', 'type' => 'ptm', 'starts_on' => '2026-12-19', 'ends_on' => '2026-12-19', 'audience' => 'parents'])->assertSessionHasNoErrors();
+
+        $owner = $this->owner->createToken('phone')->plainTextToken;
+        $as = function (string $t) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->flushHeaders()->withToken($t);
+        };
+        // The library desk issues a book from the app.
+        $as($owner)->withHeader('Idempotency-Key', 'lib-issue-0001')->postJson('/api/v1/library/issues', ['book_id' => $book->id, 'borrower_type' => 'student', 'borrower_id' => $this->students['Ahmed'], 'issued_on' => '2026-12-01', 'due_on' => '2026-12-08'])
+            ->assertCreated()->assertJsonPath('message', '“Umro Ayyar” issued.');
+        $as($owner)->getJson('/api/v1/library')->assertOk()->assertJsonPath('stats.out', 1)->assertJsonPath('books.data.0.available', 1);
+        $as($owner)->getJson('/api/v1/events?month=2026-12')->assertOk()->assertJsonCount(3, 'events');
+        $as($owner)->getJson('/api/v1/admin/certificates')->assertOk()->assertJsonStructure(['templates', 'issued' => ['data']]);
+        $as($owner)->getJson('/api/v1/admin/inventory')->assertOk()->assertJsonStructure(['items', 'lowCount']);
+
+        // Ahmed's father: his son's book (overdue) and the family calendar (no staff meeting).
+        $g = $this->inTenant(fn () => Student::query()->withoutGlobalScope('branch')->with('guardians')->findOrFail($this->students['Ahmed'])->primaryGuardian());
+        $this->actingAs($this->owner)->post($this->url("students/{$this->students['Ahmed']}/guardians/{$g->id}/login"))->assertSessionHasNoErrors();
+        $parent = User::query()->findOrFail($this->inTenant(fn () => Guardian::query()->findOrFail($g->id)->user_id));
+        $pt = $parent->createToken('phone')->plainTextToken;
+        $as($pt)->getJson("/api/v1/portal/children/{$this->students['Ahmed']}/library")->assertOk()->assertJsonPath('data.0.title', 'Umro Ayyar')->assertJsonPath('data.0.overdue', true);
+        $as($pt)->getJson("/api/v1/portal/children/{$this->students['Sana']}/library")->assertNotFound();
+        $titles = array_column($as($pt)->getJson('/api/v1/portal/events?month=2026-12')->assertOk()->json('events'), 'title');
+        $this->assertSame(['Parents day', 'Quaid Day'], $titles);
+        $as($pt)->getJson('/api/v1/library')->assertForbidden();
+        $as($pt)->getJson('/api/v1/leave')->assertForbidden();
+    }
 }

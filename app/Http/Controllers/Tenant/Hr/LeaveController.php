@@ -11,10 +11,10 @@ use App\Models\Hr\LeaveType;
 use App\Models\Hr\Payslip;
 use App\Modules\Hr\LeaveService;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /**
@@ -25,7 +25,7 @@ class LeaveController extends Controller
 {
     public function __construct(private TenantContext $tenant, private LeaveService $leave) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         LeaveType::ensureDefaults();
         $u = $request->user();
@@ -42,7 +42,7 @@ class LeaveController extends Controller
             ->with(['employee:id,name,employee_no,designation', 'type:id,name,is_paid', 'decider:id,name', 'applicant:id,name'])
             ->orderByDesc('from_date')->limit(300);
 
-        return Inertia::render('tenant/hr/leave', [
+        return $this->respondPage($request, 'tenant/hr/leave', [
             'items' => $q->get()->map(fn (LeaveApplication $l) => [
                 'id' => $l->id, 'employee' => $l->employee?->only(['id', 'name', 'employee_no', 'designation']), 'type' => $l->type?->name, 'paid' => $l->type?->is_paid,
                 'from' => $l->from_date->toDateString(), 'to' => $l->to_date->toDateString(), 'days' => $l->days, 'half_day' => $l->half_day, 'reason' => $l->reason,
@@ -64,7 +64,7 @@ class LeaveController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $u = $request->user();
         $approver = $u->is_owner || $u->hasPermission('leave.approve');
@@ -85,22 +85,20 @@ class LeaveController extends Controller
         if ($approver && $request->boolean('approve_now')) {
             $this->leave->decide($application, true, 'Approved when entered', $u);
         }
-        $this->toast($application->fresh()->status === 'approved' ? 'Leave recorded and approved.' : 'Leave application sent for approval.');
 
-        return back();
+        return $this->respondDone($request, $application->fresh()->status === 'approved' ? 'Leave recorded and approved.' : 'Leave application sent for approval.', ['id' => $application->id], status: 201);
     }
 
-    public function decide(Request $request, LeaveApplication $leave): RedirectResponse
+    public function decide(Request $request, LeaveApplication $leave): RedirectResponse|JsonResponse
     {
         abort_unless(Employee::query()->whereKey($leave->employee_id)->exists(), 404);
         $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['required_if:decision,reject', 'nullable', 'string', 'max:255']], ['note.required_if' => 'Give a reason for rejecting.']);
         $this->leave->decide($leave, $data['decision'] === 'approve', $data['note'] ?? null, $request->user());
-        $this->toast($data['decision'] === 'approve' ? 'Leave approved and marked in staff attendance.' : 'Leave rejected.');
 
-        return back();
+        return $this->respondDone($request, $data['decision'] === 'approve' ? 'Leave approved and marked in staff attendance.' : 'Leave rejected.');
     }
 
-    public function cancel(Request $request, LeaveApplication $leave): RedirectResponse
+    public function cancel(Request $request, LeaveApplication $leave): RedirectResponse|JsonResponse
     {
         $u = $request->user();
         $approver = $u->is_owner || $u->hasPermission('leave.approve');
@@ -108,9 +106,8 @@ class LeaveController extends Controller
         abort_unless($approver || ($own && $leave->status === 'pending'), 403);
         abort_unless(Employee::query()->whereKey($leave->employee_id)->exists(), 404);
         $this->leave->cancel($leave, $u);
-        $this->toast('Leave cancelled.');
 
-        return back();
+        return $this->respondDone($request, 'Leave cancelled.');
     }
 
     public function saveType(Request $request, ?LeaveType $type = null): RedirectResponse

@@ -15,6 +15,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Attendance\PeriodAttendanceService;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -57,7 +58,7 @@ class PeriodAttendanceController extends Controller
         return Inertia::render('tenant/attendance/periods', $props);
     }
 
-    public function take(Request $request, Section $section, int $period): Response
+    public function take(Request $request, Section $section, int $period): Response|JsonResponse
     {
         $date = AttendanceController::date($request->query('date'));
         abort_unless($this->daily->inBranch($section), 404);
@@ -72,7 +73,7 @@ class PeriodAttendanceController extends Controller
         $entry->load(['subject:id,name', 'period' => fn ($q) => $q->withoutGlobalScope('branch')]);
         $section->load('schoolClass:id,name');
 
-        return Inertia::render('tenant/attendance/period-take', [
+        return $this->respondPage($request, 'tenant/attendance/period-take', [
             'date' => $date->toDateString(), 'today' => LocalDate::today()->toDateString(),
             'section' => ['id' => $section->id, 'label' => $section->label()],
             'period' => ['id' => $period, 'name' => $entry->period?->name, 'time' => substr((string) $entry->period?->starts_at, 0, 5).'–'.substr((string) $entry->period?->ends_at, 0, 5), 'subject' => $entry->subject?->name],
@@ -84,7 +85,7 @@ class PeriodAttendanceController extends Controller
         ]);
     }
 
-    public function store(Request $request, Section $section, int $period): RedirectResponse
+    public function store(Request $request, Section $section, int $period): RedirectResponse|JsonResponse
     {
         abort_unless($this->periods->enabled(), 422, 'Period attendance is switched off (Settings → Attendance).');
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'marks' => ['required', 'array'], 'marks.*' => ['required', Rule::in(['present', 'absent', 'late', 'leave'])]]);
@@ -94,9 +95,9 @@ class PeriodAttendanceController extends Controller
         abort_unless($entry, 404);
         abort_unless($this->periods->canMark($request->user(), $entry), 403, 'Only the teacher of this period can mark it.');
         $sheet = $this->periods->save($section, $date, $entry, $data['marks'], $request->user());
-        $this->toast("Attendance saved for {$section->label()} · ".(Period::query()->withoutGlobalScope('branch')->find($period)?->name ?? 'period')." — {$sheet->absent} absent.");
 
-        return redirect()->route('tenant.attendance.periods.index', ['date' => $date->toDateString()]);
+        return $this->respondDone($request, "Attendance saved for {$section->label()} · ".(Period::query()->withoutGlobalScope('branch')->find($period)?->name ?? 'period')." — {$sheet->absent} absent.",
+            ['absent' => $sheet->absent], redirect()->route('tenant.attendance.periods.index', ['date' => $date->toDateString()]));
     }
 
     /** Students × periods for one section and day, with the daily register next to it. */

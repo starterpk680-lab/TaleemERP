@@ -17,7 +17,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Library: catalogue, issue to students/staff, returns with late fine. */
@@ -32,7 +31,7 @@ class LibraryController extends Controller
         return ['loan_days' => (int) ($s['loan_days'] ?? 14), 'fine_per_day' => (float) ($s['fine_per_day'] ?? 0), 'max_books' => (int) ($s['max_books'] ?? 2)];
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $u = $request->user();
         $search = trim((string) $request->query('search'));
@@ -44,7 +43,7 @@ class LibraryController extends Controller
         $open = LibraryIssue::query()->whereIn('book_id', $bookIds)->whereNull('returned_on')->with('book:id,title,accession_no')->orderBy('due_on')->get();
         $today = LocalDate::today();
 
-        return Inertia::render('tenant/library/index', [
+        return $this->respondPage($request, 'tenant/library/index', [
             'books' => $books->through(fn (LibraryBook $b) => ['id' => $b->id, 'accession_no' => $b->accession_no, 'title' => $b->title, 'author' => $b->author, 'isbn' => $b->isbn, 'publisher' => $b->publisher, 'category' => $b->category, 'rack' => $b->rack, 'copies' => $b->copies, 'out' => $b->open_issues_count, 'available' => max(0, $b->copies - $b->open_issues_count)]),
             'issues' => $this->issueRows($open, $today),
             'categories' => LibraryBook::query()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
@@ -104,7 +103,7 @@ class LibraryController extends Controller
         return response()->json($students->concat($staff)->values());
     }
 
-    public function issue(Request $request): RedirectResponse
+    public function issue(Request $request): RedirectResponse|JsonResponse
     {
         $rules = $this->rules();
         $data = $request->validate([
@@ -127,20 +126,18 @@ class LibraryController extends Controller
             }
             LibraryIssue::query()->create($data + ['issued_by' => $request->user()->id]);
         });
-        $this->toast("“{$book->title}” issued.");
 
-        return back();
+        return $this->respondDone($request, "“{$book->title}” issued.", status: 201);
     }
 
-    public function return(Request $request, LibraryIssue $issue): RedirectResponse
+    public function return(Request $request, LibraryIssue $issue): RedirectResponse|JsonResponse
     {
         abort_unless(LibraryBook::query()->whereKey($issue->book_id)->exists(), 404);
         abort_if($issue->returned_on !== null, 422, 'Already returned.');
         $data = $request->validate(['returned_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$issue->issued_on->toDateString()], 'fine' => ['nullable', 'numeric', 'min:0', 'max:100000']]);
         $issue->forceFill(['returned_on' => $data['returned_on'], 'fine' => $data['fine'] ?? self::fine($issue->due_on, CarbonImmutable::parse($data['returned_on']), $this->rules()['fine_per_day']), 'returned_by' => $request->user()->id])->save();
-        $this->toast('Return recorded'.($issue->fine > 0 ? ' · fine Rs '.number_format($issue->fine).'.' : '.'));
 
-        return back();
+        return $this->respondDone($request, 'Return recorded'.($issue->fine > 0 ? ' · fine Rs '.number_format($issue->fine).'.' : '.'));
     }
 
     public function saveRules(Request $request): RedirectResponse

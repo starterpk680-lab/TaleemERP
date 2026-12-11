@@ -6,18 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Extras\InventoryItem;
 use App\Models\Extras\InventoryMovement;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Inventory: items, stock in / issue / adjust, low-stock list, movement history. */
 class InventoryController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $u = $request->user();
         $search = trim((string) $request->query('search'));
@@ -29,7 +29,7 @@ class InventoryController extends Controller
         $itemId = $request->integer('item');
         $history = $itemId ? InventoryMovement::query()->whereIn('item_id', InventoryItem::query()->select('id'))->where('item_id', $itemId)->with('user:id,name')->latest('date')->latest('id')->limit(50)->get() : collect();
 
-        return Inertia::render('tenant/inventory/index', [
+        return $this->respondPage($request, 'tenant/inventory/index', [
             'items' => $items->map(fn (InventoryItem $i) => ['id' => $i->id, 'name' => $i->name, 'category' => $i->category, 'unit' => $i->unit, 'location' => $i->location, 'min_stock' => $i->min_stock, 'stock' => $i->stock, 'low' => $i->isLow()]),
             'history' => $history->map(fn (InventoryMovement $m) => ['id' => $m->id, 'type' => $m->type, 'quantity' => $m->quantity, 'unit_cost' => $m->unit_cost, 'date' => $m->date->toDateString(), 'party' => $m->party, 'note' => $m->note, 'by' => $m->user?->name]),
             'historyItem' => $itemId ?: null,

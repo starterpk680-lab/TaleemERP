@@ -10,11 +10,11 @@ use App\Models\Academics\Section;
 use App\Models\Academics\TimetableEntry;
 use App\Models\Employee;
 use App\Models\Students\StudentEnrollment;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Classes and their sections (in the active branch). */
@@ -22,11 +22,11 @@ class ClassController extends Controller
 {
     public function __construct(private TenantContext $tenant, private BranchContext $branch) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $u = $request->user();
 
-        return Inertia::render('tenant/academics/classes', [
+        return $this->respondPage($request, 'tenant/academics/classes', [
             'classes' => SchoolClass::query()->ordered()->with(['sections.classTeacher:id,name'])->get()->map(fn (SchoolClass $c) => [
                 ...$c->only(['id', 'name', 'numeric_level', 'status']),
                 'sections' => $c->sections->map(fn (Section $s) => [...$s->only(['id', 'name', 'capacity', 'room', 'class_teacher_id']), 'class_teacher' => $s->classTeacher?->name]),

@@ -9,9 +9,9 @@ use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Models\Academics\SchoolClass;
 use App\Models\Exams\Exam;
 use App\Modules\Reports\ReportCatalog;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\CSV\Writer as CsvWriter;
@@ -24,26 +24,26 @@ class ReportController extends Controller
 {
     public function __construct(private TenantContext $tenant, private ReportCatalog $catalog) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $u = $request->user();
         $list = collect(ReportCatalog::definitions())->filter(fn ($d, $k) => ReportCatalog::allowed($u, $k))
             ->map(fn ($d, $k) => ['key' => $k, 'title' => $d['title'], 'description' => $d['description'], 'group' => $d['group']])->values();
 
-        return Inertia::render('tenant/reports/index', [
+        return $this->respondPage($request, 'tenant/reports/index', [
             'groups' => collect(ReportCatalog::GROUPS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label, 'reports' => $list->where('group', $key)->values()])->filter(fn ($g) => $g['reports']->isNotEmpty())->values(),
             'canExport' => $u->is_owner || $u->hasPermission('reports.export'),
         ]);
     }
 
-    public function show(Request $request, string $report): Response
+    public function show(Request $request, string $report): Response|JsonResponse
     {
         abort_unless(ReportCatalog::allowed($request->user(), $report), 404);
         $def = ReportCatalog::definitions()[$report];
         $f = ReportCatalog::filters($request->query());
         $u = $request->user();
 
-        return Inertia::render('tenant/reports/show', [
+        return $this->respondPage($request, 'tenant/reports/show', [
             'report' => ['key' => $report, 'title' => $def['title'], 'description' => $def['description'], 'group' => ReportCatalog::GROUPS[$def['group']], 'filters' => $def['filters']],
             'filters' => $f,
             'result' => $this->catalog->run($report, $f),

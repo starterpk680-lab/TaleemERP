@@ -124,4 +124,18 @@ class AdminApiTest extends TestCase
         $this->as($user)->getJson('/api/v1/admin/dashboard')->assertForbidden();
         $this->as($user)->getJson('/api/v1/teacher/home')->assertForbidden();
     }
+
+    /** Phase 9: classes, reports and exams for the owner in the app — the same data as the website pages. */
+    public function test_owner_sees_classes_reports_and_exams_in_the_app(): void
+    {
+        $t = $this->owner->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $classes = $this->flushHeaders()->withToken($t)->getJson('/api/v1/admin/classes')->assertOk()->json('classes');
+        $this->assertNotEmpty($classes[0]['sections']);
+        $groups = $this->flushHeaders()->withToken($t)->getJson('/api/v1/admin/reports')->assertOk()->json('groups');
+        $first = $groups[0]['reports'][0]['key'];
+        $this->flushHeaders()->withToken($t)->getJson("/api/v1/admin/reports/{$first}")->assertOk()->assertJsonStructure(['report' => ['title'], 'result' => ['columns', 'rows']]);
+        $this->flushHeaders()->withToken($t)->getJson('/api/v1/admin/reports/no-such-report')->assertNotFound();
+        $this->flushHeaders()->withToken($t)->getJson('/api/v1/admin/exams')->assertOk()->assertJsonStructure(['exams', 'can']);
+    }
 }
