@@ -23,6 +23,7 @@ export type Tenant = {
     status: string;
     modules?: string[];
     attendance_mode?: 'daily' | 'period' | 'both';
+    chat?: boolean;
 };
 
 export type BranchOption = { id: number; name: string; code: string; is_main: boolean };

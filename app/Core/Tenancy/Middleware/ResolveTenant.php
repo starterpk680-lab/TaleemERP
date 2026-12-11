@@ -58,6 +58,8 @@ class ResolveTenant
             'modules' => $institution->enabledModules(),
             // daily | period | both (Settings → Attendance)
             'attendance_mode' => app(InstitutionSettings::class)->get($institution, 'attendance.mode', 'daily'),
+            // Parent ↔ teacher chat switched on (Settings → Chat)
+            'chat' => (bool) app(InstitutionSettings::class)->get($institution, 'chat.enabled', false),
         ]);
 
         return $next($request);

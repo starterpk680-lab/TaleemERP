@@ -19,6 +19,7 @@ use App\Http\Controllers\Tenant\BillingController;
 use App\Http\Controllers\Tenant\BranchController;
 use App\Http\Controllers\Tenant\BranchSwitchController;
 use App\Http\Controllers\Tenant\BrandingController as TenantBrandingController;
+use App\Http\Controllers\Tenant\Communication\ChatController;
 use App\Http\Controllers\Tenant\Communication\MessageController;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Http\Controllers\Tenant\Communication\NotificationController;
@@ -89,8 +90,20 @@ Route::middleware('tenant')->group(function () {
                 Route::get('/fees', [PortalController::class, 'fees'])->name('fees');
                 Route::get('/receipts/{group}', [PortalController::class, 'receipt'])->where('group', '[A-Za-z0-9-]{1,60}')->middleware('throttle:30,1')->name('receipt');
                 Route::get('/notices', [PortalController::class, 'notices'])->name('notices');
+                Route::get('/chat', [ChatController::class, 'portalPage'])->middleware('chat.on')->name('chat');
                 Route::get('/profile', [PortalController::class, 'profile'])->name('profile');
             });
+        });
+
+        // Parent ↔ teacher chat (website). Same JSON as the app; the service checks who may see and write.
+        Route::middleware(['chat.on', 'permission:chat.use|chat.monitor|portal.access'])->prefix('chat')->name('chat.')->group(function () {
+            Route::get('/', [ChatController::class, 'page'])->middleware('permission:chat.use|chat.monitor')->name('index');
+            Route::get('/threads', [ChatController::class, 'threads'])->middleware('throttle:120,1')->name('threads');
+            Route::get('/contacts', [ChatController::class, 'contacts'])->middleware('throttle:60,1')->name('contacts');
+            Route::post('/threads', [ChatController::class, 'start'])->middleware('throttle:30,1')->name('start');
+            Route::get('/threads/{thread}', [ChatController::class, 'show'])->middleware('throttle:240,1')->whereNumber('thread')->name('show');
+            Route::post('/threads/{thread}/messages', [ChatController::class, 'send'])->middleware('throttle:30,1')->whereNumber('thread')->name('send');
+            Route::post('/threads/{thread}/read', [ChatController::class, 'read'])->middleware('throttle:120,1')->whereNumber('thread')->name('read');
         });
 
         // Billing stays reachable in grace / locked / suspended states (see SubscriptionGate).

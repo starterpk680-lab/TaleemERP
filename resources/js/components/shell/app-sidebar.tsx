@@ -36,7 +36,7 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
             ...g,
             items: g.items
                 .map((i) => ({ ...i, locked: Boolean(i.module && props.tenant && !modules.includes(i.module)) }))
-                .filter((i) => (i.locked ? showLocked : (!i.can || can(i.can))) && (!i.periodMode || (props.tenant?.attendance_mode ?? 'daily') !== 'daily')),
+                .filter((i) => (i.locked ? showLocked : (!i.can || can(i.can))) && (!i.periodMode || (props.tenant?.attendance_mode ?? 'daily') !== 'daily') && (!i.chat || Boolean(props.tenant?.chat)) && (!i.parentOnly || props.auth.user?.user_type === 'parent')),
         }))
         .filter((g) => g.items.length > 0);
     // A more specific item (e.g. “New admission”) wins over a prefix match (“All students”).

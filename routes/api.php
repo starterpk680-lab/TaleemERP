@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\Api\V1\TeacherController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
+use App\Http\Controllers\Tenant\Communication\ChatController;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Http\Controllers\Tenant\Extras\DiaryController;
 use App\Http\Controllers\Tenant\Extras\HomeworkController;
@@ -74,6 +75,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             });
 
             // Owner / admin app.
+            // Parent ↔ teacher chat (only while the school has it switched on).
+            Route::middleware('chat.on')->prefix('chat')->name('chat.')->group(function () {
+                Route::get('/threads', [ChatController::class, 'threads'])->name('threads');
+                Route::get('/contacts', [ChatController::class, 'contacts'])->name('contacts');
+                Route::post('/threads', [ChatController::class, 'start'])->middleware('throttle:30,1')->name('start');
+                Route::get('/threads/{thread}', [ChatController::class, 'show'])->whereNumber('thread')->name('show');
+                Route::post('/threads/{thread}/messages', [ChatController::class, 'send'])->middleware(['api.idempotent', 'throttle:30,1'])->whereNumber('thread')->name('send');
+                Route::post('/threads/{thread}/read', [ChatController::class, 'read'])->whereNumber('thread')->name('read');
+            });
+
             Route::prefix('admin')->name('admin.')->group(function () {
                 Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
                 Route::get('/students', [AdminController::class, 'students'])->middleware('permission:students.view')->name('students');

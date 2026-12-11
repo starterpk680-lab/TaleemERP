@@ -137,6 +137,8 @@ class PermissionRegistry
                 'messages.bulk' => 'Send bulk messages',
                 'templates.edit' => 'Edit message templates',
                 'providers.edit' => 'Configure SMS providers',
+                'chat.use' => 'Chat with parents of own classes',
+                'chat.monitor' => 'Read all parent–teacher chats',
                 ...self::crud('notices', 'notices'),
             ],
             'homework' => [...self::crud('homework', 'homework'), 'homework.all' => 'Manage homework of all classes'],

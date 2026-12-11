@@ -13,6 +13,10 @@ export type NavItem = {
     module?: string;
     /** Only shown when the school takes period-wise attendance (Settings → Attendance). */
     periodMode?: boolean;
+    /** Only shown when the school has parent–teacher chat switched on (Settings → Chat). */
+    chat?: boolean;
+    /** Portal: parents only (not students). */
+    parentOnly?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -116,6 +120,7 @@ export function tenantNav(slug: string): NavGroup[] {
         {
             label: 'Communication',
             items: [
+                { title: 'Parent chat', href: t('chat'), icon: MessagesSquare, can: ['chat.use', 'chat.monitor'], chat: true },
                 { title: 'Notices', href: t('notices'), icon: Megaphone, can: ['notices.view', 'notices.create', 'notices.edit'], module: 'communication' },
                 { title: 'Send messages', href: t('communication/compose'), icon: Send, can: ['messages.bulk'], module: 'communication' },
                 { title: 'Outbox', href: t('communication/outbox'), icon: Inbox, can: ['messages.send', 'messages.bulk'], module: 'communication', prefix: true },
@@ -178,6 +183,7 @@ export function portalNav(slug: string): NavGroup[] {
                 { title: 'Results', href: p('results'), icon: Award, module: 'exams' },
                 { title: 'Fees', href: p('fees'), icon: Wallet, module: 'fees' },
                 { title: 'Notices', href: p('notices'), icon: Megaphone, module: 'communication' },
+                { title: 'Messages', href: p('chat'), icon: MessagesSquare, chat: true, parentOnly: true },
                 { title: 'Profile', href: p('profile'), icon: IdCard },
             ],
         },

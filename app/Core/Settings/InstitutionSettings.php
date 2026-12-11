@@ -66,6 +66,15 @@ class InstitutionSettings
                 'day_basis' => 'month_days',   // month_days | working_days | thirty
                 'late_as_absent' => 0,         // every N late marks = 1 day's deduction (0 = off)
             ],
+            'chat' => [
+                'enabled' => false,           // off: nobody can see or send chats (history stays stored, hidden)
+                'parent_scope' => 'all',      // all = class teacher + subject teachers · class_teacher = class teacher only
+                'parents_can_start' => true,  // false: only teachers start a chat, parents reply
+                'admin_can_read' => true,     // owner/principal can read every chat (everyone is told)
+                'quiet_hours' => true,        // no phone buzz at night; messages still arrive
+                'quiet_from' => '21:00',
+                'quiet_to' => '07:00',
+            ],
             'reminders' => [
                 'evening' => true,            // homework due tomorrow, to parents/students
                 'evening_time' => '20:00',
@@ -134,6 +143,15 @@ class InstitutionSettings
                 'deduct_on' => ['required', 'in:basic,gross'],
                 'day_basis' => ['required', 'in:month_days,working_days,thirty'],
                 'late_as_absent' => ['required', 'integer', 'between:0,10'],
+            ],
+            'chat' => [
+                'enabled' => ['boolean'],
+                'parent_scope' => ['required', 'in:all,class_teacher'],
+                'parents_can_start' => ['boolean'],
+                'admin_can_read' => ['boolean'],
+                'quiet_hours' => ['boolean'],
+                'quiet_from' => ['required', 'date_format:H:i'],
+                'quiet_to' => ['required', 'date_format:H:i'],
             ],
             'reminders' => [
                 'evening' => ['boolean'],

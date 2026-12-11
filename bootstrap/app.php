@@ -11,6 +11,7 @@ use App\Http\Middleware\Api\ApiSubscription;
 use App\Http\Middleware\Api\ApiTenant;
 use App\Http\Middleware\Api\GatewayPhone;
 use App\Http\Middleware\Api\Idempotent;
+use App\Http\Middleware\ChatEnabled;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use App\Http\Middleware\EnsurePasswordIsFresh;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -84,6 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.subscription' => ApiSubscription::class,
             'api.idempotent' => Idempotent::class,
             'api.gateway' => GatewayPhone::class,
+            'chat.on' => ChatEnabled::class,
             'active' => EnsureUserIsActive::class,
             'platform' => EnsurePlatformAdmin::class,
             'tenant' => ResolveTenant::class,

@@ -10,6 +10,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Students\Student;
 use App\Models\User;
+use App\Modules\Communication\ChatService;
 use App\Modules\Portal\PortalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -69,6 +70,13 @@ class MeController extends Controller
             ],
             'subscription' => $subscriptions->stateFor($school)->toArray(),
             'preferences' => $user->preferenceValues(),
+            // Parent ↔ teacher chat: shown in the app only while the school has it on and this person may use it.
+            'chat' => (function () use ($user) {
+                $chat = app(ChatService::class);
+                $on = $chat->enabled() && $chat->canUse($user);
+
+                return ['enabled' => $on, 'can_monitor' => $on && $chat->canMonitor($user), 'unread' => $on ? $chat->unreadTotal($user) : 0];
+            })(),
             'reminders' => collect($settings->all($school)['reminders'])->only(['evening', 'evening_time', 'morning', 'morning_time']),
             // Whether this school's server can send instant phone notifications at all.
             'push' => ['available' => app(PushService::class)->configured(), 'registered' => filled($user->currentAccessToken()?->getAttribute('push_token'))],
