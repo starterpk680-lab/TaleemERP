@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 11 — Apps from the website, self-update, layout fixes (11 Dec 2026)
+
+- **/download page:** both Android apps (TaleemERP and TaleemERP SMS) with version, size, date, a QR code and simple install steps. It says "not available yet" until files are uploaded. The login page links to it.
+- **App version check** `/api/v1/app/latest?app=main|sms`: the apps read it to update themselves. Releases are the `.apk` + `.json` files in `public_html/downloads/`, made by the app build.
+- SMS settings and the phone-camera QR help page link to the download page when the SMS app is uploaded (`SMS_APP_URL` still works).
+- **Wide screens** (big monitors or a zoomed-out browser): the student and user forms show their sections in two columns, and attendance registers show two students per row.
+- **Phones:** fixed fields running off the screen on Registration, the student form's guardian button, the Calendar, the login page, and 10 pages with the same grid pattern.
+
 ## Phase 10 — Speed, waiting list (11 Dec 2026)
 
 - **Sign-in, sign-out and saving no longer wait for the audit log:** audit entries are written after the page is sent. System status gets an **Audit log database** check (connect time, last failure), and **Slow pages** now names the slowest query.
