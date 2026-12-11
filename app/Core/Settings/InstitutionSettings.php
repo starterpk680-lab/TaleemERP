@@ -66,6 +66,13 @@ class InstitutionSettings
                 'day_basis' => 'month_days',   // month_days | working_days | thirty
                 'late_as_absent' => 0,         // every N late marks = 1 day's deduction (0 = off)
             ],
+            'reminders' => [
+                'evening' => true,            // homework due tomorrow, to parents/students
+                'evening_time' => '20:00',
+                'morning' => true,            // homework due today
+                'morning_time' => '06:00',
+                'teachers' => true,           // evening: hand-ins waiting to be checked
+            ],
             'notifications' => [
                 'sms_enabled' => false,
                 'whatsapp_enabled' => false,
@@ -127,6 +134,13 @@ class InstitutionSettings
                 'deduct_on' => ['required', 'in:basic,gross'],
                 'day_basis' => ['required', 'in:month_days,working_days,thirty'],
                 'late_as_absent' => ['required', 'integer', 'between:0,10'],
+            ],
+            'reminders' => [
+                'evening' => ['boolean'],
+                'evening_time' => ['required', 'date_format:H:i', 'after_or_equal:15:00', 'before_or_equal:23:00'],
+                'morning' => ['boolean'],
+                'morning_time' => ['required', 'date_format:H:i', 'after_or_equal:04:00', 'before_or_equal:09:00'],
+                'teachers' => ['boolean'],
             ],
             'notifications' => [
                 'sms_enabled' => ['boolean'],

@@ -22,6 +22,7 @@ type Settings = {
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both' };
+    reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur' };
 };
 type Props = {
@@ -30,6 +31,7 @@ type Props = {
     types: Record<string, string>;
     days: Record<string, string>;
     canEdit: boolean;
+    reminderRuns: { kind: 'evening' | 'morning'; for_date: string; sent: number; ran_at: string | null }[];
 };
 
 type GroupForm<T> = { data: T; setData: <F extends keyof T>(key: F, value: T[F]) => void; errors: Record<string, string>; processing: boolean; put: (url: string, options?: object) => void };
@@ -56,7 +58,7 @@ function Save({ processing, canEdit }: { processing: boolean; canEdit: boolean }
     return canEdit ? <div className="flex justify-end pt-2"><Button type="submit" loading={processing}>Save</Button></div> : null;
 }
 
-export default function InstitutionSettings({ profile, settings, types, days, canEdit }: Props) {
+export default function InstitutionSettings({ profile, settings, types, days, canEdit, reminderRuns = [] }: Props) {
     useBreadcrumbs([{ title: 'Institution' }, { title: 'Settings' }]);
     const { tenant } = usePage().props;
     const slug = tenant?.slug ?? profile.slug;
@@ -70,6 +72,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
     const grading = useGroup(slug, 'grading', settings.grading);
     const attendance = useGroup(slug, 'attendance', settings.attendance);
     const notifications = useGroup(slug, 'notifications', settings.notifications);
+    const reminders = useGroup(slug, 'reminders', settings.reminders);
     const err = (f: { errors: Record<string, string> }, k: string) => f.errors[k];
 
     return (
@@ -266,7 +269,30 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                         </SectionCard>
                     </TabsContent>
 
-                    <TabsContent value="notifications">
+                    <TabsContent value="notifications" className="space-y-6">
+                        <SectionCard title="Homework reminders" description="Sent to the TaleemERP app (and the bell on the website). Free — no SMS. Only unfinished homework is mentioned, and nothing is sent when there is none or the next day is not a working day.">
+                            <form onSubmit={reminders.submit} className="grid gap-3" noValidate>
+                                <div className="grid gap-3 sm:grid-cols-[1fr_9rem] sm:items-center">
+                                    <Toggle disabled={!canEdit} label="Evening reminder" hint="Parents and students: homework due tomorrow, and work returned for correction." checked={reminders.form.data.evening} onChange={(v) => reminders.form.setData('evening', v)} />
+                                    <FormField label="Time" htmlFor="r_et" error={err(reminders.form, 'evening_time')}><Input id="r_et" type="time" min="15:00" max="23:00" disabled={!canEdit || !reminders.form.data.evening} value={reminders.form.data.evening_time} onChange={(e) => reminders.form.setData('evening_time', e.target.value)} /></FormField>
+                                </div>
+                                <div className="grid gap-3 sm:grid-cols-[1fr_9rem] sm:items-center">
+                                    <Toggle disabled={!canEdit} label="Morning reminder" hint="Homework due today that is not handed in yet." checked={reminders.form.data.morning} onChange={(v) => reminders.form.setData('morning', v)} />
+                                    <FormField label="Time" htmlFor="r_mt" error={err(reminders.form, 'morning_time')}><Input id="r_mt" type="time" min="04:00" max="09:00" disabled={!canEdit || !reminders.form.data.morning} value={reminders.form.data.morning_time} onChange={(e) => reminders.form.setData('morning_time', e.target.value)} /></FormField>
+                                </div>
+                                <Toggle disabled={!canEdit} label="Remind teachers to check hand-ins" hint="With the evening reminder: how many handed-in homework are waiting for them." checked={reminders.form.data.teachers} onChange={(v) => reminders.form.setData('teachers', v)} />
+                                <p className="text-xs text-muted-foreground">Times are Pakistan time. Each parent can switch reminders off in their own account or app.</p>
+                                {reminderRuns.length > 0 && (
+                                    <div className="rounded-lg border p-3 text-small">
+                                        <p className="mb-1 font-medium">Recent reminders</p>
+                                        <ul className="space-y-0.5 text-muted-foreground">
+                                            {reminderRuns.map((r) => <li key={`${r.kind}-${r.for_date}`}>{r.kind === 'evening' ? 'Evening' : 'Morning'} · homework due {r.for_date} · {r.sent} {r.sent === 1 ? 'person' : 'people'}</li>)}
+                                        </ul>
+                                    </div>
+                                )}
+                                <Save processing={reminders.form.processing} canEdit={canEdit} />
+                            </form>
+                        </SectionCard>
                         <SectionCard title="Notifications" description="Automatic SMS go out only when SMS is switched on here and a gateway works in Communication → SMS settings. Texts come from Communication → Message templates.">
                             <form onSubmit={notifications.submit} className="grid gap-3" noValidate>
                                 <Toggle disabled={!canEdit} label="SMS messages" hint="Fee reminders, absence alerts and notices by SMS." checked={notifications.form.data.sms_enabled} onChange={(v) => notifications.form.setData('sms_enabled', v)} />
