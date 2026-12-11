@@ -44,7 +44,7 @@ export default function Templates({ templates, placeholders }: { templates: T[];
             <Head title="Message templates" />
             <div className="space-y-6">
                 <PageHeader title="Message templates" description="Ready-made English and Urdu texts for SMS and WhatsApp. Built-in templates are used by automatic messages (absence alerts, fee reminders)." actions={<Button onClick={() => setEditing('new')}><Plus /> New template</Button>} />
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
                     {templates.map((t) => (
                         <div key={t.id} className="rounded-lg border bg-card p-4">
                             <div className="flex items-start justify-between gap-2">

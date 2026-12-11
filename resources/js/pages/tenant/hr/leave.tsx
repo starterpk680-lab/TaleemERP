@@ -50,7 +50,7 @@ export default function Leave({ items, filters, pendingCount, types, employees, 
                     actions={<div className="flex gap-2">{can.types && <Button variant="outline" onClick={() => setTypesOpen(true)}><Settings2 /> Leave types</Button>}{(can.apply || can.approve) && <Button onClick={() => setApplying(true)}><Plus /> {can.approve ? 'Add leave' : 'Apply for leave'}</Button>}</div>} />
 
                 {me && (
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
                         <SectionCard title={`My balance · ${filters.year}`}>
                             <ul className="divide-y text-small">{me.balance.map((b) => <li key={b.type} className="flex justify-between py-2"><span>{b.type}{!b.paid && <span className="text-muted-foreground"> (unpaid)</span>}</span><span className="tabular-nums">{b.allowed > 0 ? <><b>{b.remaining}</b> of {b.allowed} left</> : `${b.used} used`}{b.pending > 0 ? <span className="text-muted-foreground"> · {b.pending} pending</span> : null}</span></li>)}</ul>
                         </SectionCard>

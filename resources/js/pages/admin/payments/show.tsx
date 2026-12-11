@@ -62,7 +62,7 @@ export default function PaymentShow({ payment: p, subscription: s }: Props) {
                     }
                 />
 
-                <div className="grid gap-6 lg:grid-cols-5">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-5">
                     <SectionCard title="Receipt" className="lg:col-span-3">
                         {!p.receipt ? (
                             <p className="text-muted-foreground">No receipt attached.</p>

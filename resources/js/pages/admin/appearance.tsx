@@ -154,7 +154,7 @@ export default function Appearance({ tokens: saved, defaults, draft, previewing,
                 )}
                 {dirty && !previewing && <p className="text-small text-warning">You have unsaved changes.</p>}
 
-                <div className="grid gap-6 xl:grid-cols-[440px_1fr]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[440px_1fr]">
                     <div className="surface-card min-w-0 p-4 sm:p-5">
                         <Tabs defaultValue="typography">
                             <TabsList className="h-auto w-full flex-wrap justify-start">

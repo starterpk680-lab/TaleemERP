@@ -78,7 +78,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     </Check>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
                     <SectionCard title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time). Download a copy regularly and keep it off the server.">
                         {backups.length === 0 ? (
                             <p className="text-sm text-muted-foreground">No backups yet. Use “Back up now” or wait for the nightly run.</p>

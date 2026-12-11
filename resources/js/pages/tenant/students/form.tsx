@@ -162,7 +162,7 @@ export default function StudentForm({ student, session, classes, feeHeads, class
     return (
         <>
             <Head title={editing ? `Edit ${student.name}` : 'New admission'} />
-            <form onSubmit={(e) => submit(e)} className="mx-auto max-w-4xl space-y-6" noValidate>
+            <form onSubmit={(e) => submit(e)} className="form-columns mx-auto max-w-4xl space-y-6" noValidate>
                 <PageHeader
                     title={editing ? `Edit ${student.name}` : 'New admission'}
                     description={editing ? `Admission no. ${student.admission_no}. Class, fees and status are changed from the profile.` : session ? `Admitting into session ${session.name}. Fields marked * are required.` : undefined}
@@ -230,7 +230,7 @@ export default function StudentForm({ student, session, classes, feeHeads, class
                                 </div>
                             </div>
                         ) : (
-                            <Button type="button" variant="outline" size="sm" onClick={() => setHasGuardian(true)}>+ Add a guardian (someone other than the parents)</Button>
+                            <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 py-1.5 text-left whitespace-normal" onClick={() => setHasGuardian(true)}>+ Add a guardian (someone other than the parents)</Button>
                         )}
                         <FormField label="Main contact for school messages" htmlFor="primary" error={err.primary_contact}>
                             <NativeSelect id="primary" value={data.primary_contact} onChange={(e) => setData('primary_contact', e.target.value)} className="sm:w-64">

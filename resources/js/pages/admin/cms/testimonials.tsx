@@ -58,7 +58,7 @@ export default function Testimonials({ items }: { items: Item[] }) {
                 {items.length === 0 ? (
                     <EmptyState icon={Quote} title="No testimonials yet" description="When institutions share feedback you can publish, add it here." action={<Button onClick={() => open('new')}><Plus /> Add testimonial</Button>} />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {items.map((t) => (
                             <figure key={t.id} className={`surface-card flex flex-col p-5 ${t.is_visible ? '' : 'opacity-60'}`}>
                                 {t.rating && <div className="flex gap-0.5 text-accent">{Array.from({ length: 5 }, (_, i) => <Star key={i} className={`size-4 ${i < t.rating! ? 'fill-current' : 'opacity-30'}`} />)}</div>}

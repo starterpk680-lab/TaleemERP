@@ -80,7 +80,7 @@ export default function Collect({ student, family, guardian, methods, today, rec
                 {!student ? (
                     <EmptyState icon={HandCoins} title="Search for a student" description="Type a name, admission number, father’s name or a parent’s mobile number." />
                 ) : (
-                    <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" noValidate>
+                    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" noValidate>
                         <div className="space-y-4">
                             {family.length > 1 && <p className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-small text-primary"><Users className="size-4" /> Family of {family.length} children{guardian ? ` · ${guardian.name}` : ''}</p>}
                             {err.lines && <Alert variant="destructive"><AlertDescription>{err.lines}</AlertDescription></Alert>}

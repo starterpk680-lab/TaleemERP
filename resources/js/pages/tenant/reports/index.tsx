@@ -16,7 +16,7 @@ export default function ReportsIndex({ groups }: Props) {
             <div className="space-y-6">
                 <PageHeader title="Reports" description="Every report in one place. Each one has filters, a table or chart view, and print, PDF, Excel and CSV downloads." />
                 {groups.length === 0 ? <EmptyState icon={BarChart3} title="No reports for your role" /> : (
-                    <div className="grid gap-6 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
                         {groups.map((g) => (
                             <section key={g.key} className="rounded-xl border bg-card">
                                 <h2 className="border-b px-4 py-3 font-semibold">{g.label}</h2>

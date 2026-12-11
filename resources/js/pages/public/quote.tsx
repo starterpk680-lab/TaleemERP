@@ -39,7 +39,7 @@ export default function Quote({ plans, types, selectedPlan }: { plans: Plan[]; t
                 <p className="mt-3 text-muted-foreground">Pricing depends on your number of students and campuses. Choose a plan and we'll contact you with a quote for your institution.</p>
             </div>
 
-            <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1fr_1.1fr]" noValidate>
+            <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[1fr_1.1fr]" noValidate>
                 <input type="text" name="website" value={form.data.website} onChange={(e) => form.setData('website', e.target.value)} className="hidden" tabIndex={-1} autoComplete="off" aria-hidden />
                 <div className="grid content-start gap-3">
                     {plans.map((p) => {

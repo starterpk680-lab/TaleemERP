@@ -33,7 +33,7 @@ export default function PeriodTake(p: Props) {
     return (
         <>
             <Head title={`${p.section.label} · ${p.period.name}`} />
-            <form onSubmit={save} className="mx-auto max-w-3xl space-y-4 pb-24" noValidate>
+            <form onSubmit={save} className="register-wide mx-auto max-w-3xl space-y-4 pb-24" noValidate>
                 <div className="flex items-center gap-2">
                     <Button variant="ghost" size="icon" asChild><Link href={`${base}?date=${p.date}`} aria-label="Back"><ArrowLeft /></Link></Button>
                     <div>
@@ -45,7 +45,7 @@ export default function PeriodTake(p: Props) {
                 {p.students.some((s) => s.daily) && !p.sheet && <Alert><Info /><AlertDescription>Students marked absent or on leave in today’s register are already set. Everyone else starts as present — tap anyone who is not in class.</AlertDescription></Alert>}
                 {!p.canMark && <Alert><AlertDescription>Only the teacher of this period can mark it{p.date !== p.today ? ', and only on the same day' : ''}.</AlertDescription></Alert>}
                 {(err.marks || err.date) && <Alert variant="destructive"><AlertDescription>{err.marks ?? err.date}</AlertDescription></Alert>}
-                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                <ul className="register-list divide-y overflow-hidden rounded-xl border bg-card">
                     {p.students.map((s) => (
                         <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                             <span className="min-w-0 text-small"><span className="mr-2 text-muted-foreground tabular-nums">{s.roll_no ?? '—'}</span><span className="font-medium">{s.name}</span>{s.daily && s.daily !== 'present' && <span className="ml-2 text-xs text-muted-foreground">(register: {STATUS_STYLE[s.daily]?.label.toLowerCase()})</span>}</span>

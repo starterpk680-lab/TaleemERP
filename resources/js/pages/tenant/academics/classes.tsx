@@ -77,7 +77,7 @@ export default function Classes({ classes, teachers, branch, can }: { classes: K
                 {classes.length === 0 ? (
                     <EmptyState icon={School} title="No classes yet" description="Add your classes — for example Playgroup to Class 10 — with their sections." action={can.create && <Button onClick={() => openClass('new')}><Plus /> Add class</Button>} />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {classes.map((k) => (
                             <article key={k.id} className="surface-card flex flex-col p-4">
                                 <div className="flex items-start gap-2">

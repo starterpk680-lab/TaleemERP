@@ -36,7 +36,7 @@ export default function StaffAttendance({ date, today, workingDay, staff, status
     return (
         <>
             <Head title="Staff attendance" />
-            <form onSubmit={save} className="mx-auto max-w-4xl space-y-4" noValidate>
+            <form onSubmit={save} className="register-wide mx-auto max-w-4xl space-y-4" noValidate>
                 <PageHeader title="Staff attendance" description={marked ? `Marked for ${formatDate(date)} — you can still correct it.` : `Not marked yet for ${formatDate(date)}.`} actions={<DateNav date={date} today={today} onChange={(d) => router.get(url, { date: d }, { preserveScroll: true })} />} />
                 {!workingDay && <Alert><TriangleAlert className="size-4" /><AlertDescription>Not a working day in Settings → School day.</AlertDescription></Alert>}
                 {(err.rows || err.date) && <Alert variant="destructive"><AlertDescription>{err.rows ?? err.date}</AlertDescription></Alert>}
@@ -51,7 +51,7 @@ export default function StaffAttendance({ date, today, workingDay, staff, status
                                 <label className="ml-auto flex items-center gap-2 text-small"><Switch checked={times} onCheckedChange={setTimes} /> <Clock className="size-4 text-muted-foreground" /> Record check-in / check-out</label>
                             </div>
                         )}
-                        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                        <ul className="register-list divide-y overflow-hidden rounded-xl border bg-card">
                             {staff.map((s) => {
                                 const r = rows[s.id];
                                 return (

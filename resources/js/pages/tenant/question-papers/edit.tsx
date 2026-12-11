@@ -319,7 +319,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                     {(['edit', 'preview'] as const).map((t) => <button key={t} type="button" onClick={() => setTab(t)} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-small font-medium', tab === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>{t === 'edit' ? <><Pencil className="size-3.5" /> Edit</> : <><Eye className="size-3.5" /> Preview</>}</button>)}
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
                     <fieldset disabled={!editable} className={cn('min-w-0 space-y-4', tab === 'preview' && 'hidden lg:block')}>
                         <SectionCard title="Paper details">
                             <div className="grid gap-3 sm:grid-cols-3">

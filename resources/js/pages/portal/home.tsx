@@ -41,7 +41,7 @@ export default function PortalHome({ portal, family, summary, today, homework, n
             {family.length > 1 && (
                 <section>
                     <h2 className="mb-2 text-small font-semibold">My children ({family.length})</h2>
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
                         {family.map((c) => {
                             const q = `?child=${c.id}`;
                             const sel = c.id === portal.child?.id;
@@ -80,7 +80,7 @@ export default function PortalHome({ portal, family, summary, today, homework, n
                         {portal.modules.homework && <Tile href={t('homework')} icon={NotebookText} label="Homework due" value={homework.length} hint={homework[0] ? `next: ${formatDate(homework[0].due_on)}` : 'Nothing due'} />}
                     </div>
 
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
                         <section className="rounded-xl border bg-card p-4">
                             <h2 className="mb-3 flex items-center justify-between font-semibold"><span className="flex items-center gap-2"><CalendarDays className="size-4" /> Today’s classes</span><Link href={t('timetable')} className="text-small font-normal text-primary">Week</Link></h2>
                             {today.length === 0 ? <p className="text-small text-muted-foreground">No classes on the timetable today.</p> : (

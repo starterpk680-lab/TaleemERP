@@ -12,6 +12,7 @@ use App\Models\Communication\SmsPhone;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
+use App\Modules\Platform\Services\AppReleases;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -41,7 +42,8 @@ class SmsSettingsController extends Controller
             'drivers' => MessageProvider::DRIVERS,
             'cloudUrl' => AndroidGatewayDriver::CLOUD,
             'smsEnabled' => (bool) $settings->get($inst, 'notifications.sms_enabled', false),
-            'smsAppUrl' => config('taleem.sms_app_url'),
+            // An uploaded release (downloads/taleem-sms.apk + .json) wins; SMS_APP_URL still works.
+            'smsAppUrl' => app(AppReleases::class)->latest('sms') ? url('/download') : config('taleem.sms_app_url'),
             'pairing' => session('pairing'),
         ]);
     }

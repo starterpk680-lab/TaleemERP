@@ -26,7 +26,7 @@ export default function Branches({ campuses: branches, limit, canEdit }: { campu
             <Head title="Branches" />
             <div className="space-y-6">
                 <PageHeader title="Branches" description={`Your campuses. Use the branch switcher in the header to work in another branch. New branches are added by the TaleemERP team (plan allows ${limit.limit ?? 'unlimited'}, using ${limit.used}).`} />
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {branches.map((b) => (
                         <article key={b.id} className="surface-card flex flex-col p-5">
                             <div className="flex items-start gap-3">

@@ -91,7 +91,7 @@ export default function Compose({ classes, templates, placeholders, sms, hasFees
             <div className="space-y-6">
                 <PageHeader title="Send messages" description="SMS through your gateway, or WhatsApp click-to-send. Parents with more than one child can get a single message." actions={<Button variant="outline" asChild><Link href={`${base}/outbox`}>Outbox</Link></Button>} />
                 {!sms && <Alert><Smartphone /><AlertDescription><span>No SMS gateway is set up, so only WhatsApp click-to-send is available. <Link href={`${base}/sms-settings`} className="font-medium underline">Set up SMS</Link></span></AlertDescription></Alert>}
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
                     <div className="space-y-6">
                         <SectionCard title="1. Who">
                             <div className="flex flex-wrap gap-2">

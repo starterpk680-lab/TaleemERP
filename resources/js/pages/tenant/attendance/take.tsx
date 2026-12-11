@@ -56,7 +56,7 @@ export default function TakeAttendance(p: Props) {
     return (
         <>
             <Head title={`Attendance · ${title}`} />
-            <form onSubmit={save} className="mx-auto max-w-3xl space-y-4" noValidate>
+            <form onSubmit={save} className="register-wide mx-auto max-w-3xl space-y-4" noValidate>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="icon" asChild><Link href={`${base}?date=${p.date}`} aria-label="Back to all sections"><ArrowLeft /></Link></Button>
@@ -101,7 +101,7 @@ export default function TakeAttendance(p: Props) {
                 {p.students.length === 0 ? (
                     <SectionCard title="No students"><p className="text-small text-muted-foreground">There are no active students in this section on this date.</p></SectionCard>
                 ) : (
-                    <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                    <ul className="register-list divide-y overflow-hidden rounded-xl border bg-card">
                         {p.students.map((s) => {
                             const m = marks[s.id];
                             return (

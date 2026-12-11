@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\Api\V1\TeacherController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Tenant\Academics\ClassController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
@@ -48,6 +49,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     });
 
     // Public
+    // The apps check this to update themselves (files uploaded to public_html/downloads).
+    Route::get('/app/latest', [DownloadController::class, 'latest'])->middleware('throttle:60,1')->name('app.latest');
     Route::get('/schools', [SchoolController::class, 'search'])->middleware('throttle:30,1')->name('schools.search');
     Route::get('/schools/{slug}', [SchoolController::class, 'show'])->where('slug', '[a-z0-9][a-z0-9-]{1,58}[a-z0-9]')->middleware('throttle:30,1')->name('schools.show');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('auth.login');

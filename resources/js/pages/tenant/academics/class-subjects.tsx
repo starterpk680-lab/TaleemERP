@@ -68,7 +68,7 @@ export default function ClassSubjects({ sessions, classes, filters, rows: initia
                         </div>
                     }
                 />
-                <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[240px_1fr]">
                     <nav className="surface-card h-fit overflow-hidden p-1.5" aria-label="Classes">
                         {classes.map((c) => (
                             <button key={c.id} type="button" onClick={async () => (!dirty || (await confirm({ title: 'Discard unsaved changes?', description: `Changes to ${current?.name} are not saved yet.`, confirmText: 'Discard', tone: 'danger' }))) && go({ class: c.id })} className={cn('flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-small', c.id === filters.class ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
