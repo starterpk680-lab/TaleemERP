@@ -122,3 +122,20 @@ All under `/api/v1/teacher`, behind the same permissions and plan modules as the
 | POST | `/submissions/{id}/review` | `{action: complete/return, feedback?}` (feedback needed to return) |
 
 Writes accept `Idempotency-Key`. Errors are the website's own messages (422 with `errors`).
+
+## Endpoints (Phase 7): owner / admin app
+
+All under `/api/v1/admin`, staff only (403 for parents and students), same permissions as the website.
+
+| Method | Path | Permission | Does |
+|---|---|---|---|
+| GET | `/dashboard` | any staff | `stats`, `attendance` (sections, taken, present, absent, percent, pending), `fees` (today, month, outstanding, overdueStudents), `hand_ins_waiting`, `subscription`, `can{...}` |
+| GET | `/students?q=&class_id=&section_id=&page=` | students.view | 25 per page, `next_page`, `total`, `classes` for filters. `q` matches name, admission no, father, or the student's / a parent's phone |
+| GET | `/students/{id}` | students.view | Profile, guardians (phones), emergency contact, `attendance` this month, `fees`, `open_invoices`, latest `result` |
+| GET | `/staff?q=` | employees.view | Name, designation, phone, `today` (attendance mark if allowed) |
+| GET | `/fees` | fees.view/collect/reports | `summary`, `today` receipts, `overdue` (biggest balance first, with guardian phone) |
+| GET | `/notices` | notices.view/create/edit | Notices with `state` (live/scheduled/expired), `audiences`, `classes`, `can` |
+| POST | `/notices` | notices.create | Same fields as the website (`title, body, audience, class_ids?, publish_on, expires_on?, is_pinned?`) |
+| DELETE | `/notices/{id}` | notices.delete | |
+
+Attendance for owners uses the teacher endpoints (`/teacher/home` registers, `/teacher/attendance/{section}`), which already cover every section for them.
