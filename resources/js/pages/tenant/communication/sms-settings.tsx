@@ -41,7 +41,7 @@ function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
                     <Button size="icon" variant="ghost" aria-label="Remove phone" onClick={async () => { if (await confirm({ title: `Remove ${ph.name}?`, description: 'It stops sending for this school. You can connect it again with a new code.', tone: 'danger', confirmText: 'Remove' })) router.delete(`${base}/${ph.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
                 </div>
             </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid items-start gap-2 sm:grid-cols-2">
                 <FormField label="Send from" htmlFor={`sim_${ph.id}`}>
                     <NativeSelect id={`sim_${ph.id}`} value={ph.sim_slot === null ? '' : String(ph.sim_slot)} onChange={(e) => put({ sim_slot: e.target.value === '' ? null : Number(e.target.value) })}>
                         <option value="">Phone's default SIM</option>
