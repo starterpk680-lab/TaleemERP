@@ -20,7 +20,7 @@ class TaleemPhoneDriver implements MessageDriver
         $m = new Message(['to' => $to, 'body' => $body]);
         $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => 1, 'status' => 'queued'])->save();
 
-        return $this->onlinePhones() ? SendResult::ok('queued-'.$m->id) : SendResult::fail('Queued, but no phone is connected right now. Open the TaleemERP SMS Phone app.', true);
+        return $this->onlinePhones() ? SendResult::ok('queued-'.$m->id) : SendResult::fail('Queued, but no phone is connected right now. It is sent as soon as the phone checks in. Open the TaleemERP SMS app; if it stops when the screen is off, follow "Keep sending with the screen off" in the app.', true);
     }
 
     public function test(): string
@@ -32,8 +32,14 @@ class TaleemPhoneDriver implements MessageDriver
         $on = $phones->filter->online();
 
         return $on->isEmpty()
-            ? 'Phone not seen for a while. Check it is switched on, has internet, and the app is running.'
+            ? 'Phone not seen for a while. Check it is switched on, has internet and the app is running. If this happens when the screen is off, open the app and follow "Keep sending with the screen off" (TECNO, Infinix, Xiaomi and others stop apps to save battery).'
             : 'Connected: '.$on->pluck('name')->implode(', ').'.';
+    }
+
+    /** The phone reports results through its own app connection, never a webhook. */
+    public function parseWebhook(array $payload, array $headers, string $rawBody): ?array
+    {
+        return null;
     }
 
     private function onlinePhones(): int
