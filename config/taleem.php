@@ -7,6 +7,14 @@ return [
     */
     'timezone' => env('TALEEM_TIMEZONE', 'Asia/Karachi'),
 
+    // Phone notifications to big audiences go out in waves of this many people per minute,
+    // so a whole school does not open the app in the same second (urgent notices skip this).
+    'push_wave_per_minute' => (int) env('PUSH_WAVE_PER_MINUTE', 1000),
+
+    // Repeat app opens: answer "nothing changed" without rebuilding, and reuse a screen for 30 s.
+    'api_cache' => (bool) env('API_CACHE', true),
+    'api_cache_store' => env('API_CACHE_STORE', 'api'),
+
     'currency' => 'PKR',
 
     /*

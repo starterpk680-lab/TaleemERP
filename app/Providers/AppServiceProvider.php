@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Cache\DataVersion;
 use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -17,6 +18,7 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -36,10 +38,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(BranchContext::class);
         // Remembers which SMS phones were already woken in this request.
         $this->app->scoped(SmsPhoneWaker::class);
+        // School data version: changes on any write, so remembered app screens are never stale.
+        $this->app->scoped(DataVersion::class);
     }
 
     public function boot(): void
     {
+        DB::listen(fn (QueryExecuted $e) => app(DataVersion::class)->observe($e));
         Date::use(CarbonImmutable::class);
 
         DB::prohibitDestructiveCommands($this->app->isProduction());

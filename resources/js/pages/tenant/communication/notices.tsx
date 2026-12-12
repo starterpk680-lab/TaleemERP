@@ -20,12 +20,12 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import type { Paginated } from '@/types/pagination';
 
-type Notice = { id: number; title: string; body: string; audience: string; audience_label: string; class_ids: number[]; classes: string[]; is_pinned: boolean; publish_on: string; expires_on: string | null; all_branches: boolean; state: 'live' | 'scheduled' | 'expired'; attachment: { name: string; url: string } | null; author: string | null; notified: number };
+type Notice = { id: number; title: string; body: string; audience: string; audience_label: string; class_ids: number[]; classes: string[]; is_pinned: boolean; is_urgent?: boolean; publish_on: string; expires_on: string | null; all_branches: boolean; state: 'live' | 'scheduled' | 'expired'; attachment: { name: string; url: string } | null; author: string | null; notified: number };
 type Props = { notices: Paginated<Notice>; classes: { id: number; name: string }[]; audiences: Record<string, string>; today: string; smsReady: boolean; multiBranch: boolean; can: { create: boolean; edit: boolean; delete: boolean } };
 
 function NoticeForm({ notice, url, classes, audiences, today, smsReady, multiBranch, onClose }: { notice: Notice | null; url: string; onClose: () => void } & Pick<Props, 'classes' | 'audiences' | 'today' | 'smsReady' | 'multiBranch'>) {
-    const form = useForm<{ title: string; body: string; audience: string; class_ids: number[]; is_pinned: boolean; all_branches: boolean; publish_on: string; expires_on: string; attachment: File | null; send_sms: boolean; _method?: string }>({
-        title: notice?.title ?? '', body: notice?.body ?? '', audience: notice?.audience ?? 'everyone', class_ids: notice?.class_ids ?? [], is_pinned: notice?.is_pinned ?? false,
+    const form = useForm<{ title: string; body: string; audience: string; class_ids: number[]; is_pinned: boolean; is_urgent: boolean; all_branches: boolean; publish_on: string; expires_on: string; attachment: File | null; send_sms: boolean; _method?: string }>({
+        title: notice?.title ?? '', body: notice?.body ?? '', audience: notice?.audience ?? 'everyone', class_ids: notice?.class_ids ?? [], is_pinned: notice?.is_pinned ?? false, is_urgent: notice?.is_urgent ?? false,
         all_branches: notice?.all_branches ?? false, publish_on: notice?.publish_on ?? today, expires_on: notice?.expires_on ?? '', attachment: null, send_sms: false,
     });
     const submit = (e: FormEvent) => {
@@ -60,6 +60,7 @@ function NoticeForm({ notice, url, classes, audiences, today, smsReady, multiBra
                     </div>
                     <div className="space-y-2 text-small">
                         <label className="flex items-center gap-2"><Switch checked={form.data.is_pinned} onCheckedChange={(v) => form.setData('is_pinned', v)} /> Pin to the top</label>
+                        <label className="flex items-start gap-2"><Switch className="mt-0.5" checked={form.data.is_urgent} onCheckedChange={(v) => form.setData('is_urgent', v)} /> <span>Urgent <span className="block text-xs text-muted-foreground">Notify every phone at once (e.g. school closed today). Otherwise big schools are notified in waves over a few minutes.</span></span></label>
                         {multiBranch && <label className="flex items-center gap-2"><Switch checked={form.data.all_branches} onCheckedChange={(v) => form.setData('all_branches', v)} /> All branches</label>}
                         {!notice && smsReady && ['everyone', 'parents', 'classes'].includes(form.data.audience) && <label className="flex items-center gap-2"><Switch checked={form.data.send_sms} onCheckedChange={(v) => form.setData('send_sms', v)} /> Also SMS the title to parents (one per family, uses SMS credit)</label>}
                     </div>
