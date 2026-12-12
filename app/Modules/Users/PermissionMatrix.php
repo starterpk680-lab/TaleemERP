@@ -52,7 +52,7 @@ class PermissionMatrix
         return [
             'users' => 'Users', 'roles' => 'Roles', 'employees' => 'Staff records', 'sessions' => 'Academic sessions', 'classes' => 'Classes',
             'sections' => 'Sections', 'subjects' => 'Subjects', 'timetable' => 'Timetable', 'students' => 'Students', 'attendance' => 'Attendance',
-            'expenses' => 'Expenses', 'income' => 'Other income', 'exams' => 'Exams', 'question_papers' => 'Question papers', 'notices' => 'Notices',
+            'expenses' => 'Expenses', 'income' => 'Other income', 'exams' => 'Exams', 'question_papers' => 'Question papers', 'question_bank' => 'Question bank', 'notices' => 'Notices',
             'homework' => 'Homework', 'library' => 'Library', 'certificates' => 'Certificates', 'inventory' => 'Inventory', 'events' => 'Events',
             'dashboard' => 'Dashboard', 'settings' => 'Settings', 'branches' => 'Branches', 'billing' => 'Subscription', 'reports' => 'Reports',
             'fees' => 'Fees', 'payroll' => 'Payroll', 'leave' => 'Leave', 'staff_attendance' => 'Staff attendance', 'messages' => 'Messages',

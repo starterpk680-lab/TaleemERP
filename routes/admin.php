@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\QuestionBankController;
 use App\Http\Controllers\Admin\QuotationController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SystemController;
@@ -65,6 +66,22 @@ Route::middleware('permission:platform.payments.manage')->group(function () {
 Route::middleware('permission:platform.quotations.manage')->group(function () {
     Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
     Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
+});
+
+Route::middleware('permission:platform.question_bank.manage')->prefix('question-bank')->name('question-bank.')->group(function () {
+    Route::get('/', [QuestionBankController::class, 'index'])->name('index');
+    Route::get('/chapters', [QuestionBankController::class, 'chapters'])->name('chapters');
+    Route::post('/check', [QuestionBankController::class, 'check'])->middleware('throttle:120,1')->name('check');
+    Route::post('/', [QuestionBankController::class, 'store'])->name('store');
+    Route::put('/{question}', [QuestionBankController::class, 'update'])->whereNumber('question')->name('update');
+    Route::delete('/{question}', [QuestionBankController::class, 'destroy'])->whereNumber('question')->name('destroy');
+    Route::post('/requests/{question}', [QuestionBankController::class, 'decide'])->whereNumber('question')->name('decide');
+    Route::post('/subjects', [QuestionBankController::class, 'storeSubject'])->name('subjects.store');
+    Route::post('/chapters', [QuestionBankController::class, 'storeChapter'])->name('chapters.store');
+    Route::put('/chapters/{chapter}', [QuestionBankController::class, 'updateChapter'])->whereNumber('chapter')->name('chapters.update');
+    Route::delete('/chapters/{chapter}', [QuestionBankController::class, 'destroyChapter'])->whereNumber('chapter')->name('chapters.destroy');
+    Route::post('/topics', [QuestionBankController::class, 'storeTopic'])->name('topics.store');
+    Route::delete('/topics/{topic}', [QuestionBankController::class, 'destroyTopic'])->whereNumber('topic')->name('topics.destroy');
 });
 
 Route::middleware('permission:platform.settings.edit')->group(function () {

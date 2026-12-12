@@ -1,5 +1,15 @@
 # Changelog
 
+## Question bank, phase 1 (12 Dec 2026)
+
+- New **Question bank**:
+  - a shared bank kept by the super admin (`/admin/question-bank`) plus each school's own bank (Examinations → Question bank);
+  - summary cards, filters (subject, class, chapter, topic, type, difficulty, marks, status, source), search;
+  - add, edit, approve, delete; chapters and topics;
+  - schools can send questions to the shared bank for review.
+- **Duplicate check without AI**: the same question, even asked differently ("Define X" / "What is meant by X?"), can't be added twice. Very similar ones need "save anyway". Works for English and Urdu. See `docs/QUESTION_BANK.md`.
+- Migration: `qb_subjects`, `qb_chapters`, `qb_topics`, `qb_questions`. New permissions are given to existing principals, vice principals, exam controllers and teachers.
+
 ## App phase 4: staff attendance and results from the app (12 Dec 2026)
 
 - `GET/POST /api/v1/admin/staff-attendance`: the website's own staff attendance page and save (same checks: active staff of the branch, no future dates, check-out after check-in).

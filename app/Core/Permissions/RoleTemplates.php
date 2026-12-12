@@ -31,7 +31,7 @@ class RoleTemplates
                     'attendance.view', 'attendance.mark', 'attendance.mark_all', 'attendance.reports', 'staff_attendance.view', 'staff_attendance.mark',
                     'fees.view', 'fees.reports', 'expenses.view', 'expenses.approve',
                     'employees.view', 'leave.view', 'leave.approve',
-                    ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish', 'report_cards.print', ...$crud('question_papers'),
+                    ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish', 'report_cards.print', ...$crud('question_papers'), ...$crud('question_bank'), 'question_bank.approve',
                     ...$crud('notices'), 'messages.send', 'messages.bulk', 'templates.edit', ...$crud('homework'), 'homework.all', ...$crud('events'), 'certificates.view', 'certificates.create',
                 ],
             ],
@@ -43,7 +43,7 @@ class RoleTemplates
                     'sessions.view', 'classes.view', 'sections.view', 'subjects.view', 'timetable.view', 'timetable.edit', 'diary.view', 'diary.create', 'diary.edit', 'diary.all',
                     ...$crud('students', ['view', 'create', 'edit']), 'students.documents', 'students.id_cards',
                     'attendance.view', 'attendance.mark', 'attendance.mark_all', 'attendance.reports', 'staff_attendance.view', 'staff_attendance.mark',
-                    'exams.view', 'marks.enter_all', 'report_cards.print', 'question_papers.view',
+                    'exams.view', 'marks.enter_all', 'report_cards.print', 'question_papers.view', 'question_bank.view', 'question_bank.create', 'question_bank.edit', 'question_bank.approve',
                     'notices.view', 'notices.create', 'homework.view', 'events.view',
                 ],
             ],
@@ -74,7 +74,7 @@ class RoleTemplates
                 'permissions' => [
                     'dashboard.view', 'timetable.view', 'students.view', 'diary.view', 'diary.create', 'diary.edit',
                     'attendance.view', 'attendance.mark', 'leave.apply', 'leave.view',
-                    'exams.view', 'marks.enter', ...$crud('question_papers', ['view', 'create', 'edit']),
+                    'exams.view', 'marks.enter', ...$crud('question_papers', ['view', 'create', 'edit']), 'question_bank.view', 'question_bank.create',
                     ...$crud('homework', ['view', 'create', 'edit']), 'notices.view', 'events.view', 'chat.use',
                 ],
             ],
@@ -84,7 +84,7 @@ class RoleTemplates
                 'permissions' => [
                     'dashboard.view', 'timetable.view', 'students.view', 'students.documents', 'diary.view', 'diary.create', 'diary.edit',
                     'attendance.view', 'attendance.mark', 'attendance.reports', 'leave.apply', 'leave.view',
-                    'exams.view', 'marks.enter', 'report_cards.print', ...$crud('question_papers', ['view', 'create', 'edit']),
+                    'exams.view', 'marks.enter', 'report_cards.print', ...$crud('question_papers', ['view', 'create', 'edit']), 'question_bank.view', 'question_bank.create',
                     ...$crud('homework', ['view', 'create', 'edit']), 'notices.view', 'events.view', 'chat.use',
                 ],
             ],
@@ -94,7 +94,7 @@ class RoleTemplates
                 'permissions' => [
                     'dashboard.view', 'reports.view', 'classes.view', 'sections.view', 'subjects.view', 'students.view',
                     'attendance.view', ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish',
-                    'report_cards.print', ...$crud('question_papers'), 'events.view', 'events.create',
+                    'report_cards.print', ...$crud('question_papers'), ...$crud('question_bank'), 'question_bank.approve', 'events.view', 'events.create',
                 ],
             ],
             'hr_manager' => [

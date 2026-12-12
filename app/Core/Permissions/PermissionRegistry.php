@@ -131,6 +131,8 @@ class PermissionRegistry
                 'results.publish' => 'Publish results',
                 'report_cards.print' => 'Print report cards',
                 ...self::crud('question_papers', 'question papers'),
+                ...self::crud('question_bank', 'question bank questions'),
+                'question_bank.approve' => 'Approve question bank questions',
             ],
             'communication' => [
                 'messages.send' => 'Send individual messages',
@@ -167,6 +169,7 @@ class PermissionRegistry
             'platform.impersonate' => 'Impersonate institution users',
             'platform.settings.edit' => 'Edit platform settings',
             'platform.audit.view' => 'View platform audit log',
+            'platform.question_bank.manage' => 'Manage the shared question bank',
         ];
     }
 
