@@ -65,7 +65,7 @@ class QuestionBankPage
     {
         $f = $this->filters($request);
         $base = $this->base($scope);
-        $counts = (clone $base)->selectRaw("count(*) total, sum(type = 'mcq') mcq, sum(type in ('short','fill_blank','true_false','numerical')) short_q, sum(type in ('long','diagram')) long_q, sum(status = 'pending') pending, sum(created_at >= ?) recent", [now()->subDays(7)])->first();
+        $counts = (clone $base)->selectRaw("count(*) total, sum(type = 'mcq') mcq, sum(type in ('short','fill_blank','true_false','numerical')) short_q, sum(type in ('long','diagram')) long_q, sum(status = 'pending') pending, sum(scope_key != 0) own, sum(created_at >= ?) recent", [now()->subDays(7)])->first();
         $page = $this->apply(clone $base, $f)->with(['subject:id,name', 'chapter:id,title,number', 'topic:id,title', 'creator:id,name'])
             ->orderByRaw('status = ? desc', ['pending'])->latest('id')->paginate(25)->withQueryString();
 
@@ -73,7 +73,7 @@ class QuestionBankPage
             'filters' => $f,
             'summary' => [
                 'total' => (int) $counts->total, 'mcq' => (int) $counts->mcq, 'short' => (int) $counts->short_q, 'long' => (int) $counts->long_q,
-                'pending' => (int) $counts->pending, 'recent' => (int) $counts->recent,
+                'pending' => (int) $counts->pending, 'own' => (int) $counts->own, 'recent' => (int) $counts->recent,
             ],
             'questions' => $page->through(fn (BankQuestion $q) => $this->row($q, $scope, $can)),
             'subjects' => BankSubject::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'name_ur']),

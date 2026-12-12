@@ -369,6 +369,10 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/{question}/approve', [QuestionBankController::class, 'approve'])->middleware('permission:question_bank.approve')->whereNumber('question')->name('approve');
                 Route::post('/{question}/share', [QuestionBankController::class, 'share'])->middleware('permission:question_bank.approve')->whereNumber('question')->name('share');
                 Route::post('/chapters', [QuestionBankController::class, 'storeChapter'])->middleware('permission:question_bank.create')->name('chapters.store');
+                Route::get('/import', [QuestionBankController::class, 'importForm'])->middleware('permission:question_bank.create')->name('import');
+                Route::get('/import/template', [QuestionBankController::class, 'importTemplate'])->middleware('permission:question_bank.create')->name('import.template');
+                Route::post('/import/preview', [QuestionBankController::class, 'importPreview'])->middleware(['permission:question_bank.create', 'throttle:30,1'])->name('import.preview');
+                Route::post('/import', [QuestionBankController::class, 'importStore'])->middleware(['permission:question_bank.create', 'throttle:10,1'])->name('import.store');
                 Route::post('/topics', [QuestionBankController::class, 'storeTopic'])->middleware('permission:question_bank.create')->name('topics.store');
             });
 

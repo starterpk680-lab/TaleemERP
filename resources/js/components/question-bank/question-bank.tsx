@@ -1,5 +1,5 @@
-import { router, useForm } from '@inertiajs/react';
-import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Copy, FileQuestion, ListChecks, Pencil, Plus, Search, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Copy, FileQuestion, ListChecks, Pencil, Plus, School, Search, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
@@ -31,7 +31,7 @@ export type Filters = { subject: number | null; level: number | null; chapter: n
 export type Can = { create: boolean; edit: boolean; delete: boolean; approve: boolean; share: boolean; manage: boolean };
 export type BankProps = {
     filters: Filters;
-    summary: { total: number; mcq: number; short: number; long: number; pending: number; recent: number };
+    summary: { total: number; mcq: number; short: number; long: number; pending: number; own: number; recent: number };
     questions: Paginated<Question>;
     subjects: { id: number; name: string; name_ur?: string | null }[];
     levels: { value: number; label: string }[];
@@ -84,7 +84,9 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
                 <StatCard label="MCQs" value={summary.mcq} icon={ListChecks} tone="info" />
                 <StatCard label="Short questions" value={summary.short} icon={FileQuestion} tone="secondary" />
                 <StatCard label="Long questions" value={summary.long} icon={FileQuestion} tone="accent" />
-                <StatCard label="Pending review" value={summary.pending} icon={Clock} tone="warning" />
+                {mode === 'school'
+                    ? <StatCard label="Our school's questions" value={summary.own} icon={School} tone="warning" />
+                    : <StatCard label="Pending review" value={summary.pending} icon={Clock} tone="warning" />}
                 <StatCard label="Added this week" value={summary.recent} icon={Sparkles} tone="success" />
             </div>
 
@@ -95,6 +97,7 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
                         <Input className="pl-8" placeholder="Search question text or words" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
                     </form>
                     {can.create && <Button onClick={() => setEditing({ subject_id: filters.subject ?? undefined, level: filters.level ?? undefined, chapter_id: filters.chapter, type: filters.type ?? 'short', difficulty: 'medium', marks: 2 })}><Plus /> Add question</Button>}
+                    {can.create && <Button variant="outline" asChild><Link href={`${base}/import${filters.subject ? `?subject=${filters.subject}${filters.level !== null ? `&level=${filters.level}` : ''}` : ''}`}><Upload /> Import many</Link></Button>}
                     {can.create && <Button variant="outline" onClick={() => setChapterDialog(true)}><BookOpen /> Chapters</Button>}
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -123,9 +126,11 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
                     <NativeSelect aria-label="Marks" className="w-36" value={filters.marks ?? ''} onChange={(e) => filter({ marks: e.target.value ? Number(e.target.value) : null })}>
                         <option value="">Any marks</option>{[1, 2, 3, 4, 5, 6, 8, 10].map((m) => <option key={m} value={m}>{m} {m === 1 ? 'mark' : 'marks'}</option>)}
                     </NativeSelect>
-                    <NativeSelect aria-label="Status" className="w-36" value={filters.status ?? ''} onChange={(e) => filter({ status: e.target.value || null })}>
-                        <option value="">Any status</option><option value="approved">Approved</option><option value="pending">Pending review</option><option value="rejected">Rejected</option>
-                    </NativeSelect>
+                    {mode === 'platform' && (
+                        <NativeSelect aria-label="Status" className="w-36" value={filters.status ?? ''} onChange={(e) => filter({ status: e.target.value || null })}>
+                            <option value="">Any status</option><option value="approved">Approved</option><option value="pending">Pending review</option><option value="rejected">Rejected</option>
+                        </NativeSelect>
+                    )}
                     {mode === 'school' && (
                         <NativeSelect aria-label="Source" className="w-40" value={filters.source ?? ''} onChange={(e) => filter({ source: e.target.value || null })}>
                             <option value="">All sources</option><option value="shared">Shared bank</option><option value="school">Our school</option>
@@ -163,9 +168,7 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
                                         <span className={cn('text-xs font-medium', diffTone[q.difficulty])}>{difficulties[q.difficulty]}</span>
                                         <span className="text-muted-foreground">· {q.marks} {q.marks === 1 ? 'mark' : 'marks'} · {q.subject} · {q.level_label}{q.chapter ? ` · ${q.chapter}` : ''}{q.topic ? ` › ${q.topic}` : ''}</span>
                                         {mode === 'school' && <Badge variant="outline" className="text-xs">{q.source === 'shared' ? 'Shared bank' : 'Our school'}</Badge>}
-                                        {q.status !== 'approved' && <StatusBadge status={q.status} label={q.status === 'pending' ? 'Pending review' : undefined} />}
-                                        {q.share_status === 'pending' && <Badge variant="outline" className="text-xs">Sent to shared bank</Badge>}
-                                        {q.share_status === 'approved' && <Badge variant="outline" className="text-xs text-success">In shared bank</Badge>}
+                                        {mode === 'platform' && q.status !== 'approved' && <StatusBadge status={q.status} label={q.status === 'pending' ? 'Pending review' : undefined} />}
                                         <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open === q.id && 'rotate-180')} />
                                     </div>
                                 </button>
@@ -204,7 +207,7 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
 type Check = { same: { id: number; text: string; shared: boolean } | null; similar: { id: number; text: string; score: number; shared: boolean }[] };
 
 /** Add or edit a question. Checks for the same question (asked any way) while typing. */
-function QuestionForm({ base, start, props, onClose }: { base: string; start: Partial<Question>; props: BankProps; onClose: () => void }) {
+export function QuestionForm({ base, start, props, onClose, submitTo, submitLabel }: { base: string; start: Partial<Question>; props: BankProps; onClose: () => void; submitTo?: string; submitLabel?: string }) {
     const { subjects, levels, types, difficulties, classLevels } = props;
     const editing = !!start.id;
     const form = useForm({
@@ -229,18 +232,20 @@ function QuestionForm({ base, start, props, onClose }: { base: string; start: Pa
         const ready = d.subject_id !== '' && d.level !== '' && (d.text.trim().length > 3 || d.text_ur.trim().length > 3);
         if (!ready) { setCheck(null); return; }
         timer.current = window.setTimeout(() => {
-            sendJson<Check>(`${base}/check${editing ? `?ignore=${start.id}` : ''}`, 'POST', { ...d, answer_index: d.type === 'mcq' ? (d.answer_index === '' ? 0 : d.answer_index) : d.answer_index === '' ? 0 : d.answer_index })
+            sendJson<Check>(`${base}/check${editing && !submitTo ? `?ignore=${start.id}` : ''}`, 'POST', { ...d, answer_index: d.type === 'mcq' ? (d.answer_index === '' ? 0 : d.answer_index) : d.answer_index === '' ? 0 : d.answer_index })
                 .then(setCheck).catch(() => setCheck(null));
         }, 700);
         return () => window.clearTimeout(timer.current);
-    }, [base, editing, start.id, d.subject_id, d.level, d.type, d.text, d.text_ur, JSON.stringify(d.options)]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [base, editing, submitTo, start.id, d.subject_id, d.level, d.type, d.text, d.text_ur, JSON.stringify(d.options)]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const topics = useMemo(() => chapters.find((c) => c.id === Number(d.chapter_id))?.topics ?? [], [chapters, d.chapter_id]);
     const setOption = (k: number, text: string) => form.setData('options', d.options.map((o, i) => (i === k ? { ...o, text } : o)));
     const submit = (e: FormEvent) => {
         e.preventDefault();
         const opts = { preserveScroll: true, onSuccess: () => onClose() };
-        if (editing) form.put(`${base}/${start.id}`, opts); else form.post(base, opts);
+        if (submitTo) form.post(submitTo, opts);
+        else if (editing) form.put(`${base}/${start.id}`, opts);
+        else form.post(base, opts);
     };
     const err = form.errors as Record<string, string | undefined>;
 
@@ -345,7 +350,7 @@ function QuestionForm({ base, start, props, onClose }: { base: string; start: Pa
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-                        <Button type="submit" loading={form.processing} disabled={!!check?.same}>{editing ? 'Save' : 'Add to bank'}</Button>
+                        <Button type="submit" loading={form.processing} disabled={!!check?.same}>{submitLabel ?? (editing ? 'Save' : 'Add to bank')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

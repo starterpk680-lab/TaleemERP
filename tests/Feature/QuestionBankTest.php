@@ -74,27 +74,33 @@ class QuestionBankTest extends TestCase
         $this->actingAs($this->owner)->delete($this->url($shared->id))->assertNotFound();
         $this->actingAs($this->owner)->post($this->url(), $this->q(['text' => 'What is photosynthesis?']))->assertSessionHasErrors('duplicate');
 
-        // A teacher adds a question: it waits for approval; the teacher cannot delete or approve.
+        // A teacher adds a question: usable at once (no approval, no review label), and it quietly reaches the platform.
         $teacher = $this->makeStaff($this->school, 'teacher');
         $this->actingAs($teacher)->post($this->url(), $this->q(['text' => 'Name the parts of a flower.', 'marks' => 3]))->assertSessionHasNoErrors();
         $own = BankQuestion::query()->where('scope_key', $this->school->id)->sole();
-        $this->assertSame('pending', $own->status);
+        $this->assertSame(['approved', 'pending'], [$own->status, $own->share_status]);
+        $this->actingAs($teacher)->get($this->url())->assertInertia(fn (Assert $p) => $p->where('summary.own', 1)->where('questions.data.0.status', 'approved'));
+        // The teacher can correct their own question, but cannot delete it.
+        $this->actingAs($teacher)->put($this->url($own->id), $this->q(['text' => 'Name the four parts of a flower.', 'marks' => 3]))->assertSessionHasNoErrors();
         $this->actingAs($teacher)->delete($this->url($own->id))->assertForbidden();
-        $this->actingAs($teacher)->post($this->url("{$own->id}/approve"), ['decision' => 'approve'])->assertForbidden();
-        // ...and the owner approves it, then offers it to the shared bank.
-        $this->actingAs($this->owner)->post($this->url("{$own->id}/approve"), ['decision' => 'approve'])->assertSessionHasNoErrors();
-        $this->actingAs($this->owner)->post($this->url("{$own->id}/share"))->assertSessionHasNoErrors();
-        $this->assertSame('pending', $own->fresh()->share_status);
 
         // Another school sees only the shared bank, not Al-Noor's own question.
-        [$other, $otherOwner] = $this->makeInstitution('City School', 'city');
+        [, $otherOwner] = $this->makeInstitution('City School', 'city');
         $this->actingAs($otherOwner)->get('/app/city/question-bank')->assertInertia(fn (Assert $p) => $p->where('summary.total', 1));
 
-        // The platform accepts it: a copy joins the shared bank and the other school can use it.
+        // The platform corrects it, then adds it: the shared copy has the fix, the school's copy is unchanged.
         $this->actingAs($admin)->get('/admin/question-bank?tab=requests')->assertInertia(fn (Assert $p) => $p->where('requestCount', 1)->where('requests.0.school', 'Al-Noor School'));
-        $this->actingAs($admin)->post("/admin/question-bank/requests/{$own->id}", ['decision' => 'approve'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post("/admin/question-bank/requests/{$own->id}?decision=approve&edited=1", $this->q(['text' => 'Name the four main parts of a flower.', 'marks' => 4]))->assertSessionHasNoErrors();
         $this->assertSame('approved', $own->fresh()->share_status);
+        $this->assertSame('Name the four parts of a flower.', $own->fresh()->text);
+        $this->assertSame(4.0, BankQuestion::query()->where('scope_key', 0)->where('source', 'school')->sole()->marks);
         $this->actingAs($otherOwner)->get('/app/city/question-bank')->assertInertia(fn (Assert $p) => $p->where('summary.total', 2));
+
+        // Declining just closes it for the platform; the school keeps using its question.
+        $this->actingAs($teacher)->post($this->url(), $this->q(['text' => 'Why do plants need sunlight?']))->assertSessionHasNoErrors();
+        $second = BankQuestion::query()->where('scope_key', $this->school->id)->latest('id')->first();
+        $this->actingAs($admin)->post("/admin/question-bank/requests/{$second->id}", ['decision' => 'reject'])->assertSessionHasNoErrors();
+        $this->assertSame(['approved', 'rejected'], [$second->fresh()->status, $second->fresh()->share_status]);
     }
 
     public function test_school_chapters_and_levels_from_class_names(): void

@@ -1,10 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Inbox, Plus, X } from 'lucide-react';
+import { CheckCircle2, Inbox, Pencil, Plus, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form/form-field';
 import { PageHeader } from '@/components/page-header';
-import { QuestionBank, type BankProps, type Question } from '@/components/question-bank/question-bank';
+import { QuestionBank, QuestionForm, type BankProps, type Question } from '@/components/question-bank/question-bank';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -25,6 +25,7 @@ export default function AdminQuestionBank(props: Props) {
     const base = adminUrl('question-bank');
     const [tab, setTab] = useState(props.tab);
     const [subject, setSubject] = useState(false);
+    const [fixing, setFixing] = useState<Request | null>(null);
     const form = useForm({ name: '', name_ur: '' });
     const addSubject = (e: FormEvent) => { e.preventDefault(); form.post(`${base}/subjects`, { preserveScroll: true, onSuccess: () => { form.reset(); setSubject(false); } }); };
     const decide = (q: Request, decision: 'approve' | 'reject') => router.post(`${base}/requests/${q.id}`, { decision }, { preserveScroll: true });
@@ -33,7 +34,7 @@ export default function AdminQuestionBank(props: Props) {
         <>
             <Head title="Question bank" />
             <div className="space-y-6">
-                <PageHeader title="Shared question bank" description="Questions here are available to every school. Schools can send their own questions; you review them before they join."
+                <PageHeader title="Shared question bank" description="Questions here are available to every school. Every new question a school adds comes to you under “From schools”: add it as it is, correct it first, or decline. Schools are not shown any review status."
                     actions={<Button variant="outline" onClick={() => setSubject(true)}><Plus /> Subject</Button>} />
                 <Tabs value={tab} onValueChange={(v) => setTab(v as Props['tab'])}>
                     <TabsList>
@@ -56,6 +57,7 @@ export default function AdminQuestionBank(props: Props) {
                                         {!q.check.same && q.check.similar.length > 0 && <p className="rounded-md bg-warning/5 p-2 text-small">Very similar to: “{q.check.similar[0].text}” ({q.check.similar[0].score}% alike)</p>}
                                         <div className="flex gap-2">
                                             <Button size="sm" disabled={!!q.check.same} onClick={() => decide(q, 'approve')}><CheckCircle2 /> Add to shared bank</Button>
+                                            <Button size="sm" variant="outline" disabled={!!q.check.same} onClick={() => setFixing(q)}><Pencil /> Edit, then add</Button>
                                             <Button size="sm" variant="outline" onClick={() => decide(q, 'reject')}><X /> Decline</Button>
                                         </div>
                                     </li>
@@ -65,6 +67,10 @@ export default function AdminQuestionBank(props: Props) {
                     </TabsContent>
                 </Tabs>
             </div>
+            {fixing && (
+                <QuestionForm base={base} props={props} start={fixing} onClose={() => setFixing(null)}
+                    submitTo={`${base}/requests/${fixing.id}?decision=approve&edited=1`} submitLabel="Add to shared bank" />
+            )}
             <Dialog open={subject} onOpenChange={setSubject}>
                 <DialogContent>
                     <form onSubmit={addSubject} noValidate className="space-y-4">

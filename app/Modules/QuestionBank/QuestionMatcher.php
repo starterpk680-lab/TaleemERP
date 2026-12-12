@@ -133,7 +133,10 @@ class QuestionMatcher
         $jaccard = $shared / (count($x) + count($y) - $shared);
         // One question's words all inside the other's ("Define photosynthesis" inside "Explain photosynthesis
         // in plants") is very similar, but never "the same" on its own: capped below SAME.
-        $contained = $shared / min(count($x), count($y));
+        // Only when the two are of a like size: a one-word definition is not "very similar" to every
+        // longer question that happens to use that word.
+        $small = min(count($x), count($y));
+        $contained = max(count($x), count($y)) <= 2 * $small + 1 ? $shared / $small : 0.0;
 
         return max($jaccard, 0.65 * $contained);
     }
