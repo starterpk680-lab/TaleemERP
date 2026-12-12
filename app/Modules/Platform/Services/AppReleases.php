@@ -42,7 +42,8 @@ class AppReleases
             'min_android' => (string) ($meta['min_android'] ?? ''),
             'notes' => (string) ($meta['notes'] ?? ''),
             'released_at' => $meta['released_at'] ?? date(DATE_ATOM, (int) filemtime($apk)),
-            'url' => url("/downloads/{$def['file']}.apk"),
+            // The version in the link gives every release a new address, so Hostinger's CDN never serves an old file.
+            'url' => url("/downloads/{$def['file']}.apk").'?v='.(int) $meta['version_code'],
         ];
     }
 }

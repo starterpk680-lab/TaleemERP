@@ -1,5 +1,9 @@
 # Changelog
 
+## App downloads skip the CDN cache (12 Dec 2026)
+
+- Download links carry the version (`taleemerp.apk?v=83`), so Hostinger's CDN can never hand out an old app file after a new release.
+
 ## Website pages inside the app (12 Dec 2026)
 
 - Website pages the app has no screen for now open **inside the app**, already signed in, in "app mode": no website sidebar or header, so they look like app screens. App mode is turned on only by the app's one-time link (`POST /api/v1/web-link` with `embed: true`). A normal website visit always shows the full website.
