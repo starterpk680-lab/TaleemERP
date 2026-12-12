@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant\Exams;
 
 use App\Core\Tenancy\TenantContext;
+use App\Http\Controllers\Concerns\ImportsQuestions;
 use App\Http\Controllers\Controller;
 use App\Models\QuestionBank\BankChapter;
 use App\Models\QuestionBank\BankQuestion;
@@ -19,11 +20,13 @@ use Inertia\Response;
 
 /**
  * A school's question bank: the shared bank (read only) plus the school's own questions.
- * Questions added by someone who cannot approve wait as "pending" until approved.
- * A school's question can be offered to the shared bank; the platform reviews it.
+ * A new school question can be used at once, and is quietly offered to the shared bank:
+ * the platform reviews it there (the school is not shown any review status).
  */
 class QuestionBankController extends Controller
 {
+    use ImportsQuestions;
+
     public function __construct(private TenantContext $tenant, private QuestionBank $bank, private QuestionBankPage $page) {}
 
     private function scope(): int
@@ -31,12 +34,22 @@ class QuestionBankController extends Controller
         return (int) $this->tenant->id();
     }
 
+    protected function importScope(): int
+    {
+        return $this->scope();
+    }
+
+    protected function importPage(): string
+    {
+        return 'tenant/question-bank/import';
+    }
+
     private function can(Request $request): array
     {
         $u = $request->user();
         $c = fn ($p) => $u->is_owner || $u->hasPermission($p);
 
-        return ['create' => $c('question_bank.create'), 'edit' => $c('question_bank.edit'), 'delete' => $c('question_bank.delete'), 'approve' => $c('question_bank.approve'), 'share' => $c('question_bank.approve'), 'manage' => false];
+        return ['create' => $c('question_bank.create'), 'edit' => $c('question_bank.edit'), 'delete' => $c('question_bank.delete'), 'approve' => false, 'share' => false, 'manage' => false];
     }
 
     public function index(Request $request): Response
@@ -62,9 +75,8 @@ class QuestionBankController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->bank->validate($request, $this->scope());
-        $approve = $this->can($request)['approve'];
-        $this->bank->save($data, $this->scope(), $request->user(), null, 'manual', $approve ? 'approved' : 'pending');
-        $this->toast($approve ? 'Question added to your bank.' : 'Question added. It will be used in papers once approved.');
+        $this->bank->save($data, $this->scope(), $request->user(), null, 'manual', 'approved');
+        $this->toast('Question added to your bank.');
 
         return back();
     }
@@ -72,8 +84,8 @@ class QuestionBankController extends Controller
     public function update(Request $request, BankQuestion $question): RedirectResponse
     {
         $this->own($question);
-        $mine = $question->created_by === $request->user()->id && $question->status === 'pending';
-        abort_unless($this->can($request)['edit'] || $mine, 403);
+        // Anyone with edit permission, or the teacher who wrote it.
+        abort_unless($this->can($request)['edit'] || $question->created_by === $request->user()->id, 403);
         $data = $this->bank->validate($request, $this->scope());
         $this->bank->save($data, $this->scope(), $request->user(), $question);
         $this->toast('Question saved.');

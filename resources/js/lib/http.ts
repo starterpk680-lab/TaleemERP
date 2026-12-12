@@ -58,3 +58,24 @@ export async function sendJson<T = unknown>(url: string, method: 'POST' | 'PUT',
     }
     return res.json() as Promise<T>;
 }
+
+/** POST a form (files and fields) and return the JSON response. Throws HttpError with the first validation message. */
+export async function postForm<T = unknown>(url: string, body: FormData): Promise<T> {
+    const res = await fetch(url, {
+        method: 'POST',
+        body,
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    if (!res.ok) {
+        let message = res.status === 413 ? 'The file is too large.' : res.status === 419 ? 'Your session expired. Reload the page and sign in again.' : 'Something went wrong. Please try again.';
+        try {
+            const json = await res.json();
+            message = (Object.values(json.errors ?? {})[0] as string[] | undefined)?.[0] ?? json.message ?? message;
+        } catch {
+            /* not JSON */
+        }
+        throw new HttpError(message, res.status);
+    }
+    return res.json() as Promise<T>;
+}

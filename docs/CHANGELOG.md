@@ -1,5 +1,12 @@
 # Changelog
 
+## Question bank, phase 2: import, and no approval at schools (12 Dec 2026)
+
+- **Import many questions** from our Excel/CSV template or by pasting a numbered list. A review screen marks every question (new, already in the bank, very similar, repeated, needs fixing) before anything is saved. Missing chapters are created.
+- **School questions need no approval.** They can be used at once, and every new one reaches the super admin under "From schools" automatically. Schools see no review status.
+- **Super admin can correct a school's question** before adding it to the shared bank ("Edit, then add"). The school's copy is unchanged.
+- Similar-question check tuned: a one-word definition is no longer "very similar" to every longer question that uses the word.
+
 ## Question bank, phase 1 (12 Dec 2026)
 
 - New **Question bank**:

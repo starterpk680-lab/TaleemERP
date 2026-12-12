@@ -33,6 +33,8 @@ class QuestionMatcherTest extends TestCase
         $this->assertLessThan(M::SAME, $s);
         $this->assertLessThan(M::SIMILAR, $this->sim('What is photosynthesis?', 'What is respiration?'));
         $this->assertLessThan(M::SAME, $this->sim('Define water.', 'Write the importance of water.')); // a different question
+        $this->assertGreaterThanOrEqual(M::SIMILAR, $this->sim('Define photosynthesis.', 'Explain photosynthesis in green plants.'));
+        $this->assertLessThan(M::SIMILAR, $this->sim('Define photosynthesis.', 'Which gas do plants take in for photosynthesis?')); // just shares a word
         $this->assertLessThan(M::SIMILAR, $this->sim('Find the area of a square of side 4 cm.', 'Find the area of a circle of radius 4 cm.'));
     }
 

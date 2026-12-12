@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ImportsQuestions;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Models\QuestionBank\BankChapter;
@@ -21,13 +22,25 @@ use Inertia\Response;
 /** The shared question bank (every school can use it), school questions offered to it, and the subject/chapter lists. */
 class QuestionBankController extends Controller
 {
+    use ImportsQuestions;
+
     private const CAN = ['create' => true, 'edit' => true, 'delete' => true, 'approve' => true, 'share' => false, 'manage' => true];
 
     public function __construct(private QuestionBank $bank, private QuestionBankPage $page) {}
 
+    protected function importScope(): int
+    {
+        return 0;
+    }
+
+    protected function importPage(): string
+    {
+        return 'admin/question-bank/import';
+    }
+
     public function index(Request $request): Response
     {
-        $requests = BankQuestion::query()->where('share_status', 'pending')->with(['subject:id,name', 'creator:id,name'])->latest('updated_at')->limit(50)->get();
+        $requests = BankQuestion::query()->where('share_status', 'pending')->with(['subject:id,name', 'creator:id,name', 'chapter:id,title,number,institution_id', 'topic:id,title'])->oldest('id')->limit(50)->get();
         $schools = Institution::query()->whereIn('id', $requests->pluck('scope_key'))->pluck('name', 'id');
 
         return Inertia::render('admin/question-bank/index', [
@@ -35,6 +48,9 @@ class QuestionBankController extends Controller
             'tab' => in_array($request->query('tab'), ['requests', 'chapters'], true) ? $request->query('tab') : 'bank',
             'requests' => $requests->map(fn (BankQuestion $q) => [
                 ...$this->page->row($q, 0, ['edit' => false, 'delete' => false]),
+                // A school's own chapter is not in the shared list: the corrected copy starts without it.
+                'chapter_id' => $q->chapter?->institution_id === null ? $q->chapter_id : null,
+                'topic_id' => $q->chapter?->institution_id === null ? $q->topic_id : null,
                 'school' => $schools[$q->scope_key] ?? null,
                 'check' => $this->page->check($q->only(['subject_id', 'level', 'type', 'text', 'text_ur', 'options']), 0, null),
             ]),
@@ -80,11 +96,14 @@ class QuestionBankController extends Controller
         return back();
     }
 
-    /** A school offered this question: accept a copy into the shared bank, or decline. */
+    /**
+     * A school's new question: add it (as it is, or corrected with the question fields sent along)
+     * to the shared bank, or decline. The school's own copy never changes.
+     */
     public function decide(Request $request, BankQuestion $question): RedirectResponse
     {
         abort_unless($question->scope_key !== 0 && $question->share_status === 'pending', 404);
-        $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])]]);
+        $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])], 'edited' => ['nullable', 'boolean']]);
         if ($data['decision'] === 'reject') {
             $question->forceFill(['share_status' => 'rejected'])->save();
             $this->toast('Declined. The school keeps the question in its own bank.');
@@ -92,7 +111,7 @@ class QuestionBankController extends Controller
             return back();
         }
         try {
-            $this->bank->acceptIntoShared($question, $request->user());
+            $this->bank->acceptIntoShared($question, $request->user(), $request->boolean('edited') ? $this->bank->validate($request, 0) : null);
         } catch (ValidationException $e) {
             // Already in the shared bank (asked the same way or differently): nothing new to add.
             $question->forceFill(['share_status' => 'rejected'])->save();

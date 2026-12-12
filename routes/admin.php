@@ -77,6 +77,10 @@ Route::middleware('permission:platform.question_bank.manage')->prefix('question-
     Route::delete('/{question}', [QuestionBankController::class, 'destroy'])->whereNumber('question')->name('destroy');
     Route::post('/requests/{question}', [QuestionBankController::class, 'decide'])->whereNumber('question')->name('decide');
     Route::post('/subjects', [QuestionBankController::class, 'storeSubject'])->name('subjects.store');
+    Route::get('/import', [QuestionBankController::class, 'importForm'])->name('import');
+    Route::get('/import/template', [QuestionBankController::class, 'importTemplate'])->name('import.template');
+    Route::post('/import/preview', [QuestionBankController::class, 'importPreview'])->middleware('throttle:30,1')->name('import.preview');
+    Route::post('/import', [QuestionBankController::class, 'importStore'])->middleware('throttle:10,1')->name('import.store');
     Route::post('/chapters', [QuestionBankController::class, 'storeChapter'])->name('chapters.store');
     Route::put('/chapters/{chapter}', [QuestionBankController::class, 'updateChapter'])->whereNumber('chapter')->name('chapters.update');
     Route::delete('/chapters/{chapter}', [QuestionBankController::class, 'destroyChapter'])->whereNumber('chapter')->name('chapters.destroy');

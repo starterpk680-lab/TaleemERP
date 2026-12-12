@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Modules\Exams\QuestionPaperContent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -23,7 +24,17 @@ class QuestionBank
     /** @return array<string, mixed> validated question fields */
     public function validate(Request $request, int $scope): array
     {
-        $data = $request->validate([
+        return $this->validateData($request->all(), $scope);
+    }
+
+    /**
+     * The same checks for any input (a form, or one row of an import).
+     *
+     * @return array<string, mixed>
+     */
+    public function validateData(array $input, int $scope): array
+    {
+        $data = Validator::make($input, [
             'subject_id' => ['required', 'integer', Rule::exists('qb_subjects', 'id')],
             'level' => ['required', 'integer', 'between:-2,12'],
             'chapter_id' => ['nullable', 'integer', Rule::exists('qb_chapters', 'id')->where(fn ($q) => $scope === 0 ? $q->whereNull('institution_id') : $q->where(fn ($w) => $w->whereNull('institution_id')->orWhere('institution_id', $scope)))],
@@ -40,7 +51,7 @@ class QuestionBank
             'answer' => ['nullable', 'string', 'max:3000'],
             'explanation' => ['nullable', 'string', 'max:3000'],
             'force' => ['nullable', 'boolean'],
-        ], ['text.required_without' => 'Write the question (in English or Urdu).']);
+        ], ['text.required_without' => 'Write the question (in English or Urdu).'])->validate();
 
         $clean = new QuestionPaperContent($scope ?: null);
         $data['text'] = $clean->rich($data['text'] ?? '', 3000);
@@ -156,6 +167,10 @@ class QuestionBank
                 $q->status = $status;
                 $q->approved_by = $status === 'approved' ? $by->id : null;
             }
+            // Every new school question is offered to the shared bank for the platform to review (the school is not told).
+            if (! $q->exists && $scope !== 0) {
+                $q->share_status = 'pending';
+            }
             $q->save();
 
             return $q;
@@ -163,12 +178,17 @@ class QuestionBank
     }
 
     /** The platform accepts a school's question into the shared bank (as a copy; the school keeps its own). */
-    public function acceptIntoShared(BankQuestion $school, User $by): BankQuestion
+    public function acceptIntoShared(BankQuestion $school, User $by, ?array $edited = null): BankQuestion
     {
-        $data = $school->only(['subject_id', 'level', 'type', 'difficulty', 'marks', 'text', 'text_ur', 'options', 'answer_index', 'answer', 'explanation']);
-        // A school chapter is not shared: the copy keeps the chapter only if it is a shared chapter.
-        $data['chapter_id'] = $school->chapter && $school->chapter->institution_id === null ? $school->chapter_id : null;
-        $data['topic_id'] = $data['chapter_id'] ? $school->topic_id : null;
+        if ($edited !== null) {
+            // The platform corrected the question before adding it (the school's own copy is not changed).
+            $data = $edited;
+        } else {
+            $data = $school->only(['subject_id', 'level', 'type', 'difficulty', 'marks', 'text', 'text_ur', 'options', 'answer_index', 'answer', 'explanation']);
+            // A school chapter is not shared: the copy keeps the chapter only if it is a shared chapter.
+            $data['chapter_id'] = $school->chapter && $school->chapter->institution_id === null ? $school->chapter_id : null;
+            $data['topic_id'] = $data['chapter_id'] ? $school->topic_id : null;
+        }
         $data['force'] = true;
         $copy = $this->save($data, 0, $by, null, 'school', 'approved');
         $school->forceFill(['share_status' => 'approved'])->save();
