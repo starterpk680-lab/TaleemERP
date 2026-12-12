@@ -1,5 +1,10 @@
 # Changelog
 
+## App phase 3: fees and expenses from the app (12 Dec 2026)
+
+- `/api/v1/admin/fees/collect` (find student, family invoices, take payment), `/fees/payments` (receipts), `/fees/receipts/{group}/pdf` and `/reverse`, `/fees/students/{id}/message`, `/expenses` (list, add with bill photo, approve/reject). These reuse the website's own fee and expense controllers, so the checks are the same: receipt numbers, discount permission and reason, "more than due", wallet reference, reverse reason, expense approval.
+- **Fix:** saving an expense with a bill photo failed with a server error (website and app). The bill is now saved as a file.
+
 ## App phase 2: admission from the app (12 Dec 2026)
 
 - `GET /api/v1/admin/students/new` and `POST /api/v1/admin/students` use the website's own admission form and save. The rules are the same: required family details, duplicate check with "admit anyway", plan student limit, automatic admission and roll numbers, class fee structure, optional or required photo.

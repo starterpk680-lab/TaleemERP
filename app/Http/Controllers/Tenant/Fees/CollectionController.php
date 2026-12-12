@@ -18,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 use Mpdf\Mpdf;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -31,14 +30,15 @@ class CollectionController extends Controller
 {
     public function __construct(private TenantContext $tenant) {}
 
-    public function index(Request $request): Response
+    /** Collect fee page. The app (GET /api/v1/admin/fees/collect) gets the same data as JSON. */
+    public function index(Request $request): Response|JsonResponse
     {
         $student = $request->integer('student') ? Student::query()->with('guardians')->find($request->integer('student')) : null;
         $family = $student ? collect([$student])->merge($student->siblings()->whereIn('status', ['active', 'inactive']))->unique('id')->values() : collect();
         \Illuminate\Database\Eloquent\Collection::make($family->all())->load(['currentEnrollment.schoolClass:id,name', 'currentEnrollment.section:id,name']);
         $u = $request->user();
 
-        return Inertia::render('tenant/fees/collect', [
+        return $this->respondPage($request, 'tenant/fees/collect', [
             'student' => $student?->only(['id', 'name']),
             'family' => $family->map(fn (Student $s) => [
                 'id' => $s->id, 'name' => $s->name, 'admission_no' => $s->admission_no, 'class' => $s->currentEnrollment?->label(), 'status' => $s->status,
@@ -71,7 +71,8 @@ class CollectionController extends Controller
         return response()->json(['students' => $students->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'admission_no' => $s->admission_no, 'father_name' => $s->father_name, 'class' => $s->currentEnrollment?->label(), 'balance' => $balances[$s->id] ?? 0])]);
     }
 
-    public function store(Request $request, PaymentService $payments): RedirectResponse
+    /** Takes a payment. The app posts here too (POST /api/v1/admin/fees/collect): same checks. */
+    public function store(Request $request, PaymentService $payments): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'lines' => ['required', 'array', 'max:60'],
@@ -84,12 +85,25 @@ class CollectionController extends Controller
             'discount_reason' => ['nullable', 'string', 'max:150'],
         ], ['reference.required' => 'Enter the transaction ID / cheque number.']);
         $created = $payments->collect($data['lines'], $data, $request->user());
-        $this->toast('Payment received · Receipt '.$created->first()->receipt_group.' · Rs '.number_format($created->sum('amount')).'.');
+        $first = $created->first();
+        $message = 'Payment received · Receipt '.$first->receipt_group.' · Rs '.number_format($created->sum('amount')).'.';
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            $first->loadMissing('student:id,name');
+
+            return $this->respondDone($request, $message, ['receipt' => [
+                'group' => $first->receipt_group, 'amount' => (float) $created->sum('amount'), 'discount' => (float) $created->sum('discount'),
+                'student_id' => $first->student_id, 'student' => $first->student?->name, 'paid_on' => $first->paid_on->toDateString(),
+                'balance' => $this->balances(collect([$first->student_id]))[$first->student_id] ?? 0.0,
+                'pdf_url' => route('api.v1.admin.fees.receipts.pdf', ['group' => $first->receipt_group]),
+            ]], status: 201);
+        }
+        $this->toast($message);
 
         return redirect()->route('tenant.fees.collect', ['institution' => $this->tenant->require()->slug, 'student' => $created->first()->student_id, 'receipt' => $created->first()->receipt_group]);
     }
 
-    public function payments(Request $request): Response
+    /** Receipts list. The app (GET /api/v1/admin/fees/payments) gets the same data as JSON. */
+    public function payments(Request $request): Response|JsonResponse
     {
         $f = ['search' => trim((string) $request->query('search', '')), 'from' => (string) $request->query('from', LocalDate::today()->startOfMonth()->toDateString()), 'to' => (string) $request->query('to', LocalDate::today()->toDateString()), 'method' => $request->query('method') ?: null, 'status' => (string) $request->query('status', 'all')];
         $q = FeePayment::query()->whereBetween('paid_on', [$f['from'], $f['to']])
@@ -101,8 +115,11 @@ class CollectionController extends Controller
         $totals = (clone $q)->reorder()->where('status', 'valid')->selectRaw('coalesce(sum(amount),0) a, coalesce(sum(discount),0) d, count(*) n')->first();
         $u = $request->user();
 
-        return Inertia::render('tenant/fees/payments', [
+        $api = $request->expectsJson() && ! $request->header('X-Inertia');
+
+        return $this->respondPage($request, 'tenant/fees/payments', [
             'items' => $q->with(['student:id,name,admission_no', 'receiver:id,name'])->paginate(30)->withQueryString()->through(fn (FeePayment $p) => [
+                ...($api ? ['pdf_url' => route('api.v1.admin.fees.receipts.pdf', ['group' => $p->receipt_group])] : []),
                 'id' => $p->id, 'receipt_no' => $p->receipt_no, 'receipt_group' => $p->receipt_group, 'paid_on' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'discount' => (float) $p->discount,
                 'method' => FeePayment::METHODS[$p->method] ?? $p->method, 'reference' => $p->reference, 'status' => $p->status, 'reverse_reason' => $p->reverse_reason,
                 'student' => $p->student?->only(['id', 'name', 'admission_no']), 'by' => $p->receiver?->name,
@@ -113,14 +130,13 @@ class CollectionController extends Controller
         ]);
     }
 
-    public function reverse(Request $request, string $group, PaymentService $payments): RedirectResponse
+    public function reverse(Request $request, string $group, PaymentService $payments): RedirectResponse|JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
         abort_unless(FeePayment::query()->where('receipt_group', $group)->exists(), 404);
         $n = $payments->reverse($group, $data['reason'], $request->user());
-        $this->toast("Receipt {$group} reversed".($n > 1 ? " ({$n} children)" : '').'. The invoices are open again.');
 
-        return back();
+        return $this->respondDone($request, "Receipt {$group} reversed".($n > 1 ? " ({$n} children)" : '').'. The invoices are open again.');
     }
 
     public function message(Student $student, FeeMessage $messages): JsonResponse

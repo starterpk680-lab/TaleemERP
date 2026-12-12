@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\WebLinkController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Tenant\Academics\ClassController;
+use App\Http\Controllers\Tenant\Accounts\ExpenseController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
 use App\Http\Controllers\Tenant\Communication\ChatController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use App\Http\Controllers\Tenant\Extras\InventoryController;
 use App\Http\Controllers\Tenant\Extras\LibraryController;
+use App\Http\Controllers\Tenant\Fees\CollectionController;
 use App\Http\Controllers\Tenant\Hr\LeaveController;
 use App\Http\Controllers\Tenant\Reports\ReportController;
 use App\Http\Controllers\Tenant\Students\StudentController;
@@ -113,6 +115,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/students/{student}', [AdminController::class, 'student'])->middleware('permission:students.view')->whereNumber('student')->name('students.show');
                 Route::get('/staff', [AdminController::class, 'staff'])->middleware('permission:employees.view')->name('staff');
                 Route::get('/fees', [AdminController::class, 'fees'])->middleware(['module:fees', 'permission:fees.view|fees.collect|fees.reports'])->name('fees');
+                // Fees and expenses from the app: the website's own controllers (same checks, receipt numbers, approval).
+                Route::middleware('module:fees')->group(function () {
+                    Route::prefix('fees')->name('fees.')->group(function () {
+                        Route::get('/collect', [CollectionController::class, 'index'])->middleware('permission:fees.collect')->name('collect');
+                        Route::get('/collect/search', [CollectionController::class, 'search'])->middleware('permission:fees.collect|fees.view')->name('collect.search');
+                        Route::post('/collect', [CollectionController::class, 'store'])->middleware(['permission:fees.collect', 'api.idempotent', 'throttle:60,1'])->name('collect.store');
+                        Route::get('/payments', [CollectionController::class, 'payments'])->middleware('permission:fees.view|fees.collect')->name('payments');
+                        Route::post('/receipts/{group}/reverse', [CollectionController::class, 'reverse'])->middleware(['permission:fees.reverse', 'api.idempotent'])->name('receipts.reverse');
+                        Route::get('/receipts/{group}/pdf', [CollectionController::class, 'receiptPdf'])->middleware(['permission:fees.receipt.print|fees.collect|fees.view', 'throttle:30,1'])->name('receipts.pdf');
+                        Route::get('/students/{student}/message', [CollectionController::class, 'message'])->middleware('permission:fees.message')->whereNumber('student')->name('message');
+                    });
+                    Route::get('/expenses', [ExpenseController::class, 'index'])->middleware('permission:expenses.view')->name('expenses');
+                    Route::post('/expenses', [ExpenseController::class, 'store'])->middleware(['permission:expenses.create', 'api.idempotent', 'throttle:30,1'])->name('expenses.store');
+                    Route::post('/expenses/{expense}/decide', [ExpenseController::class, 'decide'])->middleware(['permission:expenses.approve', 'api.idempotent'])->whereNumber('expense')->name('expenses.decide');
+                });
                 Route::middleware('module:communication')->group(function () {
                     Route::get('/notices', [AdminController::class, 'notices'])->middleware('permission:notices.view|notices.create|notices.edit')->name('notices');
                     Route::post('/notices', [NoticeController::class, 'store'])->middleware(['permission:notices.create', 'api.idempotent', 'throttle:30,1'])->name('notices.store');
