@@ -236,4 +236,27 @@ class MobileApiAuthTest extends TestCase
         $this->get(str_replace('/app/al-noor/', '/app/iqra/', parse_url((string) $url2, PHP_URL_PATH)))->assertRedirect(route('tenant.login', ['institution' => 'iqra']));
         $this->assertGuest('web');
     }
+
+    public function test_pages_opened_inside_the_app_hide_the_website_menu(): void
+    {
+        [$school, $owner] = $this->makeInstitution('Al-Noor Public School', 'al-noor');
+        $token = $owner->createToken('phone')->plainTextToken;
+
+        // Inside the app: the one-time link turns app mode on.
+        $url = $this->withToken($token)->postJson('/api/v1/web-link', ['to' => 'students', 'embed' => true])->assertOk()->json('url');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->get(parse_url((string) $url, PHP_URL_PATH))->assertRedirect(url('/app/al-noor/students'))->assertSessionHas('app_embed', true);
+
+        // "Open in browser": the full website.
+        $this->app['auth']->forgetGuards();
+        $url = $this->withToken($token)->postJson('/api/v1/web-link', ['to' => 'students'])->json('url');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->get(parse_url((string) $url, PHP_URL_PATH))->assertSessionHas('app_embed', false);
+
+        // Pages tell the layout to hide the sidebar and header only in app mode.
+        $this->actingAs($owner, 'web')->withSession(['app_embed' => true])->get('/app/al-noor/students')->assertOk()->assertInertia(fn ($page) => $page->where('embedded', true));
+        $this->actingAs($owner, 'web')->withSession(['app_embed' => false])->get('/app/al-noor/students')->assertOk()->assertInertia(fn ($page) => $page->where('embedded', false));
+    }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Website pages inside the app (12 Dec 2026)
+
+- Website pages the app has no screen for now open **inside the app**, already signed in, in "app mode": no website sidebar or header, so they look like app screens. App mode is turned on only by the app's one-time link (`POST /api/v1/web-link` with `embed: true`). A normal website visit always shows the full website.
+
 ## App phase 1: sign in without the school, website pages from the app (12 Dec 2026)
 
 - **Sign in from the app without choosing the school first.** The school is found from the login and password. If they work in more than one school, the app asks which one. Website login pages are unchanged.

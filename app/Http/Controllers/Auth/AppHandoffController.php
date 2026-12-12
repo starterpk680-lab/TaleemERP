@@ -29,6 +29,8 @@ class AppHandoffController extends Controller
             $request->session()->regenerate();
             app(AuditLogger::class)->log('login', $user, 'Signed in on the website from the app', institutionId: $school->id, userId: $user->id);
         }
+        // App mode: the page is shown inside the app, so the website's own sidebar/header are hidden.
+        $request->session()->put('app_embed', (bool) ($entry['embed'] ?? false));
         $to = WebLinkController::safePath((string) $entry['to']);
 
         return redirect($to === '' ? $user->homeUrl() : url("/app/{$school->slug}/{$to}"));

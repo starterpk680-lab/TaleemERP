@@ -34,6 +34,8 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
+            // Shown inside the TaleemERP app (set only by the app's one-time link): no sidebar/header.
+            'embedded' => (bool) $request->session()->get('app_embed', false),
             'app' => [
                 'name' => config('app.name'),
                 'timezone' => config('taleem.timezone'),
