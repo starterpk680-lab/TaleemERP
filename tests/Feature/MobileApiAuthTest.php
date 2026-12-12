@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\V1\WebLinkController;
 use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -169,5 +170,70 @@ class MobileApiAuthTest extends TestCase
             $this->assertContains('auth:sanctum', $mw, "{$name} needs a token");
             $this->assertContains('api.tenant', $mw, "{$name} needs the school context");
         }
+    }
+
+    public function test_sign_in_without_choosing_a_school(): void
+    {
+        [$noor, $owner] = $this->makeInstitution('Al-Noor Public School', 'al-noor');
+        [$iqra] = $this->makeInstitution('Iqra School', 'iqra');
+        [$closed] = $this->makeInstitution('Closed School', 'closed');
+        $closed->forceFill(['status' => Institution::STATUS_SUSPENDED])->save();
+
+        // Email (unique everywhere): straight in, the school comes from the account.
+        $this->login('', $owner->email)->assertOk()->assertJsonPath('school.slug', 'al-noor')->assertJsonStructure(['token']);
+
+        // A parent with children in two schools, same number and password in both.
+        $a = $this->makeStaff($noor, null, ['user_type' => User::TYPE_PARENT, 'email' => null, 'phone' => '+923004445566']);
+        $b = $this->makeStaff($iqra, null, ['user_type' => User::TYPE_PARENT, 'email' => null, 'phone' => '+923004445566']);
+        $this->makeStaff($closed, null, ['user_type' => User::TYPE_PARENT, 'email' => null, 'phone' => '+923004445566']);
+        $res = $this->login('', '0300 4445566')->assertOk()->assertJsonPath('choose_school', true)->assertJsonMissingPath('token');
+        $this->assertEqualsCanonicalizing(['al-noor', 'iqra'], array_column($res->json('schools'), 'slug'), 'suspended schools are never offered');
+        // Then the app sends the chosen school.
+        $this->login('iqra', '0300 4445566')->assertOk()->assertJsonPath('user.id', $b->id);
+
+        // Right password only in one school: that school, no question.
+        $b->forceFill(['password' => 'another-password'])->save();
+        $this->login('', '0300 4445566')->assertOk()->assertJsonPath('user.id', $a->id);
+
+        // Wrong password or unknown login: the same answer, and it is throttled.
+        $this->login('', '0300 4445566', 'wrong')->assertStatus(422)->assertJsonPath('errors.login.0', __('auth.failed'));
+        $this->login('', '0399 0000000')->assertStatus(422)->assertJsonPath('errors.login.0', __('auth.failed'));
+        for ($i = 0; $i < 5; $i++) {
+            $this->login('', '0300 4445566', 'wrong');
+        }
+        $this->assertStringContainsString('Too many', (string) $this->login('', '0300 4445566')->json('errors.login.0'));
+    }
+
+    public function test_open_on_website_signs_in_once_and_only_inside_the_school(): void
+    {
+        [$school, $owner] = $this->makeInstitution('Al-Noor Public School', 'al-noor');
+        $token = $owner->createToken('phone')->plainTextToken;
+        $url = $this->withToken($token)->postJson('/api/v1/web-link', ['to' => 'fees/structure'])->assertOk()->json('url');
+        $this->assertStringStartsWith(url('/app/al-noor/from-app/'), $url);
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders(); // the link opens in the browser, not the app
+
+        $path = parse_url($url, PHP_URL_PATH);
+        $this->get($path)->assertRedirect(url('/app/al-noor/fees/structure'));
+        $this->assertAuthenticatedAs($owner, 'web');
+
+        // Works once only.
+        auth('web')->logout();
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->get($path)->assertRedirect(route('tenant.login', ['institution' => 'al-noor']));
+        $this->assertGuest('web');
+
+        // Never to another site or another school's page.
+        foreach (['https://evil.test/x', '//evil.test', '../../admin', 'fees/../../admin'] as $bad) {
+            $this->assertSame('', WebLinkController::safePath($bad));
+        }
+        [$other] = $this->makeInstitution('Iqra School', 'iqra');
+        $this->app['auth']->forgetGuards();
+        $url2 = $this->withToken($token)->postJson('/api/v1/web-link', ['to' => 'students'])->json('url');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders(); // a browser, not the app
+        $this->get(str_replace('/app/al-noor/', '/app/iqra/', parse_url((string) $url2, PHP_URL_PATH)))->assertRedirect(route('tenant.login', ['institution' => 'iqra']));
+        $this->assertGuest('web');
     }
 }

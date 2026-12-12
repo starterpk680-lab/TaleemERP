@@ -21,8 +21,13 @@ use Illuminate\Validation\ValidationException;
 /**
  * Mobile sign-in. Same accounts, same four ways to sign in, same throttling
  * and the same "account not active" rule as the website. Each phone gets its
- * own revocable token; nothing about the school is taken from the request
- * except which school's sign-in page the person chose.
+ * own revocable token.
+ *
+ * The school is optional: without it, the login is looked up in every active
+ * school and the password checked for each match. One match signs in; several
+ * (e.g. a parent with children in two schools) answer "choose_school" with only
+ * the schools where the password was right; none gives the usual "wrong login
+ * or password", so nobody can learn which numbers are registered.
  */
 class AuthController extends Controller
 {
@@ -31,7 +36,7 @@ class AuthController extends Controller
     public function login(Request $request, TenantLoginResolver $resolver): JsonResponse
     {
         $data = $request->validate([
-            'school' => ['required', 'string', 'max:80'],
+            'school' => ['nullable', 'string', 'max:80'],
             'login' => ['required', 'string', 'max:150'],
             'password' => ['required', 'string', 'max:200'],
             'device_name' => ['required', 'string', 'max:100'],
@@ -40,17 +45,16 @@ class AuthController extends Controller
             'app_version' => ['nullable', 'string', 'max:20'],
         ], ['login.required' => 'Enter your mobile number, CNIC, username or email.']);
 
+        if (blank($data['school'] ?? null)) {
+            return $this->loginAnywhere($request, $resolver, $data);
+        }
         $school = Institution::query()->where('slug', $data['school'])->where('status', Institution::STATUS_ACTIVE)->first();
         if ($school === null) {
             throw ValidationException::withMessages(['school' => 'This school was not found. Search for it again.']);
         }
 
         $key = Str::transliterate('api:'.$school->id.'|'.Str::lower(trim($data['login'])).'|'.$request->ip());
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            event(new Lockout($request));
-            $seconds = RateLimiter::availableIn($key);
-            throw ValidationException::withMessages(['login' => __('auth.throttle', ['seconds' => $seconds, 'minutes' => (int) ceil($seconds / 60)])]);
-        }
+        $this->guardAttempts($request, $key);
 
         $user = $resolver->find($school, $data['login']);
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
@@ -63,6 +67,57 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
         }
         RateLimiter::clear($key);
+
+        return $this->signedIn($request, $user, $school, $data);
+    }
+
+    /** No school chosen: find the login in every active school. */
+    private function loginAnywhere(Request $request, TenantLoginResolver $resolver, array $data): JsonResponse
+    {
+        $key = Str::transliterate('api:any|'.Str::lower(trim($data['login'])).'|'.$request->ip());
+        $this->guardAttempts($request, $key);
+
+        $matches = array_values(array_filter($resolver->findEverywhere($data['login']), fn (User $u) => Hash::check($data['password'], $u->password)));
+        if ($matches === []) {
+            RateLimiter::hit($key, 60);
+            event(new Failed('sanctum', null, ['login' => $data['login']]));
+            throw ValidationException::withMessages(['login' => __('auth.failed')]);
+        }
+        $active = array_values(array_filter($matches, fn (User $u) => $u->isActive()));
+        if ($active === []) {
+            RateLimiter::hit($key, 60);
+            throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
+        }
+        RateLimiter::clear($key);
+        if (count($active) > 1) {
+            $schools = Institution::query()->whereIn('id', array_map(fn (User $u) => $u->institution_id, $active))->get()->keyBy('id');
+
+            return response()->json([
+                'choose_school' => true,
+                'schools' => array_map(fn (User $u) => [
+                    'slug' => $schools[$u->institution_id]->slug,
+                    'name' => $schools[$u->institution_id]->name,
+                    'logo_url' => $schools[$u->institution_id]->logoUrl(),
+                    'city' => $schools[$u->institution_id]->city ?? null,
+                    'role_label' => $u->roleLabel(),
+                ], $active),
+            ]);
+        }
+
+        return $this->signedIn($request, $active[0], Institution::query()->findOrFail($active[0]->institution_id), $data);
+    }
+
+    private function guardAttempts(Request $request, string $key): void
+    {
+        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
+            event(new Lockout($request));
+            $seconds = RateLimiter::availableIn($key);
+            throw ValidationException::withMessages(['login' => __('auth.throttle', ['seconds' => $seconds, 'minutes' => (int) ceil($seconds / 60)])]);
+        }
+    }
+
+    private function signedIn(Request $request, User $user, Institution $school, array $data): JsonResponse
+    {
         if (Hash::needsRehash($user->password)) {
             $user->forceFill(['password' => $data['password']])->saveQuietly();
         }
