@@ -28,6 +28,7 @@ use App\Http\Controllers\Tenant\Extras\InventoryController;
 use App\Http\Controllers\Tenant\Extras\LibraryController;
 use App\Http\Controllers\Tenant\Hr\LeaveController;
 use App\Http\Controllers\Tenant\Reports\ReportController;
+use App\Http\Controllers\Tenant\Students\StudentController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -106,6 +107,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::prefix('admin')->name('admin.')->group(function () {
                 Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
                 Route::get('/students', [AdminController::class, 'students'])->middleware('permission:students.view')->name('students');
+                // Admission from the app: the website's own form options and save (same rules, duplicate check, plan limit).
+                Route::get('/students/new', [StudentController::class, 'create'])->middleware('permission:students.create')->name('students.create');
+                Route::post('/students', [StudentController::class, 'store'])->middleware(['permission:students.create', 'api.idempotent', 'throttle:30,1'])->name('students.store');
                 Route::get('/students/{student}', [AdminController::class, 'student'])->middleware('permission:students.view')->whereNumber('student')->name('students.show');
                 Route::get('/staff', [AdminController::class, 'staff'])->middleware('permission:employees.view')->name('staff');
                 Route::get('/fees', [AdminController::class, 'fees'])->middleware(['module:fees', 'permission:fees.view|fees.collect|fees.reports'])->name('fees');
