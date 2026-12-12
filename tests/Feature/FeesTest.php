@@ -23,6 +23,7 @@ use App\Models\Students\Student;
 use App\Models\User;
 use App\Modules\Fees\InvoiceService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -82,6 +83,61 @@ class FeesTest extends TestCase
     private function invoice(string $kid, string $period = '2026-12'): FeeInvoice
     {
         return $this->inTenant(fn () => FeeInvoice::query()->withoutGlobalScope('branch')->where('student_id', $this->kids[$kid]->id)->where('period', $period)->where('status', '!=', 'cancelled')->firstOrFail());
+    }
+
+    public function test_app_collects_fees_shares_the_receipt_and_records_expenses(): void
+    {
+        $this->generateMonth();
+        $a = $this->invoice('Ahmed');
+        $f = $this->invoice('Fatima');
+        $token = $this->owner->createToken('phone')->plainTextToken;
+        $api = fn () => $this->withToken($token);
+
+        // Find by father's mobile, then the family's open invoices.
+        $api()->getJson('/api/v1/admin/fees/collect/search?q=0300 1112233')->assertOk()->assertJsonCount(2, 'students');
+        $api()->getJson("/api/v1/admin/fees/collect?student={$a->student_id}")->assertOk()
+            ->assertJsonCount(2, 'family')->assertJsonPath('family.1.invoices.0.balance', 2700)->assertJsonPath('methods.cash', 'Cash')->assertJsonPath('can.discount', true);
+
+        // The website's checks: over-payment and missing wallet reference are refused.
+        $api()->postJson('/api/v1/admin/fees/collect', ['lines' => [$a->id => ['amount' => 3500]], 'paid_on' => '2026-12-09', 'method' => 'cash'])->assertUnprocessable()->assertJsonValidationErrors("lines.{$a->id}");
+        $api()->postJson('/api/v1/admin/fees/collect', ['lines' => [$a->id => ['amount' => 3000]], 'paid_on' => '2026-12-09', 'method' => 'jazzcash'])->assertUnprocessable()->assertJsonValidationErrors('reference');
+
+        // One family receipt; a repeated tap (same key) takes the money once.
+        $body = ['lines' => [$a->id => ['amount' => 3000], $f->id => ['amount' => 1000]], 'paid_on' => '2026-12-09', 'method' => 'cash'];
+        $r = $api()->postJson('/api/v1/admin/fees/collect', $body, ['Idempotency-Key' => 'collect-000001'])->assertCreated()
+            ->assertJsonPath('receipt.amount', 4000)->assertJsonPath('receipt.student', 'Ahmed')->json('receipt');
+        $api()->postJson('/api/v1/admin/fees/collect', $body, ['Idempotency-Key' => 'collect-000001'])->assertCreated();
+        $this->inTenant(fn () => $this->assertSame(2, FeePayment::query()->withoutGlobalScope('branch')->count()));
+        $this->assertStringEndsWith("/api/v1/admin/fees/receipts/{$r['group']}/pdf", $r['pdf_url']);
+
+        // The receipt as a PDF (to share on WhatsApp) and in the receipts list.
+        $pdf = $api()->get("/api/v1/admin/fees/receipts/{$r['group']}/pdf")->assertOk();
+        $this->assertSame('application/pdf', $pdf->headers->get('Content-Type'));
+        $list = $api()->getJson('/api/v1/admin/fees/payments')->assertOk()->assertJsonPath('totals.amount', 4000)->assertJsonPath('can.reverse', true)->json();
+        $this->assertSame($r['group'], $list['items']['data'][0]['receipt_group']);
+        $this->assertArrayHasKey('pdf_url', $list['items']['data'][0]);
+
+        // Reversing needs a reason, then opens the invoices again.
+        $api()->postJson("/api/v1/admin/fees/receipts/{$r['group']}/reverse", ['reason' => 'x'])->assertUnprocessable();
+        $api()->postJson("/api/v1/admin/fees/receipts/{$r['group']}/reverse", ['reason' => 'Wrong student'])->assertOk();
+        $this->assertSame('unpaid', $a->fresh()->status);
+
+        // Expenses: list (makes the default categories), add one with a bill photo.
+        $cats = $api()->getJson('/api/v1/admin/expenses')->assertOk()->assertJsonPath('can.create', true)->json('categories');
+        $api()->withHeaders(['Accept' => 'application/json'])->post('/api/v1/admin/expenses', [
+            'category_id' => $cats[0]['id'], 'spent_on' => '2026-12-09', 'amount' => 1500, 'method' => 'cash', 'payee' => 'Ali Stationers',
+            'attachment' => UploadedFile::fake()->image('bill.jpg', 300, 400),
+        ])->assertCreated()->assertJsonPath('expense.status', 'approved');
+        $api()->postJson('/api/v1/admin/expenses', ['category_id' => $cats[0]['id'], 'spent_on' => '2027-01-01', 'amount' => 10, 'method' => 'cash'])->assertUnprocessable()->assertJsonValidationErrors('spent_on');
+        $api()->getJson('/api/v1/admin/expenses')->assertJsonPath('totals.approved', 1500)->assertJsonPath('items.data.0.payee', 'Ali Stationers');
+
+        // Not for staff without fee permissions.
+        $teacher = $this->makeStaff($this->school, 'teacher');
+        $t = $teacher->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $this->withToken($t)->getJson('/api/v1/admin/fees/collect')->assertForbidden();
+        $this->withToken($t)->postJson('/api/v1/admin/fees/collect', $body)->assertForbidden();
+        $this->withToken($t)->getJson('/api/v1/admin/expenses')->assertForbidden();
     }
 
     public function test_monthly_generation_uses_profiles_and_never_duplicates(): void

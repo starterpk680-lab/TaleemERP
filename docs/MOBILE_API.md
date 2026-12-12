@@ -27,6 +27,16 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 | POST | `/web-link` | token | `to?` (plain path inside the school, e.g. `fees/generate`), `embed?` (true = shown inside the app: no website sidebar/header) → `url, expires_in`. Opens the website already signed in: one use, 2 minutes, this person and school only. 30/min. |
 | GET | `/admin/students/new` | token, `students.create` | The website's admission form options: `session`, `classes[].sections[]`, `feeHeads`, `classDefaults` ({class: {head: amount}}), `settings` (`require_b_form`, `require_photo`), `usage` (`used`, `limit`). |
 | POST | `/admin/students` | token, `students.create` | Admission (JSON or multipart with `photo`). Same fields and rules as the website (`father[name]`, `mother[not_available]`, `guardian[...]`, `fees[i][fee_head_id|amount]`). Same name + father → 422 `duplicate`; resend with `confirm_duplicate`. 201 → `{message, student: {id, name, admission_no, class, roll_no}}`. Send `Idempotency-Key`. |
+| GET | `/admin/fees/collect/search?q=` | `fees.collect` or `fees.view` | Students by name, admission no., father or parent mobile, with balance. |
+| GET | `/admin/fees/collect?student=` | `fees.collect` | The family's open invoices (`family[].invoices[]`), `methods`, `recent`, `can.discount`. |
+| POST | `/admin/fees/collect` | `fees.collect` | `lines: {invoiceId: {amount, discount}}`, `paid_on`, `method`, `reference` (wallet/bank/cheque), `note`, `discount_reason`. 201 → `receipt {group, amount, balance, pdf_url}`. Send `Idempotency-Key`. |
+| GET | `/admin/fees/payments` | `fees.view` or `fees.collect` | Receipts (`items` page, `totals`, `can.reverse`); `from`, `to`, `search`, `page`. Each row has `pdf_url`. |
+| GET | `/admin/fees/receipts/{group}/pdf` | receipt print, `fees.collect` or `fees.view` | Receipt PDF (to share). |
+| POST | `/admin/fees/receipts/{group}/reverse` | `fees.reverse` | `reason` (min 5). |
+| GET | `/admin/fees/students/{id}/message` | `fees.message` | The school's fee reminder text and WhatsApp link. |
+| GET | `/admin/expenses` | `expenses.view` | `items` page, `totals`, `byCategory`, `categories`, `methods`, `approval`, `can`. |
+| POST | `/admin/expenses` | `expenses.create` | `category_id`, `amount`, `spent_on`, `method`, `payee`, `description`, `attachment` (bill photo, multipart). |
+| POST | `/admin/expenses/{id}/decide` | `expenses.approve` | `decision` (approve/reject), `reason` for reject. |
 | POST | `/auth/logout` | token | Signs out this phone (deletes its token). |
 | POST | `/auth/password` | token | `current_password` (not needed on first change), `password`, `password_confirmation`. Signs out the user's other phones. |
 | GET | `/me` | token | User, role label, school (modules, attendance mode), permissions, branches, subscription state, and children for parents/students. |

@@ -12,11 +12,12 @@ use App\Models\Accounts\Expense;
 use App\Models\Accounts\ExpenseCategory;
 use App\Models\Fees\FeePayment;
 use App\Support\LocalDate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Expenses with categories, receipt attachments and optional approval. */
@@ -26,7 +27,8 @@ class ExpenseController extends Controller
 
     public function __construct(private TenantContext $tenant) {}
 
-    public function index(Request $request, InstitutionSettings $settings): Response
+    /** Expenses page. The app (GET /api/v1/admin/expenses) gets the same data as JSON. */
+    public function index(Request $request, InstitutionSettings $settings): Response|JsonResponse
     {
         if (! ExpenseCategory::query()->exists()) {
             foreach (self::DEFAULT_CATEGORIES as $n) {
@@ -41,7 +43,7 @@ class ExpenseController extends Controller
             ->orderByDesc('spent_on')->orderByDesc('id');
         $u = $request->user();
 
-        return Inertia::render('tenant/accounts/expenses', [
+        return $this->respondPage($request, 'tenant/accounts/expenses', [
             'items' => (clone $q)->with(['category:id,name', 'attachment', 'creator:id,name', 'approver:id,name'])->paginate(30)->withQueryString()->through(fn (Expense $e) => [
                 'id' => $e->id, 'spent_on' => $e->spent_on->toDateString(), 'amount' => (float) $e->amount, 'category' => $e->category?->name, 'category_id' => $e->category_id, 'payee' => $e->payee,
                 'method' => $e->method, 'reference' => $e->reference, 'description' => $e->description, 'status' => $e->status, 'reject_reason' => $e->reject_reason,
@@ -57,7 +59,8 @@ class ExpenseController extends Controller
         ]);
     }
 
-    public function store(Request $request, InstitutionSettings $settings, FileStorage $files, PlanLimits $limits): RedirectResponse
+    /** Saves an expense. The app posts here too (POST /api/v1/admin/expenses, with an optional photo of the bill). */
+    public function store(Request $request, InstitutionSettings $settings, FileStorage $files, PlanLimits $limits): RedirectResponse|JsonResponse
     {
         $data = $this->validated($request);
         $u = $request->user();
@@ -71,9 +74,8 @@ class ExpenseController extends Controller
             $expense->forceFill(['approved_by' => $u->id, 'approved_at' => now()]);
         }
         $expense->save();
-        $this->toast($needsApproval ? 'Expense saved and sent for approval.' : 'Expense saved.');
 
-        return back();
+        return $this->respondDone($request, $needsApproval ? 'Expense saved and sent for approval.' : 'Expense saved.', ['expense' => ['id' => $expense->id, 'status' => $expense->status]], status: 201);
     }
 
     public function update(Request $request, Expense $expense, FileStorage $files, PlanLimits $limits): RedirectResponse
@@ -92,16 +94,15 @@ class ExpenseController extends Controller
         return back();
     }
 
-    public function decide(Request $request, Expense $expense): RedirectResponse
+    public function decide(Request $request, Expense $expense): RedirectResponse|JsonResponse
     {
         $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])], 'reason' => ['required_if:decision,reject', 'nullable', 'string', 'max:255']]);
         if ($expense->status !== 'pending') {
             throw ValidationException::withMessages(['expense' => 'This expense is not waiting for approval.']);
         }
         $expense->forceFill(['status' => $data['decision'] === 'approve' ? 'approved' : 'rejected', 'approved_by' => $request->user()->id, 'approved_at' => now(), 'reject_reason' => $data['reason'] ?? null])->save();
-        $this->toast($data['decision'] === 'approve' ? 'Expense approved.' : 'Expense rejected.');
 
-        return back();
+        return $this->respondDone($request, $data['decision'] === 'approve' ? 'Expense approved.' : 'Expense rejected.');
     }
 
     public function destroy(Expense $expense): RedirectResponse
@@ -121,9 +122,10 @@ class ExpenseController extends Controller
         return back();
     }
 
+    /** The expense's own fields. The bill (attachment) is checked here but saved separately as a file. */
     private function validated(Request $request): array
     {
-        return $request->validate([
+        return Arr::except($request->validate([
             'category_id' => ['required', 'integer', TenantRules::exists('expense_categories')],
             'spent_on' => ['required', 'date', 'before_or_equal:'.LocalDate::today()->toDateString()],
             'amount' => ['required', 'numeric', 'min:1', 'max:99999999'],
@@ -132,6 +134,6 @@ class ExpenseController extends Controller
             'reference' => ['nullable', 'string', 'max:80'],
             'description' => ['nullable', 'string', 'max:500'],
             'attachment' => ['nullable', 'file', 'max:5120'],
-        ], ['spent_on.before_or_equal' => 'The date cannot be in the future.']);
+        ], ['spent_on.before_or_equal' => 'The date cannot be in the future.']), ['attachment']);
     }
 }
