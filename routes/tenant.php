@@ -30,6 +30,7 @@ use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\EmployeeController;
 use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Http\Controllers\Tenant\Exams\MarksController;
+use App\Http\Controllers\Tenant\Exams\QuestionBankController;
 use App\Http\Controllers\Tenant\Exams\QuestionPaperController;
 use App\Http\Controllers\Tenant\Exams\ResultController;
 use App\Http\Controllers\Tenant\Extras\CertificateController;
@@ -355,6 +356,20 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/{exam}/results/remarks', [ResultController::class, 'remarks'])->middleware('permission:results.calculate|marks.enter|marks.enter_all')->whereNumber('exam')->name('results.remarks');
                 Route::get('/{exam}/results/export', [ResultController::class, 'export'])->middleware('permission:results.calculate|results.publish|report_cards.print')->whereNumber('exam')->name('results.export');
                 Route::get('/{exam}/report-cards', [ResultController::class, 'reportCards'])->middleware('permission:report_cards.print')->whereNumber('exam')->name('report-cards');
+            });
+
+            // Question bank: the shared bank plus this school's own questions (duplicate-checked).
+            Route::prefix('question-bank')->name('question-bank.')->group(function () {
+                Route::get('/', [QuestionBankController::class, 'index'])->middleware('permission:question_bank.view')->name('index');
+                Route::get('/chapters', [QuestionBankController::class, 'chapters'])->middleware('permission:question_bank.view')->name('chapters');
+                Route::post('/check', [QuestionBankController::class, 'check'])->middleware(['permission:question_bank.create|question_bank.edit', 'throttle:120,1'])->name('check');
+                Route::post('/', [QuestionBankController::class, 'store'])->middleware(['permission:question_bank.create', 'throttle:60,1'])->name('store');
+                Route::put('/{question}', [QuestionBankController::class, 'update'])->middleware('permission:question_bank.create|question_bank.edit')->whereNumber('question')->name('update');
+                Route::delete('/{question}', [QuestionBankController::class, 'destroy'])->middleware('permission:question_bank.delete')->whereNumber('question')->name('destroy');
+                Route::post('/{question}/approve', [QuestionBankController::class, 'approve'])->middleware('permission:question_bank.approve')->whereNumber('question')->name('approve');
+                Route::post('/{question}/share', [QuestionBankController::class, 'share'])->middleware('permission:question_bank.approve')->whereNumber('question')->name('share');
+                Route::post('/chapters', [QuestionBankController::class, 'storeChapter'])->middleware('permission:question_bank.create')->name('chapters.store');
+                Route::post('/topics', [QuestionBankController::class, 'storeTopic'])->middleware('permission:question_bank.create')->name('topics.store');
             });
 
             Route::prefix('question-papers')->name('question-papers.')->group(function () {

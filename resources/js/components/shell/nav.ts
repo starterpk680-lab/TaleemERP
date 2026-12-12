@@ -1,4 +1,4 @@
-import { Activity, Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Library, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -37,6 +37,7 @@ export function adminNav(): NavGroup[] {
             items: [
                 { title: 'Payments', href: adminUrl('payments'), icon: Wallet, prefix: true, can: ['platform.payments.manage'] },
                 { title: 'Quotations', href: adminUrl('quotations'), icon: FileText, prefix: true, can: ['platform.quotations.manage'] },
+                { title: 'Question bank', href: adminUrl('question-bank'), icon: Library, prefix: true, can: ['platform.question_bank.manage'] },
                 { title: 'Plans', href: adminUrl('plans'), icon: Layers, can: ['platform.plans.manage'] },
             ],
         },
@@ -114,6 +115,7 @@ export function tenantNav(slug: string): NavGroup[] {
             label: 'Examinations',
             items: [
                 { title: 'Exams & marks', href: t('exams'), icon: NotebookPen, can: ['exams.view', 'marks.enter', 'marks.enter_all', 'results.calculate', 'report_cards.print'], module: 'exams', prefix: true },
+                { title: 'Question bank', href: t('question-bank'), icon: Library, can: ['question_bank.view'], module: 'exams', prefix: true },
                 { title: 'Question papers', href: t('question-papers'), icon: FileQuestion, can: ['question_papers.view'], module: 'exams', prefix: true },
             ],
         },
