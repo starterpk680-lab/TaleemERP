@@ -1,5 +1,11 @@
 # Changelog
 
+## App phase 1: sign in without the school, website pages from the app (12 Dec 2026)
+
+- **Sign in from the app without choosing the school first.** The school is found from the login and password. If they work in more than one school, the app asks which one. Website login pages are unchanged.
+- **"Open on website" from the app is already signed in.** The app asks for a one-time link (`POST /api/v1/web-link`). It works once, for 2 minutes, only inside the person's school and only for plain paths. The website's normal permission checks still apply.
+- The app plan is in the app repo: `docs/MOBILE_PLAN.md`.
+
 ## Scale fixes after the load test (12 Dec 2026)
 
 - **Phone notifications to big audiences go out in waves** (1,000 people a minute by default, `PUSH_WAVE_PER_MINUTE`), so a whole school does not open the app in the same second. New **Urgent** switch on notices: every phone at once (e.g. school closed today).

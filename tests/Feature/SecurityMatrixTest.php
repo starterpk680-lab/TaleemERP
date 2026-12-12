@@ -11,7 +11,7 @@ use Tests\TestCase;
 class SecurityMatrixTest extends TestCase
 {
     /** Tenant routes that deliberately need only a signed-in user (or none). */
-    private const OPEN = ['tenant.home', 'tenant.login', 'tenant.login.store', 'tenant.notifications', 'tenant.notifications.read'];
+    private const OPEN = ['tenant.home', 'tenant.login', 'tenant.login.store', 'tenant.login.from-app', 'tenant.notifications', 'tenant.notifications.read'];
 
     /** @return list<Route> */
     private function routes(string $prefix): array
@@ -23,7 +23,7 @@ class SecurityMatrixTest extends TestCase
     {
         foreach ($this->routes('tenant.') as $r) {
             $mw = $r->gatherMiddleware();
-            if (! in_array($r->getName(), ['tenant.login', 'tenant.login.store'], true)) {
+            if (! in_array($r->getName(), ['tenant.login', 'tenant.login.store', 'tenant.login.from-app'], true)) {
                 $this->assertContains('auth', $mw, "{$r->getName()} must require sign-in");
                 $this->assertContains('subscription', $mw, "{$r->getName()} must pass the subscription gate");
             }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AppHandoffController;
 use App\Http\Controllers\Auth\TenantLoginController;
 use App\Http\Controllers\Tenant\Academics\ClassController;
 use App\Http\Controllers\Tenant\Academics\ClassSubjectController;
@@ -69,6 +70,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('tenant')->group(function () {
     Route::get('/login', [TenantLoginController::class, 'create'])->name('login');
     Route::post('/login', [TenantLoginController::class, 'store'])->name('login.store');
+    // "Open on website" from the app: a one-time link signs the person in on this browser.
+    Route::get('/from-app/{token}', AppHandoffController::class)
+        ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:20,1')->name('login.from-app');
 
     Route::middleware(['auth', 'active', 'password.fresh', 'verified.required', 'subscription', 'branch'])->group(function () {
         Route::get('/', fn () => redirect(auth()->user()->homeUrl()))->name('home');

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\PortalController;
 use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SubmissionController;
 use App\Http\Controllers\Api\V1\TeacherController;
+use App\Http\Controllers\Api\V1\WebLinkController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Tenant\Academics\ClassController;
@@ -61,6 +62,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::put('/me/preferences', [MeController::class, 'preferences'])->middleware('throttle:30,1')->name('me.preferences');
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('auth.password');
+        // "Open on website" (signed in) for screens that stay on the website.
+        Route::post('/web-link', [WebLinkController::class, 'store'])->middleware('throttle:30,1')->name('web-link');
         Route::get('/devices', [DeviceController::class, 'index'])->name('devices');
         Route::delete('/devices/{device}', [DeviceController::class, 'destroy'])->whereNumber('device')->name('devices.destroy');
         Route::put('/devices/current/push-token', [DeviceController::class, 'pushToken'])->middleware('throttle:20,1')->name('devices.push-token');
