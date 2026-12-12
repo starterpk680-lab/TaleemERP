@@ -11,12 +11,12 @@ use App\Models\Exams\Exam;
 use App\Models\Exams\ExamResult;
 use App\Models\Students\StudentEnrollment;
 use App\Modules\Exams\ExamService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
@@ -28,7 +28,8 @@ class ResultController extends Controller
 {
     public function __construct(private TenantContext $tenant, private ExamService $exams) {}
 
-    public function index(Request $request, Exam $exam): Response
+    /** Results of one class. The app (GET /api/v1/admin/exams/{exam}/results) gets the same data as JSON. */
+    public function index(Request $request, Exam $exam): Response|JsonResponse
     {
         $classIds = $exam->papers()->distinct()->pluck('class_id');
         $classes = SchoolClass::query()->ordered()->whereIn('id', $classIds)->get(['id', 'name']);
@@ -39,7 +40,7 @@ class ResultController extends Controller
         $rolls = StudentEnrollment::query()->where('session_id', $exam->session_id)->where('class_id', $classId)->pluck('roll_no', 'student_id');
         $papers = $exam->papers()->where('class_id', $classId)->with('subject:id,name')->get()->sortBy('subject.name')->values();
 
-        return Inertia::render('tenant/exams/results', [
+        return $this->respondPage($request, 'tenant/exams/results', [
             'exam' => ['id' => $exam->id, 'name' => $exam->name, 'published' => $exam->isPublished(), 'published_at' => $exam->published_at?->toIso8601String()],
             'classes' => $classes,
             'classId' => $classId ?: null,
@@ -64,14 +65,13 @@ class ResultController extends Controller
         ]);
     }
 
-    public function calculate(Request $request, Exam $exam): RedirectResponse
+    public function calculate(Request $request, Exam $exam): RedirectResponse|JsonResponse
     {
         $cid = $request->integer('class_id') ?: null;
         abort_if($cid && ! SchoolClass::query()->whereKey($cid)->exists(), 404);
         $r = $this->exams->calculate($exam, $cid);
-        $this->toast("Results calculated for {$r['students']} ".str('student')->plural($r['students']).($r['classes'] > 1 ? " in {$r['classes']} classes" : '').'.');
 
-        return back();
+        return $this->respondDone($request, "Results calculated for {$r['students']} ".str('student')->plural($r['students']).($r['classes'] > 1 ? " in {$r['classes']} classes" : '').'.', ['students' => $r['students']]);
     }
 
     /** Class teacher / admin remarks shown on report cards. */

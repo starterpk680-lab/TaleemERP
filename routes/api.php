@@ -17,10 +17,12 @@ use App\Http\Controllers\Tenant\Academics\ClassController;
 use App\Http\Controllers\Tenant\Accounts\ExpenseController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
+use App\Http\Controllers\Tenant\Attendance\StaffAttendanceController;
 use App\Http\Controllers\Tenant\Communication\ChatController;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Http\Controllers\Tenant\Exams\MarksController;
+use App\Http\Controllers\Tenant\Exams\ResultController;
 use App\Http\Controllers\Tenant\Extras\CertificateController;
 use App\Http\Controllers\Tenant\Extras\DiaryController;
 use App\Http\Controllers\Tenant\Extras\EventController;
@@ -190,12 +192,23 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('/issues', [LibraryController::class, 'issue'])->middleware(['permission:library.issue', 'api.idempotent'])->name('issue');
                 Route::post('/issues/{issue}/return', [LibraryController::class, 'return'])->middleware(['permission:library.issue', 'api.idempotent'])->whereNumber('issue')->name('return');
             });
+            // Staff attendance from the app (the website's own page and save).
+            Route::middleware('module:attendance')->group(function () {
+                Route::get('/admin/staff-attendance', [StaffAttendanceController::class, 'index'])->middleware('permission:staff_attendance.view|staff_attendance.mark')->name('admin.staff-attendance');
+                Route::post('/admin/staff-attendance', [StaffAttendanceController::class, 'store'])->middleware(['permission:staff_attendance.mark', 'api.idempotent', 'throttle:60,1'])->name('admin.staff-attendance.store');
+            });
+
             // Owner / admin: classes, exams and reports (same pages as the website, answered as JSON).
             Route::get('/admin/classes', [ClassController::class, 'index'])->middleware('permission:classes.view')->name('admin.classes');
             Route::middleware('module:exams')->group(function () {
                 $any = 'permission:exams.view|marks.enter|marks.enter_all|results.calculate|report_cards.print';
                 Route::get('/admin/exams', [ExamController::class, 'index'])->middleware($any)->name('admin.exams');
                 Route::get('/admin/exams/{exam}', [ExamController::class, 'show'])->middleware($any)->whereNumber('exam')->name('admin.exams.show');
+                // Results from the app: the website's own calculate / publish (same checks and locks).
+                Route::get('/admin/exams/{exam}/results', [ResultController::class, 'index'])->middleware('permission:results.calculate|results.publish|report_cards.print|marks.enter|marks.enter_all')->whereNumber('exam')->name('admin.exams.results');
+                Route::post('/admin/exams/{exam}/results/calculate', [ResultController::class, 'calculate'])->middleware(['permission:results.calculate', 'throttle:20,1'])->whereNumber('exam')->name('admin.exams.calculate');
+                Route::post('/admin/exams/{exam}/publish', [ExamController::class, 'publish'])->middleware(['permission:results.publish', 'throttle:20,1'])->whereNumber('exam')->name('admin.exams.publish');
+                Route::post('/admin/exams/{exam}/unpublish', [ExamController::class, 'unpublish'])->middleware(['permission:results.publish', 'throttle:20,1'])->whereNumber('exam')->name('admin.exams.unpublish');
             });
             Route::get('/admin/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|leave.view|messages.send|messages.bulk|library.view|library.issue|inventory.view')->name('admin.reports');
             Route::get('/admin/reports/{report}', [ReportController::class, 'show'])->middleware('permission:reports.view|students.view|attendance.reports|staff_attendance.view|fees.reports|accounts.reports|results.calculate|report_cards.print|payroll.view|leave.approve|leave.view|messages.send|messages.bulk|library.view|library.issue|inventory.view')->where('report', '[a-z-]{3,40}')->name('admin.reports.show');

@@ -164,20 +164,19 @@ class ExamController extends Controller
         return back();
     }
 
-    public function publish(Request $request, Exam $exam): RedirectResponse
+    /** Publishes results (website or app: POST /api/v1/admin/exams/{exam}/publish). */
+    public function publish(Request $request, Exam $exam): RedirectResponse|JsonResponse
     {
         $this->exams->publish($exam, $request->user());
-        $this->toast('Results published. Marks are now locked, and report cards show as final.');
 
-        return back();
+        return $this->respondDone($request, 'Results published. Marks are now locked, and report cards show as final.', ['published_at' => $exam->fresh()->published_at?->toIso8601String()]);
     }
 
-    public function unpublish(Exam $exam): RedirectResponse
+    public function unpublish(Request $request, Exam $exam): RedirectResponse|JsonResponse
     {
         $this->exams->unpublish($exam);
-        $this->toast('Results unpublished. Marks can be edited again.');
 
-        return back();
+        return $this->respondDone($request, 'Results unpublished. Marks can be edited again.');
     }
 
     /** Printable date sheet: all classes or one (?class=). */

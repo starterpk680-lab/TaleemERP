@@ -9,12 +9,12 @@ use App\Models\Employee;
 use App\Modules\Attendance\AttendanceService;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Daily staff attendance for the active branch (check-in/out optional). */
@@ -22,13 +22,14 @@ class StaffAttendanceController extends Controller
 {
     public function __construct(private TenantContext $tenant) {}
 
-    public function index(Request $request, AttendanceService $attendance): Response
+    /** Staff attendance for a day. The app (GET /api/v1/admin/staff-attendance) gets the same data as JSON. */
+    public function index(Request $request, AttendanceService $attendance): Response|JsonResponse
     {
         $date = AttendanceController::date($request->query('date'));
         $records = StaffAttendance::query()->whereDate('date', $date->toDateString())->get()->keyBy('employee_id');
         $staff = $this->staffOn($date);
 
-        return Inertia::render('tenant/attendance/staff', [
+        return $this->respondPage($request, 'tenant/attendance/staff', [
             'date' => $date->toDateString(),
             'today' => LocalDate::today()->toDateString(),
             'workingDay' => $attendance->isWorkingDay($date),
@@ -45,7 +46,8 @@ class StaffAttendanceController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    /** Saves staff attendance. The app posts here too (POST /api/v1/admin/staff-attendance). */
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
@@ -78,9 +80,9 @@ class StaffAttendanceController extends Controller
             }
         });
         $present = collect($data['rows'])->whereIn('status', ['present', 'late', 'half_day'])->count();
-        $this->toast("Staff attendance saved: {$present} of ".count($data['rows']).' present.');
 
-        return redirect()->route('tenant.attendance.staff', ['institution' => $this->tenant->require()->slug, 'date' => $data['date']]);
+        return $this->respondDone($request, "Staff attendance saved: {$present} of ".count($data['rows']).' present.', ['present' => $present, 'total' => count($data['rows'])],
+            redirect()->route('tenant.attendance.staff', ['institution' => $this->tenant->require()->slug, 'date' => $data['date']]));
     }
 
     /** Active staff of this branch who had joined by that date. */

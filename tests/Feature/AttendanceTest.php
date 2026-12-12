@@ -222,6 +222,24 @@ class AttendanceTest extends TestCase
         $this->actingAs($this->teacher())->post($this->url('attendance/staff'), ['date' => $this->day, 'rows' => [$emp->id => ['status' => 'absent']]])->assertForbidden();
     }
 
+    public function test_staff_attendance_from_the_app(): void
+    {
+        $emp = $this->inTenant(fn () => tap((new Employee)->forceFill(['employee_no' => 'EMP-1', 'name' => 'Sana Teacher', 'is_teacher' => true, 'status' => 'active', 'branch_id' => SchoolClass::query()->withoutGlobalScope('branch')->value('branch_id')]))->save());
+        $token = $this->owner->createToken('phone')->plainTextToken;
+
+        $this->withToken($token)->getJson("/api/v1/admin/staff-attendance?date={$this->day}")->assertOk()
+            ->assertJsonPath('staff.0.name', 'Sana Teacher')->assertJsonPath('marked', false)->assertJsonPath('canMark', true)->assertJsonPath('statuses.present', 'Present');
+        $this->withToken($token)->postJson('/api/v1/admin/staff-attendance', ['date' => $this->day, 'rows' => [$emp->id => ['status' => 'present', 'check_in' => '08:00', 'check_out' => '07:00']]])
+            ->assertUnprocessable()->assertJsonValidationErrors("rows.{$emp->id}.check_out");
+        $this->withToken($token)->postJson('/api/v1/admin/staff-attendance', ['date' => $this->day, 'rows' => [$emp->id => ['status' => 'late', 'check_in' => '08:25']]], ['Idempotency-Key' => 'staff-att-0001'])
+            ->assertOk()->assertJsonPath('present', 1)->assertJsonPath('total', 1);
+        $this->withToken($token)->getJson("/api/v1/admin/staff-attendance?date={$this->day}")->assertJsonPath('marked', true)->assertJsonPath('staff.0.status', 'late')->assertJsonPath('staff.0.check_in', '08:25');
+
+        $t = $this->teacher()->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $this->withToken($t)->postJson('/api/v1/admin/staff-attendance', ['date' => $this->day, 'rows' => [$emp->id => ['status' => 'absent']]])->assertForbidden();
+    }
+
     public function test_reports_register_print_and_exports(): void
     {
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => '2026-12-08', 'marks' => $this->marks(['present', 'absent', 'leave'])]);

@@ -37,6 +37,11 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 | GET | `/admin/expenses` | `expenses.view` | `items` page, `totals`, `byCategory`, `categories`, `methods`, `approval`, `can`. |
 | POST | `/admin/expenses` | `expenses.create` | `category_id`, `amount`, `spent_on`, `method`, `payee`, `description`, `attachment` (bill photo, multipart). |
 | POST | `/admin/expenses/{id}/decide` | `expenses.approve` | `decision` (approve/reject), `reason` for reject. |
+| GET | `/admin/staff-attendance?date=` | `staff_attendance.view` or `.mark` | `staff[]` (status, check_in, check_out, remark), `statuses`, `marked`, `canMark`, `workingDay`. |
+| POST | `/admin/staff-attendance` | `staff_attendance.mark` | `date`, `rows: {employeeId: {status, check_in?, check_out?, remark?}}`. Send `Idempotency-Key`. |
+| GET | `/admin/exams/{exam}/results?class=` | results or marks permissions | `exam.published`, `classes`, `results[]` (position, %, grade, pass/fail), `summary`, `can`. |
+| POST | `/admin/exams/{exam}/results/calculate` | `results.calculate` | Works out results (refused while published). |
+| POST | `/admin/exams/{exam}/publish` / `unpublish` | `results.publish` | Publish needs calculated results; parents see published results only. |
 | POST | `/auth/logout` | token | Signs out this phone (deletes its token). |
 | POST | `/auth/password` | token | `current_password` (not needed on first change), `password`, `password_confirmation`. Signs out the user's other phones. |
 | GET | `/me` | token | User, role label, school (modules, attendance mode), permissions, branches, subscription state, and children for parents/students. |
