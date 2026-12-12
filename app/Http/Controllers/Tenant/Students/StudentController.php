@@ -73,12 +73,13 @@ class StudentController extends Controller
         ]);
     }
 
-    public function create(Request $request, FeeProfileService $fees, InstitutionSettings $settings, PlanLimits $limits): Response
+    /** The admission form. The app (GET /api/v1/admin/students/new) gets the same options as JSON. */
+    public function create(Request $request, FeeProfileService $fees, InstitutionSettings $settings, PlanLimits $limits): Response|JsonResponse
     {
         $session = AcademicSession::current();
         $sibling = $request->integer('sibling') ? Student::query()->withoutGlobalScope('branch')->with('guardians')->find($request->integer('sibling')) : null;
 
-        return Inertia::render('tenant/students/form', [
+        return $this->respondPage($request, 'tenant/students/form', [
             'student' => null,
             'session' => $session?->only(['id', 'name']),
             'classes' => $this->classOptions(),
@@ -91,7 +92,8 @@ class StudentController extends Controller
         ]);
     }
 
-    public function store(Request $request, AdmissionService $admissions, InstitutionSettings $settings, FileStorage $files): RedirectResponse
+    /** Admits a student. The app posts here too (POST /api/v1/admin/students): same rules and checks. */
+    public function store(Request $request, AdmissionService $admissions, InstitutionSettings $settings, FileStorage $files): RedirectResponse|JsonResponse
     {
         $requirePhoto = (bool) ($settings->all($this->tenant->require())['students']['require_photo'] ?? false);
         $request->validate(['photo' => [$requirePhoto ? 'required' : 'nullable', 'file', 'image', 'max:2048']], ['photo.required' => 'A photo is required for admission (see Settings → Students).']);
@@ -102,7 +104,17 @@ class StudentController extends Controller
         if ($request->hasFile('photo')) {
             $student->forceFill(['photo_file_id' => $files->store($request->file('photo'), 'image', 'photo')->id])->save();
         }
-        $this->toast("{$student->name} admitted · Admission no. {$student->admission_no}.");
+        $message = "{$student->name} admitted · Admission no. {$student->admission_no}.";
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            $student->load('currentEnrollment.schoolClass:id,name', 'currentEnrollment.section:id,name');
+            $e = $student->currentEnrollment;
+
+            return $this->respondDone($request, $message, ['student' => [
+                'id' => $student->id, 'name' => $student->name, 'admission_no' => $student->admission_no,
+                'class' => $e ? trim(($e->schoolClass?->name ?? '').' '.($e->section?->name ?? '')) : null, 'roll_no' => $e?->roll_no,
+            ]], status: 201);
+        }
+        $this->toast($message);
 
         return $request->boolean('add_another')
             ? redirect()->route('tenant.students.create', ['institution' => $this->tenant->require()->slug, 'sibling' => $request->boolean('add_sibling') ? $student->id : null])

@@ -12,6 +12,7 @@ use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /** Mobile Phase 7: owner/admin app and student sign-in. */
@@ -87,6 +88,47 @@ class AdminApiTest extends TestCase
         $this->as($this->owner)->postJson('/api/v1/admin/notices', ['title' => '', 'body' => 'x', 'audience' => 'everyone', 'publish_on' => '2026-12-10'])->assertUnprocessable()->assertJsonValidationErrors('title');
         $this->as($this->owner)->deleteJson('/api/v1/admin/notices/'.$list['data'][0]['id'])->assertOk();
         $this->assertSame(0, $this->inTenant(fn () => Notice::query()->count()));
+    }
+
+    public function test_owner_admits_a_student_from_the_app(): void
+    {
+        $form = $this->as($this->owner)->getJson('/api/v1/admin/students/new')->assertOk()
+            ->assertJsonPath('session.name', '2026-27')->assertJsonPath('classes.0.name', 'Class 3')->assertJsonPath('settings.require_photo', false)->json();
+        $sectionId = $form['classes'][0]['sections'][0]['id'];
+        $tuition = collect($form['feeHeads'])->firstWhere('code', 'tuition') ?? $form['feeHeads'][0];
+        $base = [
+            'name' => 'Hamza Tariq', 'gender' => 'male', 'admission_date' => '2026-12-10',
+            'session_id' => $form['session']['id'], 'section_id' => $sectionId,
+            'father' => ['name' => 'Tariq Mehmood', 'phone' => '0301 2223334'], 'mother' => ['not_available' => true],
+            'guardian' => ['name' => 'Bushra Tariq', 'relation_detail' => 'Aunt', 'phone' => '0301 2223335'],
+            'fees' => [['fee_head_id' => $tuition['id'], 'amount' => 2500]],
+        ];
+
+        $res = $this->as($this->owner)->postJson('/api/v1/admin/students', $base, ['Idempotency-Key' => 'admission-0001'])->assertCreated()
+            ->assertJsonPath('student.name', 'Hamza Tariq')->assertJsonPath('student.class', 'Class 3 A')->assertJsonPath('student.roll_no', 3);
+        $this->assertStringStartsWith('ADM-', (string) $res->json('student.admission_no'));
+        $this->assertStringContainsString('admitted', (string) $res->json('message'));
+        // The same tap sent twice (weak signal) admits once.
+        $this->as($this->owner)->postJson('/api/v1/admin/students', $base, ['Idempotency-Key' => 'admission-0001'])->assertCreated();
+        $this->assertSame(1, $this->inTenant(fn () => Student::query()->withoutGlobalScope('branch')->where('name', 'Hamza Tariq')->count()));
+
+        // Same name and father: asks first, then "admit anyway" works (twins happen).
+        $this->as($this->owner)->postJson('/api/v1/admin/students', $base)->assertUnprocessable()->assertJsonValidationErrors('duplicate');
+        $this->as($this->owner)->postJson('/api/v1/admin/students', [...$base, 'confirm_duplicate' => true])->assertCreated();
+
+        // With a photo taken on the phone (sent as a form upload).
+        $this->as($this->owner)->withHeaders(['Accept' => 'application/json'])
+            ->post('/api/v1/admin/students', [...$base, 'name' => 'Zoya Tariq', 'gender' => 'female', 'photo' => UploadedFile::fake()->image('zoya.jpg', 400, 400)])->assertCreated();
+        $this->assertNotNull($this->inTenant(fn () => Student::query()->withoutGlobalScope('branch')->where('name', 'Zoya Tariq')->value('photo_file_id')));
+
+        // The website's own rules: missing family details are refused with clear messages.
+        $this->as($this->owner)->postJson('/api/v1/admin/students', ['name' => 'X', 'gender' => 'male', 'admission_date' => '2026-12-10', 'session_id' => $form['session']['id'], 'section_id' => $sectionId])
+            ->assertUnprocessable()->assertJsonValidationErrors(['father.name', 'mother.name']);
+
+        // Not for everyone.
+        $teacher = $this->makeStaff($this->school, 'teacher');
+        $this->as($teacher)->getJson('/api/v1/admin/students/new')->assertForbidden();
+        $this->as($teacher)->postJson('/api/v1/admin/students', $base)->assertForbidden();
     }
 
     public function test_others_only_see_what_their_role_allows(): void

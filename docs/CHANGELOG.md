@@ -1,5 +1,10 @@
 # Changelog
 
+## App phase 2: admission from the app (12 Dec 2026)
+
+- `GET /api/v1/admin/students/new` and `POST /api/v1/admin/students` use the website's own admission form and save. The rules are the same: required family details, duplicate check with "admit anyway", plan student limit, automatic admission and roll numbers, class fee structure, optional or required photo.
+- Needs the `students.create` permission. A repeated tap with the same `Idempotency-Key` admits once.
+
 ## App downloads skip the CDN cache (12 Dec 2026)
 
 - Download links carry the version (`taleemerp.apk?v=83`), so Hostinger's CDN can never hand out an old app file after a new release.
