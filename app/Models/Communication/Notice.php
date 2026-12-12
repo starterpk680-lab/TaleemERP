@@ -17,11 +17,11 @@ class Notice extends Model
 
     public const AUDIENCES = ['everyone' => 'Everyone', 'staff' => 'Staff only', 'students' => 'Students', 'parents' => 'Parents', 'classes' => 'Selected classes (students & parents)'];
 
-    protected $fillable = ['branch_id', 'title', 'body', 'audience', 'class_ids', 'is_pinned', 'publish_on', 'expires_on', 'attachment_id', 'created_by'];
+    protected $fillable = ['branch_id', 'title', 'body', 'audience', 'class_ids', 'is_pinned', 'is_urgent', 'publish_on', 'expires_on', 'attachment_id', 'created_by'];
 
     protected function casts(): array
     {
-        return ['class_ids' => 'array', 'is_pinned' => 'boolean', 'publish_on' => 'date', 'expires_on' => 'date', 'notified_at' => 'datetime'];
+        return ['class_ids' => 'array', 'is_pinned' => 'boolean', 'is_urgent' => 'boolean', 'publish_on' => 'date', 'expires_on' => 'date', 'notified_at' => 'datetime'];
     }
 
     public function attachment(): BelongsTo

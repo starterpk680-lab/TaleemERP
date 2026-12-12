@@ -24,6 +24,9 @@ use function Illuminate\Support\defer;
  * - Messages are high priority with a small payload, so they arrive within
  *   seconds even on 2G, like a chat message.
  * - Phones Google reports as gone (app removed, signed out) are forgotten.
+ * - Big audiences (more than one wave, 1,000 people by default) are sent in waves a
+ *   minute apart, so a whole school does not open the app in the same second. Urgent
+ *   messages (e.g. "school closed today") go to everyone at once.
  *
  * When FCM is not configured nothing is queued and nothing pretends to send:
  * System status shows "not configured" and the bell keeps working.
@@ -62,7 +65,7 @@ class PushService
      *
      * @param  array<string, string|int|null>  $data
      */
-    public function queue(iterable $userIds, ?int $institutionId, string $type, string $title, ?string $body = null, array $data = []): int
+    public function queue(iterable $userIds, ?int $institutionId, string $type, string $title, ?string $body = null, array $data = [], bool $urgent = false): int
     {
         if (! $this->configured()) {
             return 0;
@@ -73,34 +76,58 @@ class PushService
         }
         $now = now();
         $payload = json_encode(array_filter(['type' => $type, ...array_map(fn ($v) => $v === null ? null : (string) $v, $data)], fn ($v) => $v !== null));
-        foreach (array_chunk($users, 500) as $chunk) {
-            DB::table('push_outbox')->insert(array_map(fn ($u) => [
-                'institution_id' => $institutionId, 'user_id' => $u, 'type' => $type,
-                'title' => mb_substr($title, 0, 150), 'body' => $body !== null ? mb_substr($body, 0, 300) : null,
-                'data' => $payload, 'created_at' => $now,
-            ], $chunk));
+        // Waves: the first group now, then one group per minute (urgent: everyone now).
+        $wave = max(50, (int) config('taleem.push_wave_per_minute', 1000));
+        foreach (array_chunk($users, 500) as $c => $chunk) {
+            DB::table('push_outbox')->insert(array_map(function ($u, $i) use ($institutionId, $type, $title, $body, $payload, $now, $urgent, $wave, $c) {
+                $minute = $urgent ? 0 : intdiv($c * 500 + $i, $wave);
+
+                return [
+                    'institution_id' => $institutionId, 'user_id' => $u, 'type' => $type,
+                    'title' => mb_substr($title, 0, 150), 'body' => $body !== null ? mb_substr($body, 0, 300) : null,
+                    'data' => $payload, 'created_at' => $now, 'send_after' => $minute > 0 ? $now->copy()->addMinutes($minute) : null,
+                ];
+            }, $chunk, array_keys($chunk)));
         }
         if (! $this->flushScheduled) {
             $this->flushScheduled = true;
             defer(function () {
                 $this->flushScheduled = false;
-                $this->flush();
+                $this->flush(budgetSeconds: 20);
             });
         }
 
         return count($users);
     }
 
-    /** Sends waiting pushes (newest day only). Returns how many phones accepted. */
-    public function flush(int $limit = 300): int
+    /**
+     * Sends pushes that are due (newest day only), batch after batch until none are due
+     * or the time budget is used. Returns how many phones accepted.
+     */
+    public function flush(int $limit = 300, int $budgetSeconds = 45): int
     {
         if (! $this->configured()) {
             return 0;
         }
+        $until = microtime(true) + $budgetSeconds;
+        $delivered = 0;
+        do {
+            [$rows, $ok] = $this->flushBatch($limit);
+            $delivered += $ok;
+        } while ($rows === $limit && microtime(true) < $until);
+
+        return $delivered;
+    }
+
+    /** @return array{0: int, 1: int} rows claimed, phones that accepted */
+    private function flushBatch(int $limit): array
+    {
         $rows = DB::table('push_outbox')->whereNull('sent_at')->where('attempts', '<', self::MAX_ATTEMPTS)
-            ->where('created_at', '>=', now()->subDay())->orderBy('id')->limit($limit)->get();
+            ->where('created_at', '>=', now()->subDay())
+            ->where(fn ($q) => $q->whereNull('send_after')->orWhere('send_after', '<=', now()))
+            ->orderBy('id')->limit($limit)->get();
         if ($rows->isEmpty()) {
-            return 0;
+            return [0, 0];
         }
         // Claim the rows so a parallel cron run does not send them again.
         DB::table('push_outbox')->whereIn('id', $rows->pluck('id'))->increment('attempts');
@@ -122,7 +149,7 @@ class PushService
             Log::warning('FCM sign-in failed: '.$e->getMessage());
             DB::table('push_outbox')->whereIn('id', $rows->pluck('id'))->update(['last_error' => 'Could not sign in to Firebase']);
 
-            return 0;
+            return [0, 0];
         }
 
         $url = 'https://fcm.googleapis.com/v1/projects/'.config('services.fcm.project_id').'/messages:send';
@@ -159,7 +186,7 @@ class PushService
             DB::table('push_outbox')->where('id', $id)->update(['last_error' => $error]);
         }
 
-        return count(array_filter($delivered));
+        return [$rows->count(), count(array_filter($delivered))];
     }
 
     /** The FCM message: visible notification + data the app uses to open the right school and screen. */

@@ -17,7 +17,8 @@ class NotificationService
     public function __construct(private TenantContext $tenant, private PushService $push) {}
 
     /** @param  iterable<int>|Collection<int, int>  $userIds */
-    public function notify(iterable $userIds, string $type, string $title, ?string $body = null, ?string $url = null, ?int $exceptUserId = null): int
+    /** @param  bool  $urgent  everyone's phone at once instead of in waves (e.g. "school closed today") */
+    public function notify(iterable $userIds, string $type, string $title, ?string $body = null, ?string $url = null, ?int $exceptUserId = null, bool $urgent = false): int
     {
         $ids = collect($userIds)->map(fn ($i) => (int) $i)->unique()->reject(fn ($i) => $i === $exceptUserId)->values();
         $now = now();
@@ -35,7 +36,7 @@ class NotificationService
                 'school' => $this->tenant->get()?->slug,
                 'url' => $url,
                 'child' => isset($query['child']) && is_numeric($query['child']) ? (int) $query['child'] : null,
-            ]);
+            ], $urgent);
         }
 
         return $ids->count();

@@ -19,6 +19,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordSlowRequests;
+use App\Http\Middleware\RememberApiResponses;
 use App\Http\Middleware\RequireModule;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\SecurityHeaders;
@@ -86,6 +87,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.idempotent' => Idempotent::class,
             'api.gateway' => GatewayPhone::class,
             'chat.on' => ChatEnabled::class,
+            'api.remember' => RememberApiResponses::class,
             'active' => EnsureUserIsActive::class,
             'platform' => EnsurePlatformAdmin::class,
             'tenant' => ResolveTenant::class,

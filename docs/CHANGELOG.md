@@ -1,5 +1,11 @@
 # Changelog
 
+## Scale fixes after the load test (12 Dec 2026)
+
+- **Phone notifications to big audiences go out in waves** (1,000 people a minute by default, `PUSH_WAVE_PER_MINUTE`), so a whole school does not open the app in the same second. New **Urgent** switch on notices: every phone at once (e.g. school closed today).
+- **Repeat app opens are much cheaper:** when nothing changed for the school, the app gets "no change" at once without the screen being built again, and a screen just built is reused for 30 seconds. Any change for the school (attendance, fees, results, notices…) shows immediately. About twice the capacity in the load test; see `docs/PERFORMANCE.md`.
+- Run `php artisan migrate` (new `push_outbox.send_after`, `notices.is_urgent`).
+
 ## SMS phone battery saver (11 Dec 2026)
 
 - **The school SMS phone no longer has to stay awake all day.** In the new **Battery saver** mode (the default) the TaleemERP SMS app sleeps. When SMS is queued, the website sends the phone a silent high-priority Firebase push — the same way WhatsApp is woken for a new message. The app wakes, sends what is waiting, waits 45 seconds for delivery reports, then sleeps again.

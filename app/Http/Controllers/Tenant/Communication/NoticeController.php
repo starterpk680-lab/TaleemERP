@@ -41,7 +41,7 @@ class NoticeController extends Controller
         return Inertia::render('tenant/communication/notices', [
             'notices' => $q->paginate(20)->through(fn (Notice $n) => [
                 'id' => $n->id, 'title' => $n->title, 'body' => $n->body, 'audience' => $n->audience, 'audience_label' => Notice::AUDIENCES[$n->audience] ?? $n->audience,
-                'class_ids' => $n->class_ids ?? [], 'classes' => $classes->whereIn('id', $n->class_ids ?? [])->pluck('name')->values(), 'is_pinned' => $n->is_pinned,
+                'class_ids' => $n->class_ids ?? [], 'classes' => $classes->whereIn('id', $n->class_ids ?? [])->pluck('name')->values(), 'is_pinned' => $n->is_pinned, 'is_urgent' => (bool) $n->is_urgent,
                 'publish_on' => $n->publish_on->toDateString(), 'expires_on' => $n->expires_on?->toDateString(), 'all_branches' => $n->branch_id === null,
                 'state' => $n->publish_on->toDateString() > $today ? 'scheduled' : ($n->expires_on && $n->expires_on->toDateString() < $today ? 'expired' : 'live'),
                 'attachment' => $n->attachment ? ['name' => $n->attachment->original_name, 'url' => route('files.show', ['uuid' => $n->attachment->uuid])] : null,
@@ -104,7 +104,7 @@ class NoticeController extends Controller
     {
         $ids = $this->notifications->noticeAudience($notice);
         $url = $notice->audience === 'staff' ? route('tenant.notices.index', ['institution' => $this->tenant->require()->slug]) : route('tenant.portal', ['institution' => $this->tenant->require()->slug]);
-        $n = $this->notifications->notify($ids, 'notice', $notice->title, mb_substr(strip_tags($notice->body), 0, 200), $url, $exceptUserId);
+        $n = $this->notifications->notify($ids, 'notice', $notice->title, mb_substr(strip_tags($notice->body), 0, 200), $url, $exceptUserId, urgent: (bool) $notice->is_urgent);
         $notice->forceFill(['notified' => $n, 'notified_at' => now()])->save();
 
         return $n;
@@ -140,7 +140,7 @@ class NoticeController extends Controller
         return [
             'branch_id' => ! empty($d['all_branches']) ? null : $this->branch->id(), 'title' => $d['title'], 'body' => $d['body'], 'audience' => $d['audience'],
             'class_ids' => $d['audience'] === 'classes' ? array_values(array_map('intval', $d['class_ids'] ?? [])) : null,
-            'is_pinned' => (bool) ($d['is_pinned'] ?? false), 'publish_on' => $d['publish_on'], 'expires_on' => $d['expires_on'] ?? null,
+            'is_pinned' => (bool) ($d['is_pinned'] ?? false), 'is_urgent' => (bool) ($d['is_urgent'] ?? false), 'publish_on' => $d['publish_on'], 'expires_on' => $d['expires_on'] ?? null,
         ];
     }
 
@@ -152,6 +152,7 @@ class NoticeController extends Controller
             'audience' => ['required', Rule::in(array_keys(Notice::AUDIENCES))],
             'class_ids' => ['required_if:audience,classes', 'array'], 'class_ids.*' => ['integer', TenantRules::exists('classes')],
             'is_pinned' => ['boolean'],
+            'is_urgent' => ['boolean'],
             'all_branches' => ['boolean'],
             'publish_on' => ['required', 'date_format:Y-m-d'],
             'expires_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:publish_on'],

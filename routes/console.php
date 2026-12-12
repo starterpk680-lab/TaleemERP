@@ -147,6 +147,10 @@ Schedule::call(fn () => app(PushService::class)->flush())
     ->name('push-retry')
     ->everyMinute()
     ->withoutOverlapping(5);
+// Remembered app screens live at most 10 minutes: remove expired rows so the table stays small.
+Schedule::call(fn () => DB::table('cache')->where('expiration', '<', time())->delete())
+    ->name('prune-remembered-screens')->everyTenMinutes()->withoutOverlapping(10);
+
 // School SMS phones asleep in battery-saver mode: wake any that still have SMS waiting.
 Schedule::call(fn () => app(SmsPhoneWaker::class)->sweep())
     ->name('sms-phone-wake')
