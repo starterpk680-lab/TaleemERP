@@ -38,7 +38,7 @@ class AppReleasesTest extends TestCase
         file_put_contents("{$this->dir}/taleemerp.json", json_encode(['version_code' => 42, 'version_name' => '1.0.42', 'sha256' => hash('sha256', str_repeat('x', 2048)), 'min_android' => '6.0', 'notes' => 'Faster chat']));
         $this->getJson('/api/v1/app/latest?app=main')->assertOk()
             ->assertJsonPath('version_code', 42)->assertJsonPath('size', 2048)->assertJsonPath('sha256', hash('sha256', str_repeat('x', 2048)))
-            ->assertJsonPath('url', url('/downloads/taleemerp.apk'));
+            ->assertJsonPath('url', url('/downloads/taleemerp.apk').'?v=42'); // new address per version: no stale CDN copy
         $this->getJson('/api/v1/app/latest?app=nope')->assertNotFound();
         $this->get('/download')->assertInertia(fn (Assert $p) => $p->where('apps.0.version_name', '1.0.42')->where('apps.1.version_code', null));
     }
