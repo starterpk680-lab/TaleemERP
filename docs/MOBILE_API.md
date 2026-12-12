@@ -24,7 +24,7 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 | GET | `/schools?q=` | — | Find a school (name, slug, city, type, logo). At least 2 characters; active schools only. |
 | GET | `/schools/{slug}` | — | One school, for school links (`taleemerp://school/<slug>`). |
 | POST | `/auth/login` | — | `school, login, password, device_name, device_model?, os_version?, app_version?` → `token, must_change_password, school, user`. `login` may be email, username, mobile (03…/+92…) or CNIC/B-Form. | `school` is optional (app): left out, the school is found from the login + password; if they match in more than one school the reply is `choose_school: true, schools: [{slug, name, logo_url, city, role_label}]` — send again with the chosen `school`.
-| POST | `/web-link` | token | `to?` (plain path inside the school, e.g. `fees/generate`) → `url, expires_in`. Opens the website already signed in: one use, 2 minutes, this person and school only. 30/min. |
+| POST | `/web-link` | token | `to?` (plain path inside the school, e.g. `fees/generate`), `embed?` (true = shown inside the app: no website sidebar/header) → `url, expires_in`. Opens the website already signed in: one use, 2 minutes, this person and school only. 30/min. |
 | POST | `/auth/logout` | token | Signs out this phone (deletes its token). |
 | POST | `/auth/password` | token | `current_password` (not needed on first change), `password`, `password_confirmation`. Signs out the user's other phones. |
 | GET | `/me` | token | User, role label, school (modules, attendance mode), permissions, branches, subscription state, and children for parents/students. |

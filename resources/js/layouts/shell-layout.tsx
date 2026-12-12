@@ -13,9 +13,20 @@ import { useCurrentBreadcrumbs } from '@/lib/page-meta';
 type Props = { groups: NavGroup[]; subtitle?: string; headerActions?: ReactNode; bottomNav?: ReactNode; children: ReactNode };
 
 export function ShellLayout({ groups, subtitle, headerActions, bottomNav, children }: Props) {
-    const { sidebarOpen, auth, branding } = usePage().props;
+    const { sidebarOpen, auth, branding, embedded } = usePage().props;
     const breadcrumbs = useCurrentBreadcrumbs();
     useFlashToast();
+
+    // Inside the TaleemERP app: the app draws its own title bar and menu, so show the page only.
+    if (embedded) {
+        return (
+            <div className="app-surface min-h-svh min-w-0 bg-background">
+                <main className="w-full px-4 py-4 sm:px-6">
+                    <PageTransition>{children}</PageTransition>
+                </main>
+            </div>
+        );
+    }
 
     return (
         <SidebarProvider defaultOpen={sidebarOpen}>

@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * "Open on website" from the app, already signed in. Screens with many fields stay
+ * Website pages from the app, already signed in. With `embed`, the page opens inside the
+ * app in "app mode" (no website sidebar or header; see HandleInertiaRequests "embedded"). Screens with many fields stay
  * on the website; the app asks for a one-time link to one page of the person's own
  * school. The link works once, within 2 minutes, for this person only; the website
  * then applies its own permission checks to the page as usual.
@@ -21,10 +22,10 @@ class WebLinkController extends Controller
 
     public function store(Request $request, TenantContext $tenant): JsonResponse
     {
-        $data = $request->validate(['to' => ['nullable', 'string', 'max:200']]);
+        $data = $request->validate(['to' => ['nullable', 'string', 'max:200'], 'embed' => ['sometimes', 'boolean']]);
         $to = self::safePath($data['to'] ?? '');
         $token = Str::random(48);
-        Cache::put('weblink:'.hash('sha256', $token), ['user' => $request->user()->id, 'institution' => $tenant->id(), 'to' => $to], self::TTL_SECONDS);
+        Cache::put('weblink:'.hash('sha256', $token), ['user' => $request->user()->id, 'institution' => $tenant->id(), 'to' => $to, 'embed' => (bool) ($data['embed'] ?? false)], self::TTL_SECONDS);
         $slug = $tenant->require()->slug;
 
         return response()->json([
