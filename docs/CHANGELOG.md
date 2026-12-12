@@ -1,5 +1,10 @@
 # Changelog
 
+## App phase 4: staff attendance and results from the app (12 Dec 2026)
+
+- `GET/POST /api/v1/admin/staff-attendance`: the website's own staff attendance page and save (same checks: active staff of the branch, no future dates, check-out after check-in).
+- `GET /api/v1/admin/exams/{exam}/results`, `POST …/results/calculate`, `POST …/publish`, `POST …/unpublish`: the website's own results steps. Publishing still needs calculated results, and published results are locked until unpublished.
+
 ## App phase 3: fees and expenses from the app (12 Dec 2026)
 
 - `/api/v1/admin/fees/collect` (find student, family invoices, take payment), `/fees/payments` (receipts), `/fees/receipts/{group}/pdf` and `/reverse`, `/fees/students/{id}/message`, `/expenses` (list, add with bill photo, approve/reject). These reuse the website's own fee and expense controllers, so the checks are the same: receipt numbers, discount permission and reason, "more than due", wallet reference, reverse reason, expense approval.

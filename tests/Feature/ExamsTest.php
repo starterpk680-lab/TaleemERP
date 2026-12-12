@@ -222,6 +222,32 @@ class ExamsTest extends TestCase
         $this->assertSame('pass', $this->res('Hira')->result);
     }
 
+    public function test_calculate_and_publish_results_from_the_app(): void
+    {
+        $this->enter('ENG', ['Ahmed' => 90, 'Bilal' => 80, 'Fatima' => 80, 'Hira' => 95]);
+        $this->enter('MATH', ['Ahmed' => 30, 'Bilal' => 40, 'Fatima' => 40, 'Hira' => 10]);
+        $token = $this->owner->createToken('phone')->plainTextToken;
+        $api = fn () => $this->withToken($token);
+        $id = $this->exam->id;
+
+        // Publishing before calculating is refused, like on the website.
+        $api()->postJson("/api/v1/admin/exams/{$id}/publish")->assertUnprocessable()->assertJsonValidationErrors('exam');
+        $api()->postJson("/api/v1/admin/exams/{$id}/results/calculate")->assertOk()->assertJsonPath('students', 4);
+        $res = $api()->getJson("/api/v1/admin/exams/{$id}/results")->assertOk()->assertJsonPath('summary.students', 4)->assertJsonPath('can.publish', true)->assertJsonPath('exam.published', false)->json();
+        $this->assertCount(4, $res['results']);
+
+        $api()->postJson("/api/v1/admin/exams/{$id}/publish")->assertOk();
+        $api()->getJson("/api/v1/admin/exams/{$id}/results")->assertJsonPath('exam.published', true);
+        // Published results are locked: recalculating needs unpublish first.
+        $api()->postJson("/api/v1/admin/exams/{$id}/results/calculate")->assertUnprocessable();
+        $api()->postJson("/api/v1/admin/exams/{$id}/unpublish")->assertOk();
+        $this->assertNull($this->exam->fresh()->published_at);
+
+        $t = $this->makeStaff($this->school, 'teacher')->createToken('phone')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $this->withToken($t)->postJson("/api/v1/admin/exams/{$id}/publish")->assertForbidden();
+    }
+
     /** Live bug: a class with a paper but no students (and a paper dated after the exam) made "Calculate results" fail with 500. */
     public function test_calculate_with_an_empty_class_and_a_late_paper(): void
     {
