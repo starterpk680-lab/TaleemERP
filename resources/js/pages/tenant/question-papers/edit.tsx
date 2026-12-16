@@ -1,7 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowDown, ArrowUp, Bold, Check, CloudOff, Copy, Eye, FileDown, GripVertical, ImagePlus, Italic, List, ListOrdered, Loader2, Pencil, Plus, Printer, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Bold, BookmarkPlus, Check, CloudOff, Copy, Eye, FileDown, GripVertical, ImagePlus, Italic, Library, List, ListOrdered, Loader2, Pencil, Plus, Printer, Shuffle, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormField } from '@/components/form/form-field';
+import { BANK_PAPER_TYPES, BankPicker, SaveToBankDialog, type BankContext, type BankItem } from '@/components/question-bank/paper-bank-tools';
 import { NativeSelect } from '@/components/form/native-select';
 import { SectionCard } from '@/components/section-card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -9,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { sendJson, uploadFile, type HttpError } from '@/lib/http';
+import { getJson, sendJson, uploadFile, type HttpError } from '@/lib/http';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
@@ -17,12 +19,12 @@ import { cn } from '@/lib/utils';
 type Option = { text: string; text_ur: string };
 type Pair = { left: string; right: string; left_ur: string; right_ur: string };
 type QType = 'mcq' | 'true_false' | 'fill_blank' | 'short' | 'long' | 'matching' | 'custom';
-type Question = { id: string; type: QType; marks: number; text: string; text_ur: string; image: string | null; lines: number; options?: Option[]; pairs?: Pair[] };
+type Question = { id: string; type: QType; marks: number; text: string; text_ur: string; image: string | null; lines: number; options?: Option[]; pairs?: Pair[]; bank_id?: number | null; custom?: boolean; answer?: string; answer_index?: number | null };
 type Section = { id: string; title: string; title_ur: string; instructions: string; instructions_ur: string; attempt?: string; questions: Question[] };
 type Header = { exam_title: string; time_allowed: string; date: string; show_logo: boolean; show_student_fields: boolean; show_answer_lines: boolean; instructions: string; instructions_ur: string; urdu_first: boolean };
-type Paper = { id: number; title: string; class_id: number | null; subject_id: number | null; exam_id: number | null; class: string | null; subject: string | null; header: Header; content: { sections: Section[] }; total_marks: number; status: 'draft' | 'final'; updated_at: string | null; editor: string | null; images: Record<string, string> };
+type Paper = { id: number; title: string; class_id: number | null; subject_id: number | null; exam_id: number | null; class: string | null; subject: string | null; header: Header; content: { sections: Section[] }; total_marks: number; status: 'draft' | 'final'; updated_at: string | null; editor: string | null; images: Record<string, string>; version: string | null; bank: BankContext };
 type Opt = { id: number; name: string };
-type Props = { paper: Paper; institution: { name: string; logo: string | null; address: string | null }; types: Record<QType, string>; classes: Opt[]; subjects: Opt[]; exams: Opt[]; can: { create: boolean; edit: boolean; delete: boolean } };
+type Props = { paper: Paper; institution: { name: string; logo: string | null; address: string | null }; types: Record<QType, string>; classes: Opt[]; subjects: Opt[]; exams: Opt[]; bankSubjects: Opt[]; levels: Opt[]; can: { create: boolean; edit: boolean; delete: boolean; save_to_bank: boolean } };
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
@@ -185,7 +187,7 @@ function ScaledPreview(props: Parameters<typeof Preview>[0]) {
 }
 
 /* -------------------------- Editor -------------------------- */
-export default function QuestionPaperEditor({ paper: initial, institution, types, classes, subjects, exams, can }: Props) {
+export default function QuestionPaperEditor({ paper: initial, institution, types, classes, subjects, exams, bankSubjects, levels, can }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, 'question-papers');
     const url = `${base}/${initial.id}`;
@@ -201,6 +203,11 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
     const [tab, setTab] = useState<'edit' | 'preview'>('edit');
     const [drag, setDrag] = useState<{ s: number; q: number } | null>(null);
     const [uploading, setUploading] = useState<string | null>(null);
+    // Question bank: where "Replace" and "Add from bank" look, and which dialog is open.
+    const [bank, setBank] = useState<BankContext>(initial.bank ?? { subject_id: null, level: null });
+    const [picker, setPicker] = useState<{ mode: 'replace' | 'add'; si: number; qi: number; type: QType | null } | null>(null);
+    const [saving, setSaving] = useState<{ si: number; qi: number } | null>(null);
+    const [swapping, setSwapping] = useState<string | null>(null);
     const updatedAt = useRef(initial.updated_at);
     const timer = useRef<number | null>(null);
     const first = useRef(true);
@@ -211,17 +218,18 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
     const className = classes.find((c) => c.id === meta.class_id)?.name ?? null;
     const subjectName = subjects.find((c) => c.id === meta.subject_id)?.name ?? null;
 
-    const snapshot = useRef({ meta, header, sections });
-    snapshot.current = { meta, header, sections };
+    const snapshot = useRef({ meta, header, sections, bank });
+    snapshot.current = { meta, header, sections, bank };
+    const bankIds = useMemo(() => sections.flatMap((s) => s.questions.map((q) => q.bank_id)).filter((x): x is number => !!x), [sections]);
 
     const save = useCallback(async () => {
         if (!editable || conflict) return;
         if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
-        const { meta: m, header: h, sections: s } = snapshot.current;
+        const { meta: m, header: h, sections: s, bank: b } = snapshot.current;
         if (!m.title.trim()) { setState('error'); setError('Give the paper a title.'); return; }
         setState('saving');
         try {
-            const r = await sendJson<{ paper: Paper }>(url, 'PUT', { ...m, header: h, content: { sections: s }, updated_at: updatedAt.current });
+            const r = await sendJson<{ paper: Paper }>(url, 'PUT', { ...m, header: h, content: { sections: s }, updated_at: updatedAt.current, bank_subject_id: b.subject_id, bank_level: b.level });
             updatedAt.current = r.paper.updated_at;
             setError(null);
             setState((cur) => (cur === 'saving' ? 'saved' : cur));
@@ -239,7 +247,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
         setState('dirty');
         if (timer.current) window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => { timer.current = null; void save(); }, 1800);
-    }, [meta, header, sections, editable, save]);
+    }, [meta, header, sections, bank, editable, save]);
 
     const stateRef = useRef(state);
     stateRef.current = state;
@@ -256,7 +264,29 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
     }, [save]);
 
     const setSection = (i: number, patch: Partial<Section>) => setSections((ss) => ss.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-    const setQuestion = (si: number, qi: number, patch: Partial<Question>) => setSections((ss) => ss.map((s, j) => (j === si ? { ...s, questions: s.questions.map((q, k) => (k === qi ? { ...q, ...patch } : q)) } : s)));
+    // Changing the wording of a bank question marks it as the teacher's own version ("Changed").
+    const setQuestion = (si: number, qi: number, patch: Partial<Question>) => setSections((ss) => ss.map((s, j) => (j === si ? { ...s, questions: s.questions.map((q, k) => (k === qi ? { ...q, ...patch, ...(q.bank_id && ('text' in patch || 'text_ur' in patch || 'options' in patch || 'pairs' in patch) ? { custom: true } : {}) } : q)) } : s)));
+    /** Put a bank question in place of another, keeping its marks, lines and place. */
+    const fromBank = (bq: BankItem['question'], keep?: Question): Question => ({ ...(bq as Question), id: keep?.id ?? uid(), marks: keep ? keep.marks : bq.marks, lines: keep ? keep.lines : bq.lines, image: null, custom: false });
+    const replaceWith = (si: number, qi: number, item: BankItem) => {
+        const prev = sections[si]?.questions[qi];
+        if (!prev) return;
+        setSections((ss) => ss.map((s, j) => (j === si ? { ...s, questions: s.questions.map((q, k) => (k === qi ? fromBank(item.question, q) : q)) } : s)));
+        toast.success('Question replaced', { action: { label: 'Undo', onClick: () => setSections((ss) => ss.map((s, j) => (j === si ? { ...s, questions: s.questions.map((q) => (q.id === prev.id ? prev : q)) } : s))) } });
+    };
+    const quickSwap = async (si: number, qi: number) => {
+        const q = sections[si].questions[qi];
+        if (!bank.subject_id || bank.level === null) { setPicker({ mode: 'replace', si, qi, type: q.type }); return; }
+        setSwapping(q.id);
+        try {
+            const r = await getJson<{ question: BankItem }>(`${base}/bank/swap`, { subject: bank.subject_id, level: bank.level, type: q.type, like: q.bank_id ?? null, exclude: bankIds.join(',') });
+            replaceWith(si, qi, r.question);
+        } catch (e) {
+            toast.error((e as HttpError).message);
+        } finally {
+            setSwapping(null);
+        }
+    };
     const moveSection = (i: number, d: number) => setSections((ss) => { const a = [...ss]; const t = i + d; if (t < 0 || t >= a.length) return ss; [a[i], a[t]] = [a[t], a[i]]; return a; });
     const moveQuestion = (from: { s: number; q: number }, to: { s: number; q: number }) => setSections((ss) => {
         const a = ss.map((s) => ({ ...s, questions: [...s.questions] }));
@@ -367,6 +397,12 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                                                 <span className="text-small font-semibold">Q{sections.slice(0, si).reduce((n, x) => n + x.questions.length, 0) + qi + 1}</span>
                                                 <NativeSelect aria-label="Question type" className="h-8 w-40" value={q.type} onChange={(e) => { const t = e.target.value as QType; const fresh = newQuestion(t); setQuestion(si, qi, { type: t, options: (t === 'mcq' && q.options?.length && q.type === 'mcq') ? q.options : fresh.options, pairs: t === 'matching' ? (q.pairs ?? fresh.pairs) : undefined, lines: fresh.lines }); }}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect>
                                                 <label className="flex items-center gap-1 text-small">Marks <Input aria-label="Marks" type="number" inputMode="decimal" min={0} max={999} step="0.5" className="h-8 w-20" value={q.marks} onChange={(e) => setQuestion(si, qi, { marks: e.target.value === '' ? 0 : Number(e.target.value) })} /></label>
+                                                {q.bank_id ? <span className={cn('rounded px-1.5 py-0.5 text-xs', q.custom ? 'bg-amber-50 text-amber-700' : 'bg-primary/10 text-primary')} title={q.custom ? 'Taken from the bank and changed for this paper' : 'Taken from the question bank'}>{q.custom ? 'Changed' : 'From bank'}</span> : null}
+                                                {editable && q.type in BANK_PAPER_TYPES && <span className="flex">
+                                                    <Button size="sm" variant="outline" className="h-8" title="Put another question from the bank here" onClick={() => void quickSwap(si, qi)} disabled={swapping === q.id}>{swapping === q.id ? <Loader2 className="animate-spin" /> : <Shuffle />} Replace</Button>
+                                                    <Button size="sm" variant="ghost" className="h-8" aria-label="Choose a question from the bank" title="Choose from the bank" onClick={() => setPicker({ mode: 'replace', si, qi, type: q.type })}><Library /> Choose</Button>
+                                                    {can.save_to_bank && (!q.bank_id || q.custom) && <Button size="icon" variant="ghost" className="size-8" aria-label="Save to question bank" title="Save to our question bank" onClick={() => setSaving({ si, qi })}><BookmarkPlus /></Button>}
+                                                </span>}
                                                 {editable && <span className="ml-auto flex">
                                                     <Button size="icon" variant="ghost" className="size-8" aria-label="Move up" disabled={qi === 0 && si === 0} onClick={() => moveQuestion({ s: si, q: qi }, qi === 0 ? { s: si - 1, q: sections[si - 1].questions.length } : { s: si, q: qi - 1 })}><ArrowUp /></Button>
                                                     <Button size="icon" variant="ghost" className="size-8" aria-label="Move down" disabled={qi === s.questions.length - 1 && si === sections.length - 1} onClick={() => moveQuestion({ s: si, q: qi }, qi === s.questions.length - 1 ? { s: si + 1, q: 0 } : { s: si, q: qi + 1 })}><ArrowDown /></Button>
@@ -421,6 +457,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                                 </ol>
                                 {editable && (
                                     <div className="mt-3 flex flex-wrap gap-1.5">
+                                        <Button size="sm" onClick={() => setPicker({ mode: 'add', si, qi: -1, type: (s.questions[s.questions.length - 1]?.type ?? null) as QType | null })}><Library /> From bank</Button>
                                         {(Object.entries(types) as [QType, string][]).map(([k, v]) => <Button key={k} size="sm" variant="outline" onClick={() => addQuestion(si, k)}><Plus /> {v}</Button>)}
                                     </div>
                                 )}
@@ -435,6 +472,16 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                     </div>
                 </div>
             </div>
+            <BankPicker open={!!picker} onClose={() => setPicker(null)} base={base} context={bank} onContext={setBank} bankSubjects={bankSubjects} levels={levels}
+                mode={picker?.mode ?? 'add'} type={picker?.type && picker.type in BANK_PAPER_TYPES ? picker.type : null} exclude={bankIds}
+                onPick={(items) => {
+                    if (!picker) return;
+                    if (picker.mode === 'replace') replaceWith(picker.si, picker.qi, items[0]);
+                    else setSections((ss) => ss.map((s, j) => (j === picker.si ? { ...s, questions: [...s.questions, ...items.map((it) => fromBank(it.question))] } : s)));
+                    setPicker(null);
+                }} />
+            {saving && <SaveToBankDialog question={sections[saving.si]?.questions[saving.qi] ?? null} onClose={() => setSaving(null)} base={base} context={bank} bankSubjects={bankSubjects} levels={levels}
+                onSaved={(id) => { setSections((ss) => ss.map((s, j) => (j === saving.si ? { ...s, questions: s.questions.map((q, k) => (k === saving.qi ? { ...q, bank_id: id, custom: false } : q)) } : s))); setSaving(null); toast.success('Saved to your question bank.'); }} />}
         </>
     );
 }

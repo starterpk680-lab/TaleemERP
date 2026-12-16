@@ -11,8 +11,11 @@ use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Subject;
 use App\Models\Exams\Exam;
 use App\Models\Exams\QuestionPaper;
+use App\Models\QuestionBank\BankQuestion;
+use App\Models\QuestionBank\BankSubject;
 use App\Models\StoredFile;
 use App\Modules\Exams\QuestionPaperContent;
+use App\Modules\QuestionBank\PaperGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -72,13 +75,15 @@ class QuestionPaperController extends Controller
 
     public function edit(Request $request, QuestionPaper $paper): Response
     {
-        $paper->load(['schoolClass:id,name', 'subject:id,name', 'editor:id,name']);
+        $paper->load(['schoolClass:id,name,numeric_level', 'subject:id,name', 'editor:id,name']);
         $inst = $this->tenant->require();
 
         return Inertia::render('tenant/question-papers/edit', [
             'paper' => $this->payload($paper),
             'institution' => ['name' => $inst->name, 'logo' => $inst->logoUrl(), 'address' => $inst->address],
             'types' => QuestionPaper::QUESTION_TYPES,
+            'bankSubjects' => BankSubject::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'levels' => collect(BankQuestion::LEVELS)->map(fn ($l, $k) => ['id' => $k, 'name' => $l])->values(),
             ...$this->options(),
             'can' => $this->can($request),
         ]);
@@ -91,6 +96,8 @@ class QuestionPaperController extends Controller
             'header' => ['present', 'array'], 'content' => ['present', 'array'], 'content.sections' => ['present', 'array', 'max:20'],
             'status' => ['sometimes', Rule::in(['draft', 'final'])],
             'updated_at' => ['nullable', 'string'],
+            'bank_subject_id' => ['nullable', 'integer', 'exists:qb_subjects,id'],
+            'bank_level' => ['nullable', 'integer', 'between:-2,12'],
         ]);
         // Someone else saved since this editor loaded: don't silently overwrite.
         if (($data['updated_at'] ?? null) && $paper->updated_at && $paper->updated_at->toIso8601String() !== $data['updated_at'] && $paper->updated_by !== $request->user()->id) {
@@ -98,12 +105,18 @@ class QuestionPaperController extends Controller
         }
         $c = $this->content();
         ['content' => $content, 'total' => $total] = $c->content($data['content']);
+        $before = PaperGenerator::bankIds($paper->content ?? []);
+        if (array_key_exists('bank_subject_id', $data) || array_key_exists('bank_level', $data)) {
+            $paper->fill(['bank_subject_id' => $data['bank_subject_id'] ?? $paper->bank_subject_id, 'bank_level' => $data['bank_level'] ?? $paper->bank_level]);
+        }
         $paper->fill([
             'title' => $data['title'], 'class_id' => $data['class_id'] ?? null, 'subject_id' => $data['subject_id'] ?? null, 'exam_id' => $data['exam_id'] ?? null,
             'header' => $c->header($data['header']), 'content' => $content, 'total_marks' => $total, 'status' => $data['status'] ?? $paper->status, 'updated_by' => $request->user()->id,
         ])->save();
+        // Questions newly taken from the bank count as used by this school.
+        (new PaperGenerator($this->tenant->id()))->recordUsage(array_diff(PaperGenerator::bankIds($content), $before));
 
-        return response()->json(['saved' => true, 'paper' => $this->payload($paper->fresh(['schoolClass:id,name', 'subject:id,name', 'editor:id,name']))]);
+        return response()->json(['saved' => true, 'paper' => $this->payload($paper->fresh(['schoolClass:id,name,numeric_level', 'subject:id,name', 'editor:id,name']))]);
     }
 
     public function duplicate(Request $request, QuestionPaper $paper): RedirectResponse
@@ -166,7 +179,12 @@ class QuestionPaperController extends Controller
             'id' => $p->id, 'title' => $p->title, 'class_id' => $p->class_id, 'subject_id' => $p->subject_id, 'exam_id' => $p->exam_id,
             'class' => $p->schoolClass?->name, 'subject' => $p->subject?->name,
             'header' => $p->header + QuestionPaperContent::emptyHeader(), 'content' => $p->content, 'total_marks' => $p->total_marks, 'status' => $p->status,
-            'updated_at' => $p->updated_at?->toIso8601String(), 'editor' => $p->editor?->name,
+            'updated_at' => $p->updated_at?->toIso8601String(), 'editor' => $p->editor?->name, 'version' => $p->version,
+            // Where "Replace" and "Add from bank" look: set by the generator, else guessed from the class and subject.
+            'bank' => [
+                'subject_id' => $p->bank_subject_id ?? PaperGeneratorController::bankSubjectFor($p->subject?->name),
+                'level' => $p->bank_level ?? ($p->schoolClass ? BankQuestion::levelOf($p->schoolClass->name, $p->schoolClass->numeric_level ?? null) : null),
+            ],
             'images' => StoredFile::query()->whereIn('uuid', $uuids)->where('institution_id', $this->tenant->id())->pluck('uuid')->mapWithKeys(fn ($u) => [$u => route('files.show', ['uuid' => $u])]),
         ];
     }
@@ -195,6 +213,6 @@ class QuestionPaperController extends Controller
         $u = $request->user();
         $c = fn ($p) => $u->is_owner || $u->hasPermission($p);
 
-        return ['create' => $c('question_papers.create'), 'edit' => $c('question_papers.edit'), 'delete' => $c('question_papers.delete')];
+        return ['create' => $c('question_papers.create'), 'edit' => $c('question_papers.edit'), 'delete' => $c('question_papers.delete'), 'save_to_bank' => $c('question_bank.create')];
     }
 }

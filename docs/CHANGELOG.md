@@ -1,5 +1,11 @@
 # Changelog
 
+## Question bank, phase 3: paper generator (16 Dec 2026)
+
+- **Generate from bank** on Question papers: 4 steps (paper, chapters, how many of each type, versions). Skips questions the school used recently, spreads questions over the chapters, follows the difficulty mix, and makes Paper A/B/C (same questions mixed up, or different questions).
+- In the paper editor every bank question can be **replaced** in one click (with Undo) or **chosen** from the bank list; sections can **add from bank**; teachers can change any question and **save** their own or changed questions to the school bank (duplicate check included).
+- Question use is counted per school.
+
 ## Question bank, phase 2: import, and no approval at schools (12 Dec 2026)
 
 - **Import many questions** from our Excel/CSV template or by pasting a numbered list. A review screen marks every question (new, already in the bank, very similar, repeated, needs fixing) before anything is saved. Missing chapters are created.
