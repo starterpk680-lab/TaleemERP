@@ -81,6 +81,15 @@ class ExamsTest extends TestCase
         $this->post($this->url("exams/{$this->exam->id}/classes"), ['class_ids' => [$this->class->id]])->assertSessionHasNoErrors();
     }
 
+    public function test_results_can_be_calculated_for_one_class(): void
+    {
+        // The results page sends class_id ("Calculate Class 5"); this used to fail with a server error.
+        $this->enter('ENG', ['Ahmed' => 70, 'Bilal' => 50, 'Fatima' => 90, 'Hira' => 30])->assertOk();
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"), ['class_id' => $this->class->id])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(4, $this->inTenant(fn () => ExamResult::query()->where('exam_id', $this->exam->id)->where('class_id', $this->class->id)->count()));
+        $this->postJson($this->url("exams/{$this->exam->id}/results/calculate"), ['class_id' => $this->class->id])->assertOk()->assertJsonPath('students', 4);
+    }
+
     private function url(string $p): string
     {
         return "/app/{$this->school->slug}/{$p}";
