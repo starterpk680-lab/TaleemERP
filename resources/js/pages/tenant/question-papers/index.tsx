@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, FileQuestion, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
+import { Copy, FileQuestion, Library, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
@@ -44,14 +44,14 @@ export default function QuestionPapers({ papers, filters, classes, subjects, exa
             <Head title="Question papers" />
             <div className="space-y-6">
                 <PageHeader title="Question papers" description="Make printable papers with sections, MCQs, short and long questions, images and optional Urdu text."
-                    actions={can.create ? <Button onClick={() => setCreating(true)}><Plus /> New paper</Button> : undefined} />
+                    actions={can.create ? <><Button asChild><Link href={`${base}/generate`}><Library /> Generate from bank</Link></Button><Button variant="outline" onClick={() => setCreating(true)}><Plus /> Blank paper</Button></> : undefined} />
                 <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); filter({ search: search || null }); }}>
                     <div className="relative w-full sm:w-64"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Search by title" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" /></div>
                     <NativeSelect aria-label="Class" className="w-40" value={filters.class ?? ''} onChange={(e) => filter({ class: e.target.value || null })}><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect>
                     <NativeSelect aria-label="Subject" className="w-44" value={filters.subject ?? ''} onChange={(e) => filter({ subject: e.target.value || null })}><option value="">All subjects</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect>
                 </form>
                 {papers.data.length === 0 ? (
-                    <EmptyState icon={FileQuestion} title={filters.class || filters.subject || filters.search ? 'No papers match' : 'No question papers yet'} description={can.create ? 'Create a paper, add sections and questions, and print it on A4.' : undefined} action={can.create ? <Button onClick={() => setCreating(true)}><Plus /> New paper</Button> : undefined} />
+                    <EmptyState icon={FileQuestion} title={filters.class || filters.subject || filters.search ? 'No papers match' : 'No question papers yet'} description={can.create ? 'Generate a paper from the question bank in a minute, or start a blank one and write your own questions.' : undefined} action={can.create ? <span className="flex flex-wrap justify-center gap-2"><Button asChild><Link href={`${base}/generate`}><Library /> Generate from bank</Link></Button><Button variant="outline" onClick={() => setCreating(true)}><Plus /> Blank paper</Button></span> : undefined} />
                 ) : (
                     <div className="overflow-hidden rounded-lg border">
                         <ul className="divide-y">

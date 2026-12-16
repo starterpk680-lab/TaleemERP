@@ -5,8 +5,8 @@
 | Phase | What | Status |
 |---|---|---|
 | 1 | Question bank: shared bank (super admin) + each school's bank; summary cards, filters, search; add, edit, approve, delete; chapters and topics; duplicate check that catches the same question asked differently; school questions offered to the shared bank and reviewed | Done |
-| 2 | Import: Excel/CSV template and "paste many questions", with a review screen (every row marked new / already in bank / very similar / repeated / needs fixing; edit, tick, check again). Missing chapters and topics named in the file are created | This PR |
-| 3 | Paper generator: 4 steps (basics → chapters → how many of each type → options). Avoids recently used questions, balances difficulty, covers chapters, Paper A/B/C versions; opens in the existing Question papers editor with "Replace this question" and "Save to bank" | |
+| 2 | Import: Excel/CSV template and "paste many questions", with a review screen (every row marked new / already in bank / very similar / repeated / needs fixing; edit, tick, check again). Missing chapters and topics named in the file are created | Done |
+| 3 | Paper generator: 4 steps (basics → chapters → how many of each type → options). Avoids recently used questions, balances difficulty, covers chapters, Paper A/B/C versions; opens in the existing Question papers editor with "Replace this question" and "Save to bank" | This PR |
 | 4 | Answer key and marking scheme, saved templates (Monthly / Midterm / Annual), bank analytics (most used, never used, by chapter) | |
 
 Left out on purpose:
@@ -44,3 +44,25 @@ Left out on purpose:
   - `(2 marks)` and `(True/False)`, blanks `____`, Urdu lines, and an `Explanation:` line.
 - **Review (nothing saved)**: every row is marked new, already in the bank, very similar, repeated in this list, or needs fixing (the bank's own rules). New rows are ticked. Rows can be edited, then checked again.
 - **Saving**: only ticked rows are saved. Repeats and "already in the bank" are always skipped. Missing chapters and topics are created in the right list (shared, or the school's own).
+
+## Paper generator (phase 3)
+
+Question papers → **Generate from bank**, four steps:
+
+1. **Paper**: name, class and subject. The bank class level and bank subject are filled in from them (e.g. "Class 5" → level 5, "Science"/"Maths" → General Science/Mathematics) and can be changed.
+2. **Chapters**: tick the chapters; each shows how many questions of each type the school can use.
+3. **Questions**: how many of each type and marks each (each type becomes a section), with the bank count beside it. Difficulty mix (Balanced 30/50/20, Mostly easy, Mostly hard, Any), skip questions used in the last 30 days to 1 year, and source (shared + ours, shared only, ours only).
+4. **Versions**: one paper, A+B, or A+B+C. "Same questions, mixed up" shuffles question order and MCQ options (the answer follows its option). "Different questions" gives each version other questions where the bank allows, and says where it had to repeat.
+
+How questions are picked (`PaperGenerator::pick`, no AI): a greedy score per candidate: a large penalty if the school used it recently, a penalty per question already taken from the same chapter (so chapters are spread evenly), a bonus while its difficulty is still needed, plus a little randomness. Questions are then put in chapter order. If the bank has fewer than asked, the paper uses what is there and the result screen says so.
+
+Usage is counted **per school** (`qb_question_usage`), so one school's papers never hide shared questions from another. A question counts as used when a paper is generated with it, or when a paper is saved with a bank question it did not have before.
+
+In the paper editor every question from the bank shows **From bank** (or **Changed** once the teacher edits its wording) and has:
+- **Replace**: puts another bank question of the same type in its place at once, preferring the same chapter and difficulty and one not used recently. Keeps the marks and answer lines. **Undo** in the message puts the old one back.
+- **Choose**: the bank list (subject, class, chapter, type, difficulty, word search; shows the correct option and when the school last used it) to pick the replacement yourself.
+- **Save to bank** (teachers with "create question bank" permission): for a question the teacher wrote or changed. Asks chapter, difficulty and the correct answer; the usual duplicate check applies.
+
+Each section also has **From bank** to tick several bank questions and add them. Teachers can still change anything, add their own questions and print as before.
+
+Papers keep `bank_subject_id`, `bank_level` and `version`; each question keeps `bank_id`, `answer` and `answer_index` (not printed; phase 4 uses them for the answer key).

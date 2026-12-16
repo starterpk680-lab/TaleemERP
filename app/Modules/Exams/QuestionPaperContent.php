@@ -72,6 +72,11 @@ class QuestionPaperContent
                     $opts = $type === 'true_false' && empty($q['options']) ? [['text' => 'True', 'text_ur' => 'درست'], ['text' => 'False', 'text_ur' => 'غلط']] : (array) ($q['options'] ?? []);
                     $item['options'] = collect(array_slice($opts, 0, 6))->map(fn ($o) => ['text' => $this->plain($o['text'] ?? '', 300), 'text_ur' => $this->plain($o['text_ur'] ?? '', 300, true)])->values()->all();
                 }
+                // Link to the bank question it came from (for "Replace") and the answer (not printed on the paper).
+                $item['bank_id'] = is_numeric($q['bank_id'] ?? null) && (int) $q['bank_id'] > 0 ? (int) $q['bank_id'] : null;
+                $item['custom'] = (bool) ($q['custom'] ?? false);
+                $item['answer'] = $this->plain($q['answer'] ?? '', 3000, true);
+                $item['answer_index'] = is_numeric($q['answer_index'] ?? null) && (int) $q['answer_index'] >= 0 && (int) $q['answer_index'] < count($item['options'] ?? []) ? (int) $q['answer_index'] : null;
                 if ($type === 'matching') {
                     $item['pairs'] = collect(array_slice((array) ($q['pairs'] ?? []), 0, 12))->map(fn ($p) => ['left' => $this->plain($p['left'] ?? '', 200), 'right' => $this->plain($p['right'] ?? '', 200), 'left_ur' => $this->plain($p['left_ur'] ?? '', 200, true), 'right_ur' => $this->plain($p['right_ur'] ?? '', 200, true)])->values()->all();
                 }

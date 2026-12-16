@@ -30,6 +30,7 @@ use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\EmployeeController;
 use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Http\Controllers\Tenant\Exams\MarksController;
+use App\Http\Controllers\Tenant\Exams\PaperGeneratorController;
 use App\Http\Controllers\Tenant\Exams\QuestionBankController;
 use App\Http\Controllers\Tenant\Exams\QuestionPaperController;
 use App\Http\Controllers\Tenant\Exams\ResultController;
@@ -379,6 +380,12 @@ Route::middleware('tenant')->group(function () {
             Route::prefix('question-papers')->name('question-papers.')->group(function () {
                 Route::get('/', [QuestionPaperController::class, 'index'])->middleware('permission:question_papers.view')->name('index');
                 Route::post('/', [QuestionPaperController::class, 'store'])->middleware('permission:question_papers.create')->name('store');
+                Route::get('/generate', [PaperGeneratorController::class, 'form'])->middleware('permission:question_papers.create')->name('generate');
+                Route::post('/generate', [PaperGeneratorController::class, 'generate'])->middleware(['permission:question_papers.create', 'throttle:20,1'])->name('generate.store');
+                Route::get('/bank/chapters', [PaperGeneratorController::class, 'chapters'])->middleware('permission:question_papers.create|question_papers.edit')->name('bank.chapters');
+                Route::get('/bank/questions', [PaperGeneratorController::class, 'questions'])->middleware('permission:question_papers.create|question_papers.edit')->name('bank.questions');
+                Route::get('/bank/swap', [PaperGeneratorController::class, 'swap'])->middleware(['permission:question_papers.create|question_papers.edit', 'throttle:120,1'])->name('bank.swap');
+                Route::post('/bank/save', [PaperGeneratorController::class, 'saveToBank'])->middleware(['permission:question_bank.create', 'throttle:60,1'])->name('bank.save');
                 Route::post('/images', [QuestionPaperController::class, 'uploadImage'])->middleware(['permission:question_papers.create|question_papers.edit', 'throttle:30,1'])->name('images');
                 Route::get('/{paper}', [QuestionPaperController::class, 'edit'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('edit');
                 Route::put('/{paper}', [QuestionPaperController::class, 'update'])->middleware(['permission:question_papers.edit', 'throttle:60,1'])->whereNumber('paper')->name('update');

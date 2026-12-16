@@ -79,3 +79,21 @@ export async function postForm<T = unknown>(url: string, body: FormData): Promis
     }
     return res.json() as Promise<T>;
 }
+
+/** GET JSON. Throws HttpError with the server's message. */
+export async function getJson<T = unknown>(url: string, params: Record<string, string | number | null | undefined> = {}): Promise<T> {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') qs.set(k, String(v)); });
+    const res = await fetch(qs.toString() ? `${url}?${qs}` : url, { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!res.ok) {
+        let message = res.status === 403 ? 'You are not allowed to do this.' : 'Could not load. Check your connection and try again.';
+        try {
+            const json = await res.json();
+            message = (Object.values(json.errors ?? {})[0] as string[] | undefined)?.[0] ?? json.message ?? message;
+        } catch {
+            /* not JSON */
+        }
+        throw new HttpError(message, res.status);
+    }
+    return res.json() as Promise<T>;
+}
