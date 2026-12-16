@@ -153,10 +153,8 @@ class ExamService
             throw ValidationException::withMessages(['exam' => 'Results are published. Unpublish them before recalculating.']);
         }
         $g = $this->grading();
-        $papers = $exam->papers()->with('subject')->get()->groupBy('class_id');
-        if ($onlyClassId) {
-            $papers = $papers->only([$onlyClassId]);
-        }
+        // Filter in the query: only() on an Eloquent collection looks up model keys, not group keys.
+        $papers = $exam->papers()->with('subject')->when($onlyClassId, fn ($q) => $q->where('class_id', $onlyClassId))->get()->groupBy('class_id');
         $from = $exam->session?->starts_on?->toDateString();
         $to = ($exam->end_date ?? $exam->start_date)?->toDateString();
         $students = 0;
