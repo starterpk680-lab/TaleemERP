@@ -22,6 +22,7 @@ class EnsureEmailIsVerifiedWhenRequired
 
         if ($user !== null
             && ! $user->isSuperAdmin()
+            && $user->is_owner // accounts made by a school never need confirming; only school owners do
             && $this->settings->get('auth.require_email_verification')
             && ! $user->hasVerifiedEmail()) {
             return redirect()->route('verification.notice');

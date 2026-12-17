@@ -196,7 +196,7 @@ class StudentController extends Controller
             'can' => [
                 'edit' => $u->hasPermission('students.edit'), 'delete' => $u->hasPermission('students.delete'), 'documents' => $u->hasPermission('students.documents'),
                 'withdraw' => $u->hasPermission('students.withdraw'), 'transfer' => $u->hasPermission('students.transfer'), 'fees' => $hasFees && $u->hasPermission('students.fee_profile.edit'),
-                'idCard' => $u->hasPermission('students.id_cards'), 'logins' => $u->hasPermission('users.create'), 'create' => $u->hasPermission('students.create'),
+                'idCard' => $u->hasPermission('students.id_cards'), 'logins' => $u->hasPermission('users.create'), 'resetLogins' => $u->hasPermission('users.edit') || $u->hasPermission('users.reset_password'), 'create' => $u->hasPermission('students.create'),
             ],
         ]);
     }

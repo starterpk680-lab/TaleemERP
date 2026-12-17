@@ -43,7 +43,7 @@ type Props = {
     attendance: { session: string | null; totals: AttTotals; months: (AttTotals & { month: string })[]; recent: { date: string; status: string; remark: string | null }[] } | null;
     ledger: Ledger | null;
     classes: ClassOption[]; transferBranches: { id: number; name: string; classes: ClassOption[] }[];
-    can: { edit: boolean; delete: boolean; documents: boolean; withdraw: boolean; transfer: boolean; fees: boolean; idCard: boolean; logins: boolean; create: boolean };
+    can: { edit: boolean; delete: boolean; documents: boolean; withdraw: boolean; transfer: boolean; fees: boolean; idCard: boolean; logins: boolean; resetLogins?: boolean; create: boolean };
 };
 type Ledger = {
     balance: number;
@@ -78,6 +78,10 @@ export default function StudentShow(props: Props) {
 
     const studentLogin = async () => {
         if (await confirm({ title: `Create a login for ${student.name}?`, description: `Username will be the admission number. A one-time password is shown once — give it to the student.`, confirmText: 'Create login' })) router.post(`${url}/login`, {}, { preserveScroll: true });
+    };
+
+    const resetStudentLogin = async () => {
+        if (await confirm({ title: `Reset ${student.name}’s password?`, description: 'They get the school’s default password (or a new temporary one) and must choose their own at next sign-in. Their phone app is signed out.', confirmText: 'Reset password' })) router.post(`${url}/login/reset`, {}, { preserveScroll: true });
     };
 
     return (
@@ -117,6 +121,7 @@ export default function StudentShow(props: Props) {
                                 {can.transfer && !left && <DropdownMenuItem onSelect={() => setStatus('transfer_out')}><ArrowRightLeft /> Transfer to another school</DropdownMenuItem>}
                                 {can.transfer && !left && props.transferBranches.length > 0 && <DropdownMenuItem onSelect={() => setStatus('transfer_branch')}><ArrowRightLeft /> Move to another branch</DropdownMenuItem>}
                                 {can.logins && !student.login && <DropdownMenuItem onSelect={studentLogin}><KeyRound /> Create student login</DropdownMenuItem>}
+                                {can.resetLogins && student.login && <DropdownMenuItem onSelect={resetStudentLogin}><KeyRound /> Reset student password</DropdownMenuItem>}
                                 {can.delete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setDeleting(true)}><Trash2 /> Delete record</DropdownMenuItem></>}
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -351,6 +356,9 @@ function FamilyTab({ url, base, guardians, siblings, student, can }: { url: stri
         const kids = g.children;
         if (await confirm({ title: `Create a parent login for ${g.name}?`, description: `${g.name} will sign in with ${g.phone ?? 'their mobile number'} and see ${kids > 1 ? `all ${kids} children` : 'this child'}. A one-time password is shown once.`, confirmText: 'Create login' })) router.post(`${url}/guardians/${g.id}/login`, {}, { preserveScroll: true });
     };
+    const resetParent = async (g: G) => {
+        if (await confirm({ title: `Reset ${g.name}’s password?`, description: 'They get the school’s default password (or a new temporary one) and must choose their own at next sign-in. Their phone app is signed out.', confirmText: 'Reset password' })) router.post(`${url}/guardians/${g.id}/login/reset`, {}, { preserveScroll: true });
+    };
     const unlink = async (g: G) => {
         if (await confirm({ title: `Remove ${g.name} from ${student.name}?`, description: 'The parent record stays for any brothers or sisters. Only this child is unlinked.', confirmText: 'Remove', tone: 'danger' })) router.delete(`${url}/guardians/${g.id}`, { preserveScroll: true });
     };
@@ -374,6 +382,7 @@ function FamilyTab({ url, base, guardians, siblings, student, can }: { url: stri
                                                 <DropdownMenuItem onSelect={() => setEditing(g)}><Pencil /> Edit details</DropdownMenuItem>
                                                 {!g.is_primary && <DropdownMenuItem onSelect={() => router.post(`${url}/guardians/${g.id}/primary`, {}, { preserveScroll: true })}><Star /> Make main contact</DropdownMenuItem>}
                                                 {can.logins && !g.has_login && <DropdownMenuItem onSelect={() => parentLogin(g)}><KeyRound /> Create parent login</DropdownMenuItem>}
+                                                {can.resetLogins && g.has_login && <DropdownMenuItem onSelect={() => resetParent(g)}><KeyRound /> Reset parent password</DropdownMenuItem>}
                                                 {guardians.length > 1 && <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => unlink(g)}><UserMinus /> Remove from this student</DropdownMenuItem>}
                                             </DropdownMenuContent>
                                         </DropdownMenu>

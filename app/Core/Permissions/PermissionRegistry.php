@@ -55,6 +55,7 @@ class PermissionRegistry
                 'branches.edit' => 'Edit branch details',
                 ...self::crud('users', 'users'),
                 'users.permissions' => 'Manage individual user permissions',
+                'users.reset_password' => 'Reset passwords of staff, parents and students (not the owner)',
                 ...self::crud('roles', 'roles'),
                 // Basic staff directory is core (teachers must exist to be assigned); salaries are in HR & Payroll.
                 ...self::crud('employees', 'staff records'),

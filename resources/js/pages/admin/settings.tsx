@@ -59,7 +59,7 @@ export default function PlatformSettings({ payments, security, mail }: { payment
                     <label className="flex items-center justify-between gap-4">
                         <span>
                             <span className="font-medium">Require email verification</span>
-                            <span className="block text-small text-muted-foreground">Users with an email must verify it before using the app. Turn on only after email delivery works.</span>
+                            <span className="block text-small text-muted-foreground">School owners must confirm their email before using the app (accounts a school creates never need it). Turn on only after email delivery works.</span>
                         </span>
                         <Switch checked={form.data.require_email_verification} onCheckedChange={(c) => form.setData('require_email_verification', c)} />
                     </label>

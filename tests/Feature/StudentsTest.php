@@ -21,6 +21,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
@@ -278,6 +279,38 @@ class StudentsTest extends TestCase
 
         $this->post($this->url("students/{$ahmed->id}/login"))->assertSessionHas('credentials');
         $this->assertSame(strtolower(preg_replace('/[^A-Za-z0-9]/', '', $ahmed->admission_no)), User::query()->where('user_type', User::TYPE_STUDENT)->value('username'));
+    }
+
+    public function test_principal_resets_parent_and_student_passwords_to_the_school_default(): void
+    {
+        $ahmed = $this->admit();
+        $father = $this->inTenant(fn () => $ahmed->guardians()->wherePivot('relation', 'father')->first());
+        $this->put($this->url('users/default-password'), ['password' => 'Noor@2026'])->assertSessionHasNoErrors();
+        $this->post($this->url("students/{$ahmed->id}/guardians/{$father->id}/login"))->assertSessionHas('credentials', fn ($c) => $c['password'] === 'Noor@2026' && $c['default'] === true);
+        $this->post($this->url("students/{$ahmed->id}/login"))->assertSessionHas('credentials', fn ($c) => $c['password'] === 'Noor@2026');
+        $parent = User::query()->where('user_type', User::TYPE_PARENT)->firstOrFail();
+        $student = User::query()->where('user_type', User::TYPE_STUDENT)->firstOrFail();
+        foreach ([$parent, $student] as $u) {
+            $u->forceFill(['password' => 'Chosen-by-them-1', 'must_change_password' => false])->save();
+            $u->createToken('phone');
+        }
+
+        $principal = $this->makeStaff($this->school, 'principal');
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($principal);
+        $this->get($this->url("students/{$ahmed->id}"))->assertInertia(fn ($p) => $p->where('can.resetLogins', true));
+        $this->post($this->url("students/{$ahmed->id}/guardians/{$father->id}/login/reset"))->assertSessionHas('credentials', fn ($c) => $c['password'] === 'Noor@2026' && $c['default']);
+        $this->post($this->url("students/{$ahmed->id}/login/reset"))->assertSessionHas('credentials');
+        foreach ([$parent->fresh(), $student->fresh()] as $u) {
+            $this->assertTrue(Hash::check('Noor@2026', $u->password));
+            $this->assertTrue($u->must_change_password);
+            $this->assertSame(0, $u->tokens()->count()); // phone app signed out
+        }
+
+        // A teacher cannot reset anyone.
+        $teacher = $this->makeStaff($this->school, 'teacher');
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($teacher)->post($this->url("students/{$ahmed->id}/login/reset"))->assertForbidden();
     }
 
     // ── Fees ──────────────────────────────────────────────────────────
