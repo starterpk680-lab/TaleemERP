@@ -27,9 +27,10 @@ type Slip = {
 type Props = {
     run: { id: number; period: string; status: 'draft' | 'finalized'; working_days: number; rules: { absent_deduction: boolean; deduct_on: string; day_basis: string; late_as_absent: number }; finalized_at: string | null; finalized_by: string | null };
     slips: Slip[]; totals: { gross: number; deductions: number; net: number; paid: number }; methods: Record<string, string>; today: string; can: { generate: boolean; finalize: boolean; pay: boolean };
+    without_salary: { id: number; name: string }[];
 };
 
-export default function PayrollRun({ run, slips, totals, methods, today, can }: Props) {
+export default function PayrollRun({ run, slips, totals, methods, today, can, without_salary: noSalary = [] }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, 'payroll');
     const runUrl = `${base}/runs/${run.id}`;
@@ -63,11 +64,26 @@ export default function PayrollRun({ run, slips, totals, methods, today, can }: 
                         {draft && can.finalize && slips.length > 0 && <Button onClick={() => act('finalize')}><Lock /> Finalize</Button>}
                         {!draft && can.finalize && totals.paid === 0 && <Button variant="outline" onClick={() => act('reopen')}><LockOpen /> Reopen</Button>}
                         {!draft && can.pay && unpaid.length > 0 && <Button onClick={() => { setPicked(picked.length ? picked : unpaid.map((s) => s.id)); setPaying(true); }}><Banknote /> Pay salaries</Button>}
-                        <Button variant="outline" asChild><a href={`${runUrl}/payslips`} target="_blank" rel="noopener"><Printer /> Payslips</a></Button>
-                        <Button variant="ghost" asChild><a href={`${runUrl}/export`}><Download /> Excel</a></Button>
-                        <Button variant="ghost" asChild><a href={`${runUrl}/export?sheet=bank`}>Bank sheet</a></Button>
+                        {slips.length > 0 && <>
+                            <Button variant="outline" asChild><a href={`${runUrl}/payslips`} target="_blank" rel="noopener"><Printer /> Payslips</a></Button>
+                            <Button variant="ghost" asChild><a href={`${runUrl}/export`}><Download /> Excel</a></Button>
+                            <Button variant="ghost" asChild><a href={`${runUrl}/export?sheet=bank`}>Bank sheet</a></Button>
+                        </>}
                     </div>
                 </div>
+
+                {draft && noSalary.length > 0 && (
+                    <Alert variant={slips.length === 0 ? 'destructive' : 'default'}>
+                        <AlertDescription>
+                            <p className="font-medium">{noSalary.length === 1 ? '1 staff member has' : `${noSalary.length} staff members have`} no salary set, so they are not in this payroll{slips.length === 0 ? ' and there are no payslips to print yet' : ''}.</p>
+                            <p className="mt-1">Open each one, go to <strong>Salary</strong>, press <strong>Set salary</strong>, then come back and press <strong>Recalculate</strong>.</p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                {noSalary.slice(0, 30).map((e) => <a key={e.id} href={`${tenantUrl(slug, `staff/${e.id}`)}#salary`} className="rounded-md border bg-background px-2 py-0.5 text-small font-medium hover:bg-muted">{e.name}</a>)}
+                                {noSalary.length > 30 && <span className="px-1 text-small text-muted-foreground">and {noSalary.length - 30} more</span>}
+                            </div>
+                        </AlertDescription>
+                    </Alert>
+                )}
 
                 {draft && unmarked > 0 && <Alert><AlertDescription>{unmarked} working days have no staff attendance marked this month. Unmarked days are not deducted — mark staff attendance first if some people were absent.</AlertDescription></Alert>}
 
@@ -112,7 +128,7 @@ export default function PayrollRun({ run, slips, totals, methods, today, can }: 
                             </tbody>
                         </table>
                     </div>
-                    {slips.length === 0 && <p className="text-small text-muted-foreground">Nobody has a salary set yet.</p>}
+                    {slips.length === 0 && <p className="text-small text-muted-foreground">{noSalary.length ? 'No payslips yet: set salaries for the staff listed above, then press Recalculate.' : 'No staff are working in this month yet. Add staff first, then press Recalculate.'}</p>}
                 </SectionCard>
             </div>
             {editing && <AdjustDialog slip={editing} url={`${base}/payslips/${editing.id}`} onClose={() => setEditing(null)} />}

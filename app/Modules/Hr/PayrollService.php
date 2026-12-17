@@ -71,6 +71,20 @@ class PayrollService
         });
     }
 
+    /** Staff working in this month who are left out of payroll because no salary is set. @return list<array{id: int, name: string}> */
+    public function withoutSalary(string $period): array
+    {
+        $start = CarbonImmutable::createFromFormat('!Y-m', $period)->startOfMonth();
+        $end = $start->endOfMonth();
+
+        return Employee::query()
+            ->where(fn ($q) => $q->where('status', 'active')->orWhere(fn ($w) => $w->whereNotNull('leaving_date')->whereDate('leaving_date', '>=', $start->toDateString())))
+            ->where(fn ($q) => $q->whereNull('joining_date')->orWhereDate('joining_date', '<=', $end->toDateString()))
+            ->where(fn ($q) => $q->whereNull('basic_salary')->orWhere('basic_salary', '<=', 0))
+            ->orderBy('name')->get(['id', 'name'])
+            ->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->name])->all();
+    }
+
     /** Fill a payslip from the salary structure, attendance and advances. Keeps manual bonus/other deductions. */
     public function compute(Payslip $slip, Employee $e, CarbonImmutable $start, CarbonImmutable $end, array $rules, int $working): void
     {

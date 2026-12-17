@@ -57,6 +57,26 @@ class HrPayrollTest extends TestCase
         $this->get($this->url("payroll/runs/{$run->id}/payslips?pdf=1"))->assertOk();
     }
 
+    public function test_payroll_with_no_salaries_says_who_needs_one_instead_of_page_not_found(): void
+    {
+        $run = $this->prepare();
+
+        $this->get($this->url("payroll/runs/{$run->id}"))->assertOk()->assertInertia(fn ($p) => $p
+            ->has('slips', 0)
+            ->where('without_salary', fn ($list) => collect($list)->pluck('name')->contains($this->sana->name)));
+
+        $this->get($this->url("payroll/runs/{$run->id}/payslips"))
+            ->assertRedirect($this->url("payroll/runs/{$run->id}"))
+            ->assertSessionHas('toast');
+
+        // Once the salary is set and payroll recalculated, the person is in and printing works.
+        $this->setSalary($this->sana);
+        $this->post($this->url("payroll/runs/{$run->id}/regenerate"), ['period' => '2026-12'])->assertSessionHasNoErrors();
+        $this->get($this->url("payroll/runs/{$run->id}"))->assertInertia(fn ($p) => $p
+            ->where('without_salary', fn ($list) => ! collect($list)->pluck('name')->contains($this->sana->name)));
+        $this->get($this->url("payroll/runs/{$run->id}/payslips"))->assertOk();
+    }
+
     private function url(string $p): string
     {
         return "/app/{$this->school->slug}/{$p}";

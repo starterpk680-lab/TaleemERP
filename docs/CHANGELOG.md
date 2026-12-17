@@ -1,5 +1,9 @@
 # Changelog
 
+## Payroll: clear message instead of "Page not found" (17 Dec 2026)
+
+- Staff with no salary are left out of payroll. A month where nobody had a salary had no payslips, so **Payslips** opened a "404 Page not found". Now the payroll page lists who has no salary (each name opens their Salary tab) and says to press **Recalculate** after setting them. Payslips, Excel and Bank sheet appear once there is something to print, and an old print link goes back to the payroll page with the same explanation.
+
 ## Easy move to a new host or domain (17 Dec 2026)
 
 - **One-command installer** `deploy/install.sh`: asks only for the domain, the database details (password hidden) and, when moving, the move file from `deploy/export-site.sh`. It gets the code from GitHub (`release` branch), installs Composer if missing, writes `.env` (keeps the old `APP_KEY`, mail, Firebase and SMS keys; puts in the new domain and database), restores the data and files, connects `public_html`, and prints the two cron jobs. Safe to run again; asks before replacing existing data; says where it stopped if something fails.
