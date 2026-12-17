@@ -45,6 +45,18 @@ class HrPayrollTest extends TestCase
         $this->put($this->url('settings/payroll'), ['absent_deduction' => true, 'deduct_on' => 'basic', 'day_basis' => 'thirty', 'late_as_absent' => 3])->assertSessionHasNoErrors();
     }
 
+    public function test_payslips_open_for_every_staff_member_including_ones_without_salary(): void
+    {
+        $this->setSalary($this->sana);
+        $this->post($this->url('staff'), ['name' => 'No Salary', 'employment_type' => 'permanent', 'status' => 'active', 'is_teacher' => true, 'joining_date' => '2025-08-01', 'phone' => '0300 1234568'])->assertSessionHasNoErrors();
+        $run = $this->prepare();
+        foreach ($this->inTenant(fn () => Payslip::query()->where('run_id', $run->id)->pluck('id')) as $id) {
+            $this->get($this->url("payroll/runs/{$run->id}/payslips?ids[]={$id}"))->assertOk();
+        }
+        $this->get($this->url("payroll/runs/{$run->id}/payslips"))->assertOk();
+        $this->get($this->url("payroll/runs/{$run->id}/payslips?pdf=1"))->assertOk();
+    }
+
     private function url(string $p): string
     {
         return "/app/{$this->school->slug}/{$p}";

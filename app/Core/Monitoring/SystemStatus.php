@@ -122,8 +122,19 @@ class SystemStatus
         fseek($fh, max(0, $size - 512 * 1024));
         $chunk = (string) stream_get_contents($fh);
         fclose($fh);
-        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[ T][\d:]+)[^\]]*\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY): (.{0,240})/m', $chunk, $m, PREG_SET_ORDER);
+        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[ T][\d:]+)[^\]]*\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY): (.*)$/m', $chunk, $m, PREG_SET_ORDER);
+        $base = base_path().DIRECTORY_SEPARATOR;
 
-        return array_reverse(array_map(fn ($x) => ['at' => $x[1], 'level' => $x[2], 'message' => $x[3]], array_slice($m, -$limit)));
+        return array_reverse(array_map(function ($x) use ($base) {
+            // Exceptions are logged as: message {"exception":"[object] (Class(code: 0): message at /path/file.php:123)"}
+            $where = $type = null;
+            if (preg_match('/\[object\] \(([\w\\\\]+)\(code: [^)]*\): .* at (.+?):(\d+)\)/', $x[3], $e)) {
+                $type = class_basename(str_replace('\\\\', '\\', $e[1]));
+                $where = str_replace($base, '', str_replace('\\/', '/', $e[2])).':'.$e[3];
+            }
+            $message = trim(preg_replace('/\s*\{"(exception|userId)".*$/s', '', $x[3]) ?? $x[3]);
+
+            return ['at' => $x[1], 'level' => $x[2], 'message' => mb_substr($message, 0, 400), 'type' => $type, 'where' => $where];
+        }, array_slice($m, -$limit)));
     }
 }
