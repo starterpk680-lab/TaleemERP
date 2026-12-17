@@ -1,5 +1,13 @@
 # Changelog
 
+## Unmarked attendance becomes absent automatically (17 Dec 2026)
+
+- Settings → Attendance → **Days nobody marked**: separate switches for **students** and **staff**, and a time (default 6 pm). On each working day after that time, a section whose register was not taken has every student marked absent, and staff with no attendance are marked absent, with the remark "Not marked (absent automatically)".
+- Skipped: days off (Settings → School day), Calendar events of type **Holiday** (for everyone, or for students / staff, for the branch or the whole school), staff on approved leave, people who had not joined yet or had left, students admitted later. No absence SMS is sent for these marks, and they can be corrected like any other (locked registers need "Edit locked attendance" and a reason).
+- Counting starts on the day it is switched on (older history is never filled in); if the server misses a run, up to 7 days are caught up.
+- With the staff switch on, those days count in payroll like any absence (Payroll rules decide the deduction).
+- New permission **Change attendance rules** (owner only by default). The Attendance tab of Settings needs it as well as "Edit institution settings".
+
 ## Payroll: clear message instead of "Page not found" (17 Dec 2026)
 
 - Staff with no salary are left out of payroll. A month where nobody had a salary had no payslips, so **Payslips** opened a "404 Page not found". Now the payroll page lists who has no salary (each name opens their Salary tab) and says to press **Recalculate** after setting them. Payslips, Excel and Bank sheet appear once there is something to print, and an old print link goes back to the payroll page with the same explanation.

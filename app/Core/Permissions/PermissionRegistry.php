@@ -91,6 +91,7 @@ class PermissionRegistry
                 'attendance.mark' => 'Mark student attendance (own sections)',
                 'attendance.mark_all' => 'Mark attendance for any section',
                 'attendance.edit_locked' => 'Edit locked (submitted) attendance',
+                'attendance.rules' => 'Change attendance rules (automatic absent, locking, late)',
                 'attendance.reports' => 'Attendance reports',
                 'staff_attendance.view' => 'View staff attendance',
                 'staff_attendance.mark' => 'Mark staff attendance',

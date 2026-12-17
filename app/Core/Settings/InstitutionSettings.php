@@ -59,6 +59,10 @@ class InstitutionSettings
                 'allow_late' => true,
                 'notify_absent' => false,
                 'mode' => 'daily', // daily = one register a day · period = each period's teacher · both
+                'auto_absent_students' => false, // unmarked registers become "absent" at auto_absent_at (see AutoAbsent)
+                'auto_absent_staff' => false,
+                'auto_absent_at' => '18:00',
+                'auto_absent_since' => null,      // set when switched on; older days are never filled
             ],
             'payroll' => [
                 'absent_deduction' => true,
@@ -139,6 +143,9 @@ class InstitutionSettings
                 'allow_late' => ['boolean'],
                 'notify_absent' => ['boolean'],
                 'mode' => ['sometimes', 'required', 'in:daily,period,both'],
+                'auto_absent_students' => ['sometimes', 'boolean'],
+                'auto_absent_staff' => ['sometimes', 'boolean'],
+                'auto_absent_at' => ['sometimes', 'required', 'date_format:H:i'],
             ],
             'payroll' => [
                 'absent_deduction' => ['boolean'],
