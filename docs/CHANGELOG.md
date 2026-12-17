@@ -1,5 +1,10 @@
 # Changelog
 
+## Backups keep up with future changes (17 Dec 2026)
+
+- New tables need no setup: the nightly full backup takes every table, and a school's backup finds every school table by itself (`institution_id` or a foreign key to one). A new test fails in GitHub if a table is ever in neither the school backup nor the site-wide list, so school data can't be left out by accident.
+- An older school backup restores after later updates. If a column added since then must have a value and has no default, restore fills an empty one (or `restored-<id>` where it must be unique) instead of failing. Tested by restoring a backup with columns removed.
+
 ## Record locking (17 Dec 2026)
 
 - Settings → **Record locking** (school admin only, permission "Change attendance and record-locking rules"): for **student attendance, staff attendance, exam marks (before publishing), homework and diary**, choose **Always editable**, **Editable the same day only** (until midnight, Pakistan time) or **Read-only after saving** (with 10 minutes to fix a typing mistake).

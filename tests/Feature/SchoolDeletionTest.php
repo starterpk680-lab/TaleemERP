@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Core\Backup\BackupService;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
@@ -125,6 +126,80 @@ class SchoolDeletionTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->actingAs($admin)->postJson("/admin/school-backups/{$backup->id}/check")->assertOk()->assertJsonPath('problems.0', fn ($m) => str_contains($m, 'still exists'));
         Storage::disk($photo->disk)->delete($photo->path);
+    }
+
+    /**
+     * Guard for future changes: every table must either be found automatically by the school
+     * backup (it has institution_id, or links to a table that has it) or be listed on purpose as
+     * site-wide / logs in SchoolArchiver. A new table that is neither fails here, so school data
+     * can never be left out of a backup by accident.
+     */
+    public function test_every_table_is_in_school_backups_or_listed_as_site_wide(): void
+    {
+        $a = app(SchoolArchiver::class);
+        $plan = $a->plan();
+        $all = array_map(fn ($r) => (string) array_values((array) $r)[0], DB::select("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'"));
+        $covered = [...$plan['tenant'], ...array_keys($plan['children']), ...SchoolArchiver::PLATFORM, ...SchoolArchiver::LOG_TABLES];
+
+        $this->assertSame([], array_values(array_diff($all, $covered)),
+            'These tables are not in school backups. Give them an institution_id column (or a foreign key to a school table), or add them to SchoolArchiver::PLATFORM if they are site-wide.');
+        // Listed as site-wide by mistake while holding school rows?
+        foreach (SchoolArchiver::PLATFORM as $t) {
+            if (in_array($t, $all, true) && $t !== 'institutions' && DB::getSchemaBuilder()->hasColumn($t, 'institution_id')) {
+                $this->assertContains($t, ['institution_archives', 'jobs', 'failed_jobs', 'sessions', 'personal_access_tokens', 'push_outbox', 'api_idempotency_keys', 'contact_messages', 'quotation_requests'], "{$t} has institution_id but is listed as site-wide");
+            }
+        }
+        // The full-site backup takes every table there is.
+        $this->assertSame(count($all), app(BackupService::class)->create()['tables']);
+    }
+
+    /** A backup made before a later update (a column added since) still restores. */
+    public function test_an_older_backup_restores_after_the_database_changed(): void
+    {
+        $before = $this->snapshot();
+        $names = DB::table('students')->where('institution_id', $this->school->id)->orderBy('id')->pluck('name')->all();
+        $admin = $this->superAdmin();
+        $this->actingAs($admin)->post("/admin/institutions/{$this->school->id}/delete", ['confirm' => 'Al-Noor School'])->assertSessionHasNoErrors();
+        $backup = InstitutionArchive::query()->where('kind', 'deleted')->firstOrFail();
+
+        // Make it look older: students had no admission number or date yet (both required now).
+        $this->rewrite($backup, 'data/students.jsonl', function (string $jsonl) {
+            return implode("\n", array_map(function ($line) {
+                $row = json_decode($line, true);
+                unset($row['admission_no'], $row['admission_date']);
+
+                return json_encode($row);
+            }, array_filter(explode("\n", $jsonl))))."\n";
+        });
+
+        $this->actingAs($admin)->postJson("/admin/school-backups/{$backup->id}/check")->assertOk()->assertJsonPath('problems', []);
+        $this->actingAs($admin)->post("/admin/school-backups/{$backup->id}/restore", ['confirm' => 'Al-Noor School'])->assertSessionHasNoErrors();
+        $this->assertSame('done', $backup->fresh()->restore_status, (string) $backup->fresh()->restore_error);
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame($names, DB::table('students')->where('institution_id', $this->school->id)->orderBy('id')->pluck('name')->all());
+        // The missing (unique) admission numbers get one each, ready to be edited.
+        $ids = DB::table('students')->where('institution_id', $this->school->id)->orderBy('id')->pluck('id')->all();
+        $this->assertSame(array_map(fn ($id) => "restored-{$id}", $ids), DB::table('students')->where('institution_id', $this->school->id)->orderBy('id')->pluck('admission_no')->all());
+    }
+
+    /** Replaces one file inside an encrypted backup, keeping its checksums valid. */
+    private function rewrite(InstitutionArchive $archive, string $entry, \Closure $change): void
+    {
+        $path = $archive->path();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $zip->setPassword(SchoolArchiver::password());
+        $data = $change((string) $zip->getFromName($entry));
+        $manifest = json_decode((string) $zip->getFromName('manifest.json'), true);
+        $manifest['checksums'][$entry] = hash('sha256', $data);
+        foreach ([$entry => $data, 'manifest.json' => json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)] as $name => $content) {
+            $zip->addFromString($name, $content);
+            if ($archive->encrypted) {
+                $zip->setEncryptionName($name, \ZipArchive::EM_AES_256);
+            }
+        }
+        $zip->close();
+        $archive->forceFill(['checksum' => hash_file('sha256', $path)])->save();
     }
 
     public function test_erase_on_request_keeps_no_backup(): void
