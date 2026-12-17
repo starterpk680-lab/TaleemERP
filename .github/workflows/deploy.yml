@@ -34,6 +34,9 @@ jobs:
           PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
           USER: ${{ secrets.HOSTINGER_SSH_USER }}
         run: |
+          # Forgive pasted extras: spaces/new lines, "user@" before the IP, "ssh -p 65002 user@ip".
+          HOST=$(printf '%s' "$HOST" | tr -d '[:space:]'); HOST="${HOST##*@}"
+          USER=$(printf '%s' "$USER" | tr -d '[:space:]'); PORT=$(printf '%s' "$PORT" | tr -cd '0-9')
           if [ -z "$HOST" ] || [ -z "$SSH_KEY" ]; then
             echo "::notice::Deploy secrets not set — the server's auto-update cron job will install this release."
             exit 0
