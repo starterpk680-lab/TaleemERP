@@ -99,5 +99,5 @@ Route::middleware(['auth', 'active'])->group(function () {
 | application route above takes priority. Reserved words are never pages.
 */
 Route::get('/{slug}', [PageController::class, 'show'])
-    ->where('slug', '(?!(?:admin|app|api|login|logout|register|account|files|media|welcome|password|email|dashboard|request-quote|impersonation|build|storage|up|download|downloads)$)[a-z0-9][a-z0-9-]{0,78}')
+    ->where('slug', '(?!(?:admin|app|api|login|logout|register|account|files|media|welcome|password|email|dashboard|request-quote|impersonation|build|storage|up|warm|download|downloads)$)[a-z0-9][a-z0-9-]{0,78}')
     ->name('page');

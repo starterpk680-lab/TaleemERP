@@ -8,6 +8,7 @@ import { PageTransition } from '@/components/shell/page-transition';
 import { SubscriptionBanner } from '@/components/shell/subscription-banner';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useFlashToast } from '@/hooks/use-flash-toast';
+import { useServerWarm } from '@/hooks/use-server-warm';
 import { useCurrentBreadcrumbs } from '@/lib/page-meta';
 
 type Props = { groups: NavGroup[]; subtitle?: string; headerActions?: ReactNode; bottomNav?: ReactNode; children: ReactNode };
@@ -16,6 +17,7 @@ export function ShellLayout({ groups, subtitle, headerActions, bottomNav, childr
     const { sidebarOpen, auth, branding, embedded } = usePage().props;
     const breadcrumbs = useCurrentBreadcrumbs();
     useFlashToast();
+    useServerWarm();
 
     // Inside the TaleemERP app: the app draws its own title bar and menu, so show the page only.
     if (embedded) {

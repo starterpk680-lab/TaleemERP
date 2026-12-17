@@ -2,6 +2,7 @@
 
 namespace App\Modules\Exams;
 
+use App\Core\Audit\AuditLogger;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\Subject;
@@ -9,6 +10,7 @@ use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
 use App\Models\Exams\ExamPaper;
 use App\Models\Exams\ExamResult;
+use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
@@ -90,11 +92,16 @@ class ExamService
      *
      * @param  array<int, array{student_id: int, marks?: float|int|string|null, is_absent?: bool, remark?: string|null}>  $entries
      */
-    public function saveMarks(ExamPaper $paper, array $entries, User $by): int
+    public function saveMarks(ExamPaper $paper, array $entries, User $by, ?string $reason = null): int
     {
         $exam = $paper->exam;
-        if ($exam->isPublished()) {
-            throw ValidationException::withMessages(['marks' => 'Results are published, so marks are locked. Unpublish the results to make changes.']);
+        // After publishing, only the principal corrects marks (with a reason); the class is recalculated at once.
+        $correcting = $exam->isPublished();
+        if ($correcting && ! $by->hasPermission('results.correct')) {
+            throw ValidationException::withMessages(['marks' => 'Results are published, so marks are locked. Only the principal can correct them.']);
+        }
+        if ($correcting && mb_strlen(trim((string) $reason)) < 5) {
+            throw ValidationException::withMessages(['reason' => 'Write why the marks are being corrected (at least 5 letters). It is kept in the audit log.']);
         }
         $allowed = $this->roster($exam, $paper->class_id)->pluck('student_id')->flip();
         $errors = [];
@@ -125,8 +132,9 @@ class ExamService
             throw ValidationException::withMessages($errors);
         }
 
-        return DB::transaction(function () use ($paper, $clean, $by) {
+        return DB::transaction(function () use ($paper, $clean, $by, $correcting, $reason, $exam) {
             $n = 0;
+            $changes = [];
             foreach ($clean as $sid => $v) {
                 $row = ExamMark::query()->firstOrNew(['paper_id' => $paper->id, 'student_id' => $sid]);
                 if ($row->exists && $row->marks === $v['marks'] && $row->is_absent === $v['is_absent'] && $row->remark === $v['remark']) {
@@ -135,12 +143,41 @@ class ExamService
                 if (! $row->exists && $v['marks'] === null && ! $v['is_absent'] && $v['remark'] === null) {
                     continue;
                 }
+                if ($correcting && ($row->marks !== $v['marks'] || (bool) $row->is_absent !== $v['is_absent'])) {
+                    $changes[$sid] = ['old' => $row->is_absent ? 'absent' : $row->marks, 'new' => $v['is_absent'] ? 'absent' : $v['marks']];
+                }
                 $row->fill($v + ['entered_by' => $by->id])->save();
                 $n++;
+            }
+            if ($correcting && $changes) {
+                $this->afterCorrection($exam, $paper, $changes, trim((string) $reason), $by);
             }
 
             return $n;
         });
+    }
+
+    /** Principal changed published marks: log it, recalculate the class, and flag parents to be sent the corrected result. */
+    private function afterCorrection(Exam $exam, ExamPaper $paper, array $changes, string $reason, User $by): void
+    {
+        $paper->loadMissing(['subject:id,name', 'schoolClass:id,name']);
+        $names = Student::query()->withoutGlobalScope('branch')->whereIn('id', array_keys($changes))->pluck('name', 'id');
+        $fmt = fn ($v) => $v === null ? 'empty' : (is_string($v) ? $v : rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.'));
+        $summary = collect($changes)->map(fn ($c, $sid) => ($names[$sid] ?? "#{$sid}").': '.$fmt($c['old']).' → '.$fmt($c['new']))->implode('; ');
+        app(AuditLogger::class)->log('results.corrected', $exam,
+            "{$exam->name}, {$paper->schoolClass?->name} {$paper->subject?->name}: {$summary}. Reason: {$reason}",
+            collect($changes)->map(fn ($c) => $c['old'])->all(), collect($changes)->map(fn ($c) => $c['new'])->all(), null, $by->id);
+
+        $snap = fn () => ExamResult::query()->where('exam_id', $exam->id)->where('class_id', $paper->class_id)->get()
+            ->mapWithKeys(fn ($r) => [$r->student_id => [round((float) $r->obtained, 2), $r->grade, $r->result, $r->position_class]]);
+        $before = $snap();
+        $this->calculate($exam, $paper->class_id, force: true);
+        $after = $snap();
+        $changed = $after->filter(fn ($v, $sid) => ($before[$sid] ?? null) !== $v)->keys()->all();
+        if ($changed) {
+            // Parents already sent this result get the corrected one when the principal sends it from the exam page.
+            DB::table('exam_result_sms')->where('exam_id', $exam->id)->whereIn('student_id', $changed)->where('outcome', 'queued')->update(['outcome' => 'changed']);
+        }
     }
 
     /**
@@ -148,9 +185,9 @@ class ExamService
      *
      * @return array{students: int, classes: int}
      */
-    public function calculate(Exam $exam, ?int $onlyClassId = null): array
+    public function calculate(Exam $exam, ?int $onlyClassId = null, bool $force = false): array
     {
-        if ($exam->isPublished()) {
+        if ($exam->isPublished() && ! $force) {
             throw ValidationException::withMessages(['exam' => 'Results are published. Unpublish them before recalculating.']);
         }
         $g = $this->grading();

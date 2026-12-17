@@ -351,7 +351,7 @@ Route::middleware('tenant')->group(function () {
                 Route::delete('/{exam}/papers/{paper}', [ExamController::class, 'destroyPaper'])->middleware('permission:exams.edit')->whereNumber(['exam', 'paper'])->name('papers.destroy');
                 Route::get('/{exam}/date-sheet', [ExamController::class, 'dateSheet'])->middleware($any)->whereNumber('exam')->name('date-sheet');
                 Route::post('/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:results.publish')->whereNumber('exam')->name('publish');
-                Route::post('/{exam}/unpublish', [ExamController::class, 'unpublish'])->middleware('permission:results.publish')->whereNumber('exam')->name('unpublish');
+                Route::post('/{exam}/unpublish', [ExamController::class, 'unpublish'])->middleware('permission:results.correct')->whereNumber('exam')->name('unpublish');
                 Route::post('/{exam}/result-sms', [ExamController::class, 'resultSms'])->middleware(['permission:results.publish', 'throttle:10,1'])->whereNumber('exam')->name('result-sms');
 
                 Route::get('/{exam}/papers/{paper}/marks', [MarksController::class, 'sheet'])->middleware('permission:marks.enter|marks.enter_all')->whereNumber(['exam', 'paper'])->name('marks');

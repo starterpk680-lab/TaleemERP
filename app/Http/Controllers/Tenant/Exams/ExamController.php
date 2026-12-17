@@ -291,6 +291,6 @@ class ExamController extends Controller
         $u = $request->user();
         $c = fn ($p) => $u->is_owner || $u->hasPermission($p);
 
-        return ['create' => $c('exams.create'), 'edit' => $c('exams.edit'), 'delete' => $c('exams.delete'), 'calculate' => $c('results.calculate'), 'publish' => $c('results.publish'), 'print' => $c('report_cards.print'), 'enter_all' => $c('marks.enter_all'), 'enter' => $c('marks.enter') || $c('marks.enter_all')];
+        return ['create' => $c('exams.create'), 'edit' => $c('exams.edit'), 'delete' => $c('exams.delete'), 'calculate' => $c('results.calculate'), 'publish' => $c('results.publish'), 'correct' => $c('results.correct'), 'print' => $c('report_cards.print'), 'enter_all' => $c('marks.enter_all'), 'enter' => $c('marks.enter') || $c('marks.enter_all')];
     }
 }

@@ -30,7 +30,7 @@ class MarksController extends Controller
             ->map(fn ($p) => ['id' => $p->id, 'label' => ($p->schoolClass?->name ?? '').' · '.($p->subject?->name ?? '')])->values();
 
         return $this->respondPage($request, 'tenant/exams/marks', [
-            'exam' => ['id' => $exam->id, 'name' => $exam->name, 'published' => $exam->isPublished()],
+            'exam' => ['id' => $exam->id, 'name' => $exam->name, 'published' => $exam->isPublished(), 'can_correct' => $exam->isPublished() && $request->user()->hasPermission('results.correct')],
             'paper' => ['id' => $paper->id, 'class' => $paper->schoolClass?->name, 'subject' => $paper->subject?->name, 'total_marks' => $paper->total_marks, 'pass_marks' => $paper->passMarks($this->exams->grading()['pass_percentage']), 'date' => $paper->date?->toDateString()],
             'students' => $roster->map(function ($e) use ($marks) {
                 $m = $marks->get($e->student_id);
@@ -52,9 +52,10 @@ class MarksController extends Controller
             'entries.*.marks' => ['nullable'],
             'entries.*.is_absent' => ['boolean'],
             'entries.*.remark' => ['nullable', 'string', 'max:150'],
+            'reason' => ['nullable', 'string', 'max:300'],
         ]);
         $paper->setRelation('exam', $exam);
-        $saved = $this->exams->saveMarks($paper, $data['entries'], $request->user());
+        $saved = $this->exams->saveMarks($paper, $data['entries'], $request->user(), $data['reason'] ?? null);
 
         return response()->json(['saved' => $saved, 'at' => now()->toIso8601String()]);
     }

@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, Check, CloudOff, Loader2, Lock, MessageSquareText } from 'lucide-react';
+import { AlertCircle, Check, CloudOff, Loader2, Lock, MessageSquareText, Pencil } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { NativeSelect } from '@/components/form/native-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 
 type Student = { id: number; name: string; admission_no: string; roll_no: number | null; section: string | null; marks: number | null; is_absent: boolean; remark: string | null };
 type Props = {
-    exam: { id: number; name: string; published: boolean };
+    exam: { id: number; name: string; published: boolean; can_correct?: boolean };
     paper: { id: number; class: string | null; subject: string | null; total_marks: number; pass_marks: number; date: string | null };
     students: Student[];
     papers: { id: number; label: string }[];
@@ -28,7 +28,12 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
     const examUrl = tenantUrl(slug, `exams/${exam.id}`);
     const saveUrl = `${examUrl}/papers/${paper.id}/marks`;
     useBreadcrumbs([{ title: 'Exams', href: tenantUrl(slug, 'exams') }, { title: exam.name, href: examUrl }, { title: `${paper.class} · ${paper.subject}` }]);
-    const locked = exam.published;
+    // Published: locked, except the principal can correct after giving a reason (kept in the audit log).
+    const [reason, setReason] = useState('');
+    const [correcting, setCorrecting] = useState(false);
+    const locked = exam.published && !correcting;
+    const reasonRef = useRef('');
+    reasonRef.current = reason;
 
     const [rows, setRows] = useState<Record<number, Row>>(() => Object.fromEntries(students.map((s) => [s.id, toRow(s)])));
     const [status, setStatus] = useState<Status>('idle');
@@ -62,7 +67,7 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
         setStatus('saving');
         ids.forEach((id) => dirty.current.delete(id));
         try {
-            const r = await sendJson<{ at: string }>(saveUrl, 'POST', { entries: ids.map((id) => ({ student_id: id, marks: rowsRef.current[id].is_absent ? null : rowsRef.current[id].marks.trim() === '' ? null : rowsRef.current[id].marks.trim(), is_absent: rowsRef.current[id].is_absent, remark: rowsRef.current[id].remark.trim() || null })) });
+            const r = await sendJson<{ at: string }>(saveUrl, 'POST', { ...(exam.published ? { reason: reasonRef.current.trim() } : {}), entries: ids.map((id) => ({ student_id: id, marks: rowsRef.current[id].is_absent ? null : rowsRef.current[id].marks.trim() === '' ? null : rowsRef.current[id].marks.trim(), is_absent: rowsRef.current[id].is_absent, remark: rowsRef.current[id].remark.trim() || null })) });
             setSavedAt(r.at);
             setError(null);
             setStatus(dirty.current.size ? 'dirty' : 'saved');
@@ -138,8 +143,19 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
                     )}
                 </div>
 
-                {locked ? (
-                    <Alert><Lock /><AlertDescription>Results are published, so these marks are locked.</AlertDescription></Alert>
+                {locked && exam.can_correct ? (
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-small text-amber-950 dark:border-warning/40 dark:bg-warning/10 dark:text-warning">
+                        <p className="flex items-center gap-2 font-medium"><Lock className="size-4" /> Results are published. As principal you can correct these marks.</p>
+                        <p className="mt-1">Write the reason first. It is saved in the audit log with every change. The result is recalculated at once; parents whose child's result changes can be sent the corrected result from the exam page.</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            <Input aria-label="Reason for correcting marks" className="min-w-60 flex-1 bg-background" value={reason} maxLength={300} placeholder="e.g. Totalling mistake in Ahmed's English paper" onChange={(e) => setReason(e.target.value)} />
+                            <Button disabled={reason.trim().length < 5} onClick={() => setCorrecting(true)}><Pencil /> Correct marks</Button>
+                        </div>
+                    </div>
+                ) : locked ? (
+                    <Alert><Lock /><AlertDescription>Results are published, so these marks are locked. Only the principal can correct them.</AlertDescription></Alert>
+                ) : correcting ? (
+                    <Alert><Pencil /><AlertDescription>Correcting published marks. Reason: “{reason.trim()}”. Changes save automatically and the result is recalculated.</AlertDescription></Alert>
                 ) : (
                     <p className="hidden text-small text-muted-foreground sm:block">Type marks and press <kbd className="rounded border px-1">Enter</kbd> or <kbd className="rounded border px-1">↓</kbd> for the next student. Press <kbd className="rounded border px-1">A</kbd> to mark absent. Changes save automatically.</p>
                 )}

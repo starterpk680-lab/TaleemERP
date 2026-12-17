@@ -1,5 +1,6 @@
 <?php
 
+use App\Core\Monitoring\WarmUp;
 use App\Core\Subscription\SubscriptionGate;
 use App\Core\Tenancy\Middleware\ResetTenantContext;
 use App\Core\Tenancy\Middleware\ResolveBranch;
@@ -45,6 +46,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->name('admin.')
                 ->group(base_path('routes/admin.php'));
 
+            // Keeps the site quick after quiet periods (no session, no login): scheduler + open pages call it.
+            Route::get('warm', WarmUp::class)->middleware('throttle:120,1')->name('warm');
+
             // Gateway delivery reports: no session, no CSRF; secret token in the URL.
             Route::post('webhooks/sms/{provider}/{token}', SmsWebhookController::class)
                 ->middleware('throttle:300,1')
@@ -67,6 +71,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // A fresh tenant context for every request, even in long-lived workers.
         $middleware->prepend(ResetTenantContext::class);
+        // Answer only to our own domain (and its subdomains), so a forged Host header can never put
+        // another website's address into password-reset links. Off for local work and tests.
+        $middleware->trustHosts(at: fn () => array_filter([parse_url((string) config('app.url'), PHP_URL_HOST)]), subdomains: true);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
