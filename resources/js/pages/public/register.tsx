@@ -152,7 +152,7 @@ export default function Register({ plans, types, selectedPlan }: Props) {
                             </div>
                             <FormField label="Your TaleemERP address" htmlFor="desired_slug" error={form.errors.desired_slug} hint={slugHint} required>
                                 <div className={cn('flex min-w-0 items-center rounded-lg border bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25', form.errors.desired_slug && 'border-destructive')}>
-                                    <span className="max-w-[55%] shrink-0 truncate border-r py-2 pr-2 pl-3 text-small text-muted-foreground sm:max-w-none" title="taleemerp.store/app/">taleemerp.store/app/</span>
+                                    <span className="max-w-[55%] shrink-0 truncate border-r py-2 pr-2 pl-3 text-small text-muted-foreground sm:max-w-none" title={`${typeof window !== 'undefined' ? window.location.host : ''}/app/`}>{typeof window !== 'undefined' ? window.location.host : ''}/app/</span>
                                     <input
                                         id="desired_slug"
                                         value={form.data.desired_slug}

@@ -1,5 +1,13 @@
 # Changelog
 
+## Easy move to a new host or domain (17 Dec 2026)
+
+- **One-command installer** `deploy/install.sh`: asks only for the domain, the database details (password hidden) and, when moving, the move file from `deploy/export-site.sh`. It gets the code from GitHub (`release` branch), installs Composer if missing, writes `.env` (keeps the old `APP_KEY`, mail, Firebase and SMS keys; puts in the new domain and database), restores the data and files, connects `public_html`, and prints the two cron jobs. Safe to run again; asks before replacing existing data; says where it stopped if something fails.
+- **`php artisan taleem:doctor`**: checks PHP and extensions, `.env`, both databases, pending migrations, super admin, folders, website folder, cron, queue, email, Firebase, and that the site opens over HTTPS. Each problem comes with its fix.
+- **Domain change without breaking anything:** keep the old domain pointing at the site and list it in `OLD_APP_URLS`. Pages on the old address go to the same page on the new one (301); the API keeps answering there and tells the apps the new address (`X-Taleem-Base-Url`), so installed apps switch by themselves. `php artisan taleem:change-domain old new [--apply]` changes saved links in the data (previews first; email addresses untouched).
+- GitHub keeps updating the new server: only the `HOSTINGER_SSH_*` secrets change, plus the `TALEEM_DOMAIN` / `TALEEM_API_URL` variables in taleem-mob after a domain change. See [MOVING_HOSTING.md](MOVING_HOSTING.md).
+- The admin website-pages screen and the registration page no longer have `taleemerp.store` written in.
+
 ## Closing, deleting and restoring a school (17 Dec 2026)
 
 - Super admin → institution → **Close or delete this school** (permission `platform.institutions.delete`, type the school's name to confirm):

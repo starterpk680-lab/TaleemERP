@@ -55,6 +55,13 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Previous addresses of this website, comma separated (e.g. https://old-domain.com), after moving
+    | to a new domain. Keep the old domain pointed at this hosting for a few months: web pages opened on
+    | it are sent to the new address, and the mobile apps learn the new address and switch by themselves.
+    */
+    'old_urls' => array_values(array_filter(array_map('trim', explode(',', (string) env('OLD_APP_URLS', ''))))),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

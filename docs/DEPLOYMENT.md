@@ -4,6 +4,8 @@ This guide takes the app from GitHub to your Hostinger **Unlimited (Business)** 
 
 > Keep all passwords inside Hostinger and GitHub secrets. Never paste them into chat, code or commits.
 
+> **Quickest way:** over SSH run `curl -fsSL https://raw.githubusercontent.com/starterpk680-lab/TaleemERP/main/deploy/install.sh -o install.sh && bash install.sh`. It does steps 3–5 for you and prints the cron jobs (steps 6–7). Moving from another server? See [MOVING_HOSTING.md](MOVING_HOSTING.md). The steps below are the same thing by hand.
+
 ## 1. Switch the website from Node.js to PHP
 
 The domain was previously set up as a **Node.js app** (that is where the "Environment variables" panel lives). TaleemERP is a PHP (Laravel) app, which is what Hostinger recommended.

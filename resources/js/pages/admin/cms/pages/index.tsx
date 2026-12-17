@@ -85,7 +85,7 @@ export default function CmsPages({ pages }: { pages: Row[] }) {
                         <FormField label="Title" htmlFor="np_title" error={form.errors.title} required>
                             <Input id="np_title" value={form.data.title} onChange={(e) => form.setData({ title: e.target.value, slug: touched ? form.data.slug : slugify(e.target.value) })} />
                         </FormField>
-                        <FormField label="Address" htmlFor="np_slug" error={form.errors.slug} required hint={`taleemerp.store/${form.data.slug || 'your-page'}`}>
+                        <FormField label="Address" htmlFor="np_slug" error={form.errors.slug} required hint={`${typeof window !== 'undefined' ? window.location.host : ''}/${form.data.slug || 'your-page'}`}>
                             <Input id="np_slug" value={form.data.slug} onChange={(e) => { setTouched(true); form.setData('slug', slugify(e.target.value)); }} />
                         </FormField>
                         <DialogFooter>
