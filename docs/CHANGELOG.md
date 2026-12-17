@@ -1,5 +1,13 @@
 # Changelog
 
+## Professional emails, managed by the super admin (18 Dec 2026)
+
+- Every platform email now uses one branded design: logo (or app icon + name), brand colour, clear button with a copy-able link, facts table, plain-text version, footer saying who it is from and why, and Reply-To your support address (`CONTACT_EMAIL`) for school emails. Works in Gmail, Outlook, Apple Mail and phones.
+- Rewritten, friendlier wording: application received, welcome (account ready), application not approved, password reset, confirm email, payment approved / not verified, subscription ending / ended / paused, and the three super-admin alerts.
+- **Super Admin → Emails**: each email with an on/off switch, **Preview** (exactly as it arrives, sample values) and **Test** (sends it to you, marked [Test]). Password reset and email verification are always on.
+- "Inbox, not spam" check on the same page: SPF, DKIM (Hostinger `hostingermail-a/b/c`) and DMARC for the sending domain, with the exact record to add when one is missing.
+- The Settings → "Send test email" button now sends the branded welcome email.
+
 ## Moving between two hosting accounts (17 Dec 2026)
 
 - `export-site.sh --final` keeps the old site closed after the export (real move); without it the site reopens (practice copy).

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\Cms\PageController as CmsPageController;
 use App\Http\Controllers\Admin\Cms\SectionController as CmsSectionController;
 use App\Http\Controllers\Admin\Cms\TestimonialController as CmsTestimonialController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\EmailTemplateController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
@@ -103,6 +104,13 @@ Route::middleware('permission:platform.question_bank.manage')->prefix('question-
     Route::delete('/chapters/{chapter}', [QuestionBankController::class, 'destroyChapter'])->whereNumber('chapter')->name('chapters.destroy');
     Route::post('/topics', [QuestionBankController::class, 'storeTopic'])->name('topics.store');
     Route::delete('/topics/{topic}', [QuestionBankController::class, 'destroyTopic'])->whereNumber('topic')->name('topics.destroy');
+});
+
+Route::middleware('permission:platform.settings.edit')->group(function () {
+    Route::get('/emails', [EmailTemplateController::class, 'index'])->name('emails');
+    Route::put('/emails/{key}', [EmailTemplateController::class, 'toggle'])->where('key', '[a-z_]+')->name('emails.toggle');
+    Route::get('/emails/{key}/preview', [EmailTemplateController::class, 'preview'])->where('key', '[a-z_]+')->name('emails.preview');
+    Route::post('/emails/{key}/test', [EmailTemplateController::class, 'test'])->where('key', '[a-z_]+')->middleware('throttle:6,1')->name('emails.test');
 });
 
 Route::middleware('permission:platform.settings.edit')->group(function () {

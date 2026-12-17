@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Core\Settings\PlatformSettings;
 use App\Http\Controllers\Controller;
+use App\Notifications\EmailTemplateTest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -58,9 +59,7 @@ class SettingsController extends Controller
     public function testMail(Request $request): RedirectResponse
     {
         try {
-            Mail::raw('This is a test email from TaleemERP. If you received it, email sending works.', function ($m) use ($request) {
-                $m->to($request->user()->email)->subject('TaleemERP test email');
-            });
+            Notification::route('mail', $request->user()->email)->notifyNow(new EmailTemplateTest('welcome'));
         } catch (Throwable $e) {
             report($e);
             $this->toast('Email could not be sent: '.$e->getMessage(), 'error');
