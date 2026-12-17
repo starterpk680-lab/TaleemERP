@@ -171,6 +171,24 @@ class QuestionPaperController extends Controller
         return response($m->Output('', 'S'), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.(preg_replace('/[^A-Za-z0-9-]/', '', str($paper->title)->slug()) ?: 'question-paper').'.pdf"']);
     }
 
+    /** Answer key and marking scheme for teachers: the answer and marks for every question. */
+    public function answerKey(Request $request, QuestionPaper $paper): View|HttpResponse
+    {
+        $paper->load(['schoolClass:id,name', 'subject:id,name']);
+        $pdf = $request->boolean('pdf');
+        $data = ['institution' => $this->tenant->require(), 'paper' => $paper, 'h' => $paper->header, 'sections' => $paper->content['sections'] ?? [], 'pdf' => $pdf];
+        if (! $pdf) {
+            return view('print.answer-key', $data);
+        }
+        $m = ExamController::mpdf('P', ['margin_top' => 12, 'margin_bottom' => 12, 'margin_left' => 14, 'margin_right' => 14]);
+        $m->autoScriptToLang = true;
+        $m->autoLangToFont = true;
+        $m->SetTitle('Answer key — '.$paper->title);
+        $m->WriteHTML(view('print.answer-key', $data)->render());
+
+        return response($m->Output('', 'S'), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="answer-key-'.(preg_replace('/[^A-Za-z0-9-]/', '', str($paper->title)->slug()) ?: 'paper').'.pdf"']);
+    }
+
     private function payload(QuestionPaper $p): array
     {
         $uuids = collect($p->content['sections'] ?? [])->flatMap(fn ($s) => collect($s['questions'] ?? [])->pluck('image'))->filter()->unique();

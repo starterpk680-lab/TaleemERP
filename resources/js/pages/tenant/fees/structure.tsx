@@ -1,5 +1,5 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Pencil, Plus, Save, Trash2, TrendingUp } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
@@ -36,7 +36,8 @@ export default function FeeStructure({ scholarships, sessions, session, heads, f
         <>
             <Head title="Fee structure" />
             <div className="space-y-6">
-                <PageHeader title="Fee structure" description="Default fees for each class. They pre-fill new admissions — each student keeps their own fee, so changing a class fee here never changes existing students." />
+                <PageHeader title="Fee structure" description="Default fees for each class. They pre-fill new admissions — each student keeps their own fee, so changing a class fee here never changes existing students. To raise or lower existing students' fees, use Increase / decrease fees."
+                    actions={canEdit && <Button variant="outline" asChild><Link href={tenantUrl(slug, 'fees/increase')}><TrendingUp /> Increase / decrease fees</Link></Button>} />
 
                 <SectionCard title="Fee heads" description="Types of fee you charge." actions={canEdit && <Button size="sm" variant="outline" onClick={() => openHead('new')}><Plus /> Add fee head</Button>}>
                     <ul className="divide-y">

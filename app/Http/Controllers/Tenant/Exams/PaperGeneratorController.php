@@ -12,6 +12,7 @@ use App\Models\Exams\QuestionPaper;
 use App\Models\QuestionBank\BankChapter;
 use App\Models\QuestionBank\BankQuestion;
 use App\Models\QuestionBank\BankSubject;
+use App\Models\QuestionBank\PaperTemplate;
 use App\Modules\QuestionBank\PaperGenerator;
 use App\Modules\QuestionBank\QuestionBank;
 use Illuminate\Http\JsonResponse;
@@ -45,7 +46,43 @@ class PaperGeneratorController extends Controller
             'levels' => collect(BankQuestion::LEVELS)->map(fn ($l, $k) => ['id' => $k, 'name' => $l])->values(),
             'exams' => Exam::query()->latest('id')->limit(30)->get(['id', 'name']),
             'types' => BankQuestion::TYPES,
+            'presets' => PaperGenerator::PRESETS,
+            'templates' => PaperTemplate::query()->orderBy('name')->get(['id', 'name', 'settings']),
         ]);
+    }
+
+    /** Save the wizard's question settings as a reusable template (same name = replace). */
+    public function storeTemplate(Request $request): JsonResponse
+    {
+        $types = array_keys(BankQuestion::TYPES);
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'settings' => ['required', 'array'],
+            'settings.sections' => ['required', 'array', 'min:1', 'max:7'],
+            'settings.sections.*.type' => ['required', 'distinct', Rule::in($types)],
+            'settings.sections.*.count' => ['required', 'integer', 'min:0', 'max:50'],
+            'settings.sections.*.marks' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'settings.mix' => ['required', Rule::in(array_keys(PaperGenerator::MIXES))],
+            'settings.avoid_days' => ['nullable', 'integer', Rule::in([0, 30, 60, 90, 180, 365])],
+            'settings.source' => ['nullable', Rule::in(['all', 'shared', 'school'])],
+            'settings.versions' => ['nullable', 'integer', 'between:1,3'],
+            'settings.version_mode' => ['nullable', Rule::in(['shuffle', 'different'])],
+            'settings.time_allowed' => ['nullable', 'string', 'max:40'],
+        ]);
+        $s = $d['settings'];
+        $settings = ['sections' => array_values(array_map(fn ($x) => ['type' => $x['type'], 'count' => (int) $x['count'], 'marks' => isset($x['marks']) ? (float) $x['marks'] : null], $s['sections'])),
+            'mix' => $s['mix'], 'avoid_days' => (int) ($s['avoid_days'] ?? 90), 'source' => $s['source'] ?? 'all', 'versions' => (int) ($s['versions'] ?? 1),
+            'version_mode' => $s['version_mode'] ?? 'shuffle', 'time_allowed' => $s['time_allowed'] ?? ''];
+        $t = PaperTemplate::query()->updateOrCreate(['name' => trim($d['name'])], ['settings' => $settings, 'created_by' => $request->user()->id]);
+
+        return response()->json(['template' => $t->only(['id', 'name', 'settings']), 'message' => 'Template saved.']);
+    }
+
+    public function destroyTemplate(PaperTemplate $template): JsonResponse
+    {
+        $template->delete();
+
+        return response()->json(['ok' => true]);
     }
 
     public function chapters(Request $request): JsonResponse

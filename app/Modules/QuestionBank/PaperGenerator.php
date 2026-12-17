@@ -31,6 +31,13 @@ class PaperGenerator
 
     private const POOL_LIMIT = 3000;
 
+    /** Ready-made starting points; schools save their own as templates. Marks per question are typical, not fixed. */
+    public const PRESETS = [
+        ['key' => 'monthly', 'name' => 'Monthly test · 25 marks', 'settings' => ['sections' => [['type' => 'mcq', 'count' => 10, 'marks' => 1], ['type' => 'short', 'count' => 5, 'marks' => 2], ['type' => 'long', 'count' => 1, 'marks' => 5]], 'mix' => 'balanced', 'time_allowed' => '40 minutes']],
+        ['key' => 'midterm', 'name' => 'Midterm · 50 marks', 'settings' => ['sections' => [['type' => 'mcq', 'count' => 10, 'marks' => 1], ['type' => 'short', 'count' => 10, 'marks' => 2], ['type' => 'long', 'count' => 4, 'marks' => 5]], 'mix' => 'balanced', 'time_allowed' => '1 hour 30 minutes']],
+        ['key' => 'annual', 'name' => 'Annual exam · 100 marks', 'settings' => ['sections' => [['type' => 'mcq', 'count' => 20, 'marks' => 1], ['type' => 'short', 'count' => 15, 'marks' => 2], ['type' => 'long', 'count' => 10, 'marks' => 5]], 'mix' => 'balanced', 'time_allowed' => '3 hours']],
+    ];
+
     public function __construct(private int $institutionId) {}
 
     /** Approved questions this school can use for a subject and class level. */

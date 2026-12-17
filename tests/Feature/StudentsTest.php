@@ -9,6 +9,7 @@ use App\Models\Academics\Section;
 use App\Models\Branch;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamResult;
+use App\Models\Fees\ClassFeeDefault;
 use App\Models\Fees\FeeHead;
 use App\Models\Fees\StudentFeeHistory;
 use App\Models\Fees\StudentFeeProfile;
@@ -87,6 +88,43 @@ class StudentsTest extends TestCase
     private function inTenant(\Closure $fn): mixed
     {
         return app(TenantContext::class)->runAs($this->school, $fn);
+    }
+
+    public function test_fees_can_be_increased_for_many_students_like_a_salary_increment(): void
+    {
+        $this->get($this->url('fees/structure'))->assertOk(); // creates the default fee heads
+        $tuition = $this->inTenant(fn () => FeeHead::query()->where('code', 'TUITION')->value('id'));
+        $this->put($this->url('fees/class-defaults'), ['session_id' => $this->s['session']->id, 'amounts' => ["{$this->s['class3']->id}-{$tuition}" => 3000]])->assertSessionHasNoErrors();
+        $fee = fn ($amount, $extra = []) => ['fees' => [['fee_head_id' => $tuition, 'amount' => $amount, ...$extra]]];
+        $a = $this->admit(['name' => 'Ali Khan', 'father' => ['name' => 'Khan A', 'cnic' => '35202-1111111-1'], ...$fee(2000)]);
+        $b = $this->admit(['name' => 'Bina Shah', 'father' => ['name' => 'Shah B', 'cnic' => '35202-2222222-2'], ...$fee(3000, ['discount_type' => 'percent', 'discount_value' => 10, 'discount_reason' => 'Sibling'])]);
+        $c = $this->admit(['name' => 'Chand Ali', 'father' => ['name' => 'Ali C', 'cnic' => '35202-3333333-3'], ...$fee(3000)]);
+        $d = $this->admit(['name' => 'Dua Noor', 'father' => ['name' => 'Noor D', 'cnic' => '35202-4444444-4'], 'section_id' => $this->s['c4']->id, ...$fee(5000)]);
+
+        $this->get($this->url('fees/increase'))->assertOk()->assertInertia(fn (Assert $p) => $p->component('tenant/fees/increase'));
+        $req = ['session_id' => $this->s['session']->id, 'fee_head_id' => $tuition, 'class_ids' => [$this->s['class3']->id], 'direction' => 'increase', 'unit' => 'rs', 'value' => 1000, 'round_to' => 1];
+        $rows = collect($this->postJson($this->url('fees/increase/preview'), $req)->assertOk()->json('rows'))->keyBy('id');
+        $this->assertCount(3, $rows); // Class 4 is not chosen
+        $this->assertEquals(3000, $rows[$a->id]['new']);
+        $this->assertEquals(4000, $rows[$b->id]['new']);
+        $this->assertEquals(3600, $rows[$b->id]['net_new']); // the 10% discount stays
+
+        // Chand gets a special relaxation: own amount. Untick nobody else.
+        $this->postJson($this->url('fees/increase'), $req + ['effective_from' => '2026-08-01', 'reason' => 'Annual increase', 'update_class_fee' => true,
+            'students' => [['id' => $a->id, 'amount' => 3000], ['id' => $b->id, 'amount' => 4000], ['id' => $c->id, 'amount' => 3200]]])->assertOk()->assertJsonPath('changed', 3);
+        $amount = fn ($s) => $this->inTenant(fn () => (float) StudentFeeProfile::query()->where('student_id', $s->id)->value('amount'));
+        $this->assertSame(3000.0, $amount($a));
+        $this->assertSame(4000.0, $amount($b));
+        $this->assertSame(3200.0, $amount($c));
+        $this->assertSame(5000.0, $amount($d));
+        $this->assertSame('percent', $this->inTenant(fn () => StudentFeeProfile::query()->where('student_id', $b->id)->value('discount_type')));
+        $this->assertSame('Annual increase', $this->inTenant(fn () => StudentFeeHistory::query()->where('student_id', $a->id)->latest('id')->value('reason')));
+        $this->assertSame(4000.0, $this->inTenant(fn () => (float) ClassFeeDefault::query()->where('class_id', $this->s['class3']->id)->value('amount')));
+
+        // A student from another class cannot be slipped in; 10% decrease rounds to 50.
+        $this->postJson($this->url('fees/increase'), $req + ['effective_from' => '2026-08-01', 'reason' => 'x', 'students' => [['id' => $d->id, 'amount' => 1]]])->assertStatus(422);
+        $rows = collect($this->postJson($this->url('fees/increase/preview'), ['direction' => 'decrease', 'unit' => 'percent', 'value' => 7, 'round_to' => 50] + $req)->json('rows'))->keyBy('id');
+        $this->assertEquals(2800, $rows[$a->id]['new']); // 3000 - 210 = 2790 → 2800
     }
 
     // ── Admission ─────────────────────────────────────────────────────

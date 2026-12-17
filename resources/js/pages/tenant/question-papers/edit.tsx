@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowDown, ArrowUp, Bold, BookmarkPlus, Check, CloudOff, Copy, Eye, FileDown, GripVertical, ImagePlus, Italic, Library, List, ListOrdered, Loader2, Pencil, Plus, Printer, Shuffle, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react';
+import { AlertCircle, KeyRound, ArrowDown, ArrowUp, Bold, BookmarkPlus, Check, CloudOff, Copy, Eye, FileDown, GripVertical, ImagePlus, Italic, Library, List, ListOrdered, Loader2, Pencil, Plus, Printer, Shuffle, Subscript, Superscript, Trash2, Underline, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormField } from '@/components/form/form-field';
@@ -339,6 +339,7 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                         {editable && <Button size="sm" variant="outline" onClick={() => void save()} disabled={state === 'saving' || conflict}>Save</Button>}
                         <Button size="sm" variant="outline" asChild><a href={`${url}/print`} target="_blank" rel="noopener" onClick={() => { if (state !== 'saved') void save(); }}><Printer /> Print</a></Button>
                         <Button size="sm" variant="outline" asChild><a href={`${url}/print?pdf=1`} target="_blank" rel="noopener" onClick={() => { if (state !== 'saved') void save(); }}><FileDown /> PDF</a></Button>
+                        <Button size="sm" variant="outline" asChild title="Answers and marks for teachers"><a href={`${url}/answer-key`} target="_blank" rel="noopener" onClick={() => { if (state !== 'saved') void save(); }}><KeyRound /> Answer key</a></Button>
                         {can.create && <Button size="sm" variant="ghost" onClick={async () => { if (state !== 'saved') await save(); router.post(`${url}/duplicate`); }}><Copy /> Duplicate</Button>}
                     </div>
                 </div>
@@ -417,15 +418,21 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
                                                     <div className="grid gap-2 sm:grid-cols-2">
                                                         {q.options.map((o, oi) => (
                                                             <div key={oi} className="flex items-center gap-1.5">
-                                                                <span className="w-5 text-small text-muted-foreground">({letters[oi]})</span>
+                                                                <button type="button" aria-pressed={q.answer_index === oi} aria-label={`(${letters[oi]}) is the correct answer`} title="Mark as the correct answer (for the answer key)"
+                                                                    onClick={() => setQuestion(si, qi, { answer_index: q.answer_index === oi ? null : oi })}
+                                                                    className={cn('flex size-6 shrink-0 items-center justify-center rounded-full border text-xs', q.answer_index === oi ? 'border-emerald-600 bg-emerald-600 text-white' : 'text-muted-foreground hover:border-emerald-600 hover:text-emerald-700')}>
+                                                                    {q.answer_index === oi ? <Check className="size-3.5" /> : letters[oi]}
+                                                                </button>
                                                                 <Input aria-label={`Option ${letters[oi]}`} className="h-9" value={o.text} placeholder="Option" onChange={(e) => setQuestion(si, qi, { options: q.options!.map((x, k) => (k === oi ? { ...x, text: e.target.value } : x)) })} />
                                                                 <Input dir="rtl" lang="ur" aria-label={`Option ${letters[oi]} in Urdu`} className="h-9 w-28 font-urdu" value={o.text_ur} placeholder="اردو" onChange={(e) => setQuestion(si, qi, { options: q.options!.map((x, k) => (k === oi ? { ...x, text_ur: e.target.value } : x)) })} />
-                                                                {q.type === 'mcq' && q.options!.length > 2 && <Button size="icon" variant="ghost" className="size-8 shrink-0" aria-label="Remove option" onClick={() => setQuestion(si, qi, { options: q.options!.filter((_, k) => k !== oi) })}><X /></Button>}
+                                                                {q.type === 'mcq' && q.options!.length > 2 && <Button size="icon" variant="ghost" className="size-8 shrink-0" aria-label="Remove option" onClick={() => setQuestion(si, qi, { options: q.options!.filter((_, k) => k !== oi), answer_index: q.answer_index == null || q.answer_index === oi ? null : q.answer_index > oi ? q.answer_index - 1 : q.answer_index })}><X /></Button>}
                                                             </div>
                                                         ))}
                                                         {q.type === 'mcq' && q.options.length < 6 && <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setQuestion(si, qi, { options: [...q.options!, { text: '', text_ur: '' }] })}><Plus /> Option</Button>}
+                                                        <p className={cn('text-xs sm:col-span-2', q.answer_index == null ? 'text-amber-700' : 'text-muted-foreground')}>{q.answer_index == null ? 'Tap the letter of the correct answer for the answer key.' : `Correct answer: (${letters[q.answer_index]}). Not printed on the paper.`}</p>
                                                     </div>
                                                 )}
+                                                {!['mcq', 'true_false'].includes(q.type) && <AnswerBox value={q.answer ?? ''} type={q.type} onChange={(v) => setQuestion(si, qi, { answer: v })} />}
                                                 {q.pairs && (
                                                     <div className="space-y-1.5">
                                                         <p className="text-xs text-muted-foreground">Type column B in a mixed-up order — it prints as you enter it.</p>
@@ -483,5 +490,20 @@ export default function QuestionPaperEditor({ paper: initial, institution, types
             {saving && <SaveToBankDialog question={sections[saving.si]?.questions[saving.qi] ?? null} onClose={() => setSaving(null)} base={base} context={bank} bankSubjects={bankSubjects} levels={levels}
                 onSaved={(id) => { setSections((ss) => ss.map((s, j) => (j === saving.si ? { ...s, questions: s.questions.map((q, k) => (k === saving.qi ? { ...q, bank_id: id, custom: false } : q)) } : s))); setSaving(null); toast.success('Saved to your question bank.'); }} />}
         </>
+    );
+}
+
+/** Answer / marking points for the answer key (never printed on the paper). Folded away until used. */
+function AnswerBox({ value, type, onChange }: { value: string; type: QType; onChange: (v: string) => void }) {
+    const [open, setOpen] = useState(value !== '');
+    if (!open) {
+        return <Button size="sm" variant="ghost" className="justify-self-start text-muted-foreground" onClick={() => setOpen(true)}><KeyRound /> Add answer for the answer key</Button>;
+    }
+    const hint = type === 'fill_blank' ? 'The word(s) for the blank' : type === 'matching' ? 'e.g. 1–c, 2–a, 3–b' : 'Model answer or marking points, e.g. 1 mark for definition, 1 mark for example';
+    return (
+        <label className="grid gap-1 text-small">
+            <span className="flex items-center gap-1.5 font-medium"><KeyRound className="size-3.5 text-muted-foreground" /> Answer <span className="font-normal text-muted-foreground">(answer key only, not printed on the paper)</span></span>
+            <Textarea className="min-h-14" value={value} placeholder={hint} onChange={(e) => onChange(e.target.value)} maxLength={3000} />
+        </label>
     );
 }

@@ -70,6 +70,7 @@ Route::middleware('permission:platform.quotations.manage')->group(function () {
 
 Route::middleware('permission:platform.question_bank.manage')->prefix('question-bank')->name('question-bank.')->group(function () {
     Route::get('/', [QuestionBankController::class, 'index'])->name('index');
+    Route::get('/reports', [QuestionBankController::class, 'reports'])->name('reports');
     Route::get('/chapters', [QuestionBankController::class, 'chapters'])->name('chapters');
     Route::post('/check', [QuestionBankController::class, 'check'])->middleware('throttle:120,1')->name('check');
     Route::post('/', [QuestionBankController::class, 'store'])->name('store');

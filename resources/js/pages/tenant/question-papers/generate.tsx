@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Bookmark, Check, FileText, Loader2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { NativeSelect } from '@/components/form/native-select';
@@ -20,7 +20,12 @@ type Props = {
     subjects: { id: number; name: string; bank_subject_id: number | null }[];
     bankSubjects: Opt[]; levels: Opt[]; exams: Opt[];
     types: Record<string, string>;
+    presets: Preset[];
+    templates: Template[];
 };
+type TplSettings = { sections: { type: string; count: number; marks: number | null }[]; mix: string; avoid_days?: number; source?: string; versions?: number; version_mode?: 'shuffle' | 'different'; time_allowed?: string };
+type Preset = { key: string; name: string; settings: TplSettings };
+type Template = { id: number; name: string; settings: TplSettings };
 type Chapter = { id: number; number: number | null; title: string; title_ur: string | null; counts: Record<string, number> };
 type Row = { type: string; count: number; marks: number };
 type Made = { id: number; title: string; version: string | null; total_marks: number; questions: number; url: string };
@@ -37,7 +42,7 @@ const MIXES = [
     { id: 'any', name: 'Any', hint: 'Ignore difficulty' },
 ];
 
-export default function GeneratePaper({ classes, subjects, bankSubjects, levels, exams, types }: Props) {
+export default function GeneratePaper({ classes, subjects, bankSubjects, levels, exams, types, presets, templates: initialTemplates }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, 'question-papers');
     useBreadcrumbs([{ title: 'Question papers', href: base }, { title: 'Generate from bank' }]);
@@ -52,6 +57,43 @@ export default function GeneratePaper({ classes, subjects, bankSubjects, levels,
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [made, setMade] = useState<{ papers: Made[]; warnings: string[] } | null>(null);
+    const [templates, setTemplates] = useState<Template[]>(initialTemplates);
+    const [usedTpl, setUsedTpl] = useState<string | null>(null);
+    const [tplName, setTplName] = useState('');
+    const [tplMsg, setTplMsg] = useState<string | null>(null);
+
+    /** Fill the questions step from a ready-made start or a saved template. */
+    const useTemplate = (key: string, t: TplSettings) => {
+        setRows(DEFAULT_ROWS.map((r) => {
+            const hit = t.sections.find((x) => x.type === r.type);
+            return { ...r, count: hit?.count ?? 0, marks: hit?.marks ?? r.marks };
+        }));
+        setOpts((o) => ({ ...o, mix: t.mix ?? o.mix, avoid_days: t.avoid_days ?? o.avoid_days, source: t.source ?? o.source, versions: t.versions ?? o.versions, version_mode: t.version_mode ?? o.version_mode }));
+        if (t.time_allowed) set({ time_allowed: t.time_allowed });
+        setUsedTpl(key);
+    };
+    const saveTemplate = async () => {
+        setTplMsg(null);
+        try {
+            const r = await sendJson<{ template: Template }>(`${base}/templates`, 'POST', {
+                name: tplName.trim(),
+                settings: { sections: rows.filter((x) => x.count > 0).map((x) => ({ type: x.type, count: x.count, marks: x.marks || null })), ...opts, time_allowed: f.time_allowed },
+            });
+            setTemplates((ts) => [...ts.filter((x) => x.id !== r.template.id), r.template].sort((a, b) => a.name.localeCompare(b.name)));
+            setTplMsg(`Saved as “${r.template.name}”. Choose it next time under “Start from”.`);
+            setTplName('');
+        } catch (e) {
+            setTplMsg((e as HttpError).message);
+        }
+    };
+    const removeTemplate = async (t: Template) => {
+        try {
+            await sendJson(`${base}/templates/${t.id}`, 'DELETE', {});
+            setTemplates((ts) => ts.filter((x) => x.id !== t.id));
+        } catch (e) {
+            setError((e as HttpError).message);
+        }
+    };
 
     // Load chapters (with counts) for the bank subject and class.
     useEffect(() => {
@@ -205,6 +247,22 @@ export default function GeneratePaper({ classes, subjects, bankSubjects, levels,
 
                 {step === 2 && (
                     <>
+                        <div className="rounded-lg border bg-muted/30 px-4 py-3">
+                            <p className="mb-2 text-small font-medium">Start from</p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {presets.map((p) => (
+                                    <button key={p.key} type="button" aria-pressed={usedTpl === p.key} onClick={() => useTemplate(p.key, p.settings)}
+                                        className={cn('rounded-full border bg-background px-3 py-1 text-small', usedTpl === p.key ? 'border-primary font-medium text-primary ring-1 ring-primary' : 'hover:bg-muted')}>{p.name}</button>
+                                ))}
+                                {templates.map((t) => (
+                                    <span key={t.id} className={cn('inline-flex items-center rounded-full border bg-background text-small', usedTpl === `t${t.id}` ? 'border-primary text-primary ring-1 ring-primary' : '')}>
+                                        <button type="button" aria-pressed={usedTpl === `t${t.id}`} onClick={() => useTemplate(`t${t.id}`, t.settings)} className="flex items-center gap-1 py-1 pr-1 pl-3 font-medium"><Bookmark className="size-3.5" /> {t.name}</button>
+                                        <button type="button" aria-label={`Delete template ${t.name}`} title="Delete template" onClick={() => void removeTemplate(t)} className="rounded-full p-1 pr-2 text-muted-foreground hover:text-destructive"><X className="size-3.5" /></button>
+                                    </span>
+                                ))}
+                            </div>
+                            <p className="mt-1.5 text-xs text-muted-foreground">Fills in the counts and marks below. You can still change them. Save your own on the last step.</p>
+                        </div>
                         <SectionCard title="How many questions" description="Each kind becomes its own section on the paper. Leave a kind at 0 to skip it.">
                             <div className="divide-y rounded-md border">
                                 <div className="grid grid-cols-[1fr_5.5rem_5.5rem_5rem] gap-2 bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground"><span>Kind</span><span>Questions</span><span>Marks each</span><span className="text-right">In bank</span></div>
@@ -272,6 +330,13 @@ export default function GeneratePaper({ classes, subjects, bankSubjects, levels,
                                 ))}
                             </div>
                         )}
+                        <div className="mt-4 flex flex-wrap items-end gap-2 border-t pt-4">
+                            <FormField label="Save these settings as a template" htmlFor="g_tpl" className="min-w-56 flex-1" hint="Question counts, marks, difficulty and versions. Not the class or chapters.">
+                                <Input id="g_tpl" value={tplName} maxLength={80} placeholder="e.g. Monthly test Class 6–8" onChange={(e) => setTplName(e.target.value)} />
+                            </FormField>
+                            <Button variant="outline" disabled={!tplName.trim()} onClick={() => void saveTemplate()}><Bookmark /> Save template</Button>
+                        </div>
+                        {tplMsg && <p className="mt-1.5 text-small text-muted-foreground" role="status">{tplMsg}</p>}
                         <div className="mt-4 rounded-md bg-muted/50 px-3 py-2.5 text-small">
                             <b>{f.title}</b> · {bankName} · {levelName} · {picked.length === chapters?.length ? 'all chapters' : `${picked.length} chapters`} · {totalQ} questions · {totalMarks} marks{opts.versions > 1 ? ` · ${opts.versions} versions` : ''}
                         </div>
