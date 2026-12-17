@@ -75,9 +75,11 @@ php artisan package:discover >/dev/null
 
 # 2. .env: from the old server when moving (keeps APP_KEY, mail, Firebase, SMS keys), else new.
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+FROM_MOVE=""
 OLD_URL=""
 if [ -n "$MOVE" ]; then
   tar -xzf "$MOVE" -C "$WORK"
+  FROM_MOVE=1
   [ -f "$WORK/database.sql.gz" ] || die "This is not a TaleemERP move file (made with deploy/export-site.sh)."
   if [ -f .env ]; then
     warn ".env already exists here; keeping it (delete it and run again to take the old server's settings)."
@@ -89,6 +91,14 @@ elif [ ! -f .env ]; then
   cp .env.example .env
 fi
 chmod 600 .env
+# A different hosting account has a different home folder: fix paths copied from the old .env.
+if [ -n "$FROM_MOVE" ] && [ "${HOME#/home/}" != "$HOME" ]; then
+  sed -i -E "s#/home/[A-Za-z0-9_.-]+/#${HOME}/#g" .env
+fi
+if [ -n "$FROM_MOVE" ] && [ -f "$WORK/firebase.json" ]; then
+  install -m 600 "$WORK/firebase.json" "$APP/storage/firebase-key.json"
+  set_env FCM_CREDENTIALS "$APP/storage/firebase-key.json"
+fi
 set_env APP_URL "https://$DOMAIN"
 set_env APP_ENV production
 set_env APP_DEBUG false
@@ -149,6 +159,9 @@ rm -rf "$WEB/build"
 cp -r public/. "$WEB/"
 rm -f "$WEB/robots.txt"
 cp deploy/public_html-index.php "$WEB/index.php"
+if [ -n "$FROM_MOVE" ] && [ -f "$WORK/downloads.tar.gz" ]; then
+  mkdir -p "$WEB/downloads" && tar -xzf "$WORK/downloads.tar.gz" -C "$WEB/downloads"
+fi
 cp public/.htaccess "$WEB/.htaccess"
 php artisan storage:link >/dev/null 2>&1 || true
 php artisan optimize >/dev/null
