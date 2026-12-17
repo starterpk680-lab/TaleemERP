@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant\Extras;
 
 use App\Core\Files\FileStorage;
+use App\Core\Records\RecordLock;
 use App\Core\Subscription\PlanLimits;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRules;
@@ -80,14 +81,15 @@ class HomeworkController extends Controller
                 'class' => $h->schoolClass?->name, 'section' => $h->section?->name, 'subject' => $h->subject?->name,
                 'assigned_on' => $h->assigned_on->toDateString(), 'due_on' => $h->due_on->toDateString(), 'author' => $h->author?->name, 'done' => $h->done_count, 'waiting' => $h->waiting_count,
                 'submission_type' => $h->submission_type ?: 'none', 'allow_resubmit' => (bool) $h->allow_resubmit,
-                'attachments' => $this->files($h->attachments ?? []), 'can_manage' => $this->canManage($u, $h),
+                'attachments' => $this->files($h->attachments ?? []), 'can_manage' => $this->canManage($u, $h), 'locked' => app(RecordLock::class)->isLocked('homework', $h->created_at),
             ]),
             'classes' => $classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'sections' => $c->sections->map->only(['id', 'name'])]),
             'subjects' => Subject::query()->orderBy('name')->get(['id', 'name']),
             'submissionTypes' => collect(Homework::SUBMISSION_TYPES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'filters' => ['class' => $request->integer('class') ?: null, 'from' => $from],
             'today' => LocalDate::today()->toDateString(),
-            'can' => ['create' => $u->is_owner || $u->hasPermission('homework.create'), 'delete' => $u->is_owner || $u->hasPermission('homework.delete')],
+            'can' => ['create' => $u->is_owner || $u->hasPermission('homework.create'), 'delete' => $u->is_owner || $u->hasPermission('homework.delete'), 'override' => app(RecordLock::class)->canOverride($u, 'homework')],
+            'lockMode' => app(RecordLock::class)->mode('homework'),
             'hasSession' => (bool) $session,
         ]);
     }
@@ -116,6 +118,7 @@ class HomeworkController extends Controller
     public function update(Request $request, Homework $homework): RedirectResponse|JsonResponse
     {
         abort_unless($this->canManage($request->user(), $homework), 403);
+        app(RecordLock::class)->guard('homework', $homework->created_at, $request->user(), $request->input('reason'), $homework, "“{$homework->title}” edited");
         $data = $this->validated($request, true);
         $this->assertClass($request->user(), $data['class_id'], $data['section_id'] ?? null, AcademicSession::current());
         $data['submission_type'] ??= $homework->submission_type;
@@ -128,6 +131,7 @@ class HomeworkController extends Controller
     public function destroy(Request $request, Homework $homework): RedirectResponse|JsonResponse
     {
         abort_unless($this->canManage($request->user(), $homework), 403);
+        app(RecordLock::class)->guard('homework', $homework->created_at, $request->user(), $request->input('reason'), $homework, "“{$homework->title}” deleted");
         $homework->delete();
 
         return $this->respondDone($request, 'Homework removed.');

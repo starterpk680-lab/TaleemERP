@@ -56,7 +56,7 @@ class SettingsController extends Controller
     {
         abort_unless(array_key_exists($group, InstitutionSettings::defaults()) && $group !== 'profile', 404);
         // Attendance rules decide who is marked absent (and so salary deductions): school admin only.
-        abort_if($group === 'attendance' && ! $request->user()->hasPermission('attendance.rules'), 403, 'Only the school admin can change attendance rules.');
+        abort_if(in_array($group, ['attendance', 'locking'], true) && ! $request->user()->hasPermission('attendance.rules'), 403, 'Only the school admin can change attendance and record-locking rules.');
         $data = $request->validate(InstitutionSettings::rules($group));
         if ($group === 'attendance') {
             $before = $this->settings->all($this->tenant->require())['attendance'];

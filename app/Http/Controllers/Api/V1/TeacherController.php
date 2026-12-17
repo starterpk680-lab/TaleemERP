@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Core\Records\RecordLock;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Api\V1\Concerns\RespondsWithEtag;
@@ -144,8 +145,8 @@ class TeacherController extends Controller
         $roster = $this->attendance->roster($section, $session, $date);
         $sheet = AttendanceSheet::query()->where('section_id', $section->id)->whereDate('date', $date->toDateString())->with('taker:id,name')->first();
         $marks = $sheet ? $sheet->records()->get()->keyBy('student_id') : collect();
-        $locked = $sheet?->locked_at !== null;
-        $canEditLocked = $u->is_owner || $u->hasPermission('attendance.edit_locked');
+        $locked = $sheet?->isLocked() ?? false;
+        $canEditLocked = app(RecordLock::class)->canOverride($u, 'student_attendance');
         $s = app(InstitutionSettings::class)->all($this->tenant->require())['attendance'];
         $section->load('schoolClass:id,name');
 
@@ -207,7 +208,7 @@ class TeacherController extends Controller
             'submission_type' => $h->submission_type ?: 'none', 'allow_resubmit' => (bool) $h->allow_resubmit,
             'done' => $h->done_count, 'waiting' => $h->waiting_count, 'handed_in' => $h->handed_in_count,
             'attachments' => $this->homework->files($h->attachments ?? [], self::FILES),
-            'can_manage' => $this->homework->canManage($u, $h),
+            'can_manage' => $this->homework->canManage($u, $h), 'locked' => app(RecordLock::class)->isLocked('homework', $h->created_at),
         ])->values()]);
     }
 
@@ -232,7 +233,7 @@ class TeacherController extends Controller
 
         return $sections->map(fn ($s) => [
             'section_id' => $s->id, 'label' => "{$s->class_name} {$s->name}", 'strength' => (int) ($strength[$s->id] ?? 0),
-            'sheet' => ($sh = $sheets->get($s->id)) ? ['present' => $sh->present, 'absent' => $sh->absent, 'late' => $sh->late, 'leave' => $sh->leave, 'locked' => $sh->locked_at !== null] : null,
+            'sheet' => ($sh = $sheets->get($s->id)) ? ['present' => $sh->present, 'absent' => $sh->absent, 'late' => $sh->late, 'leave' => $sh->leave, 'locked' => $sh->isLocked()] : null,
         ])->all();
     }
 }

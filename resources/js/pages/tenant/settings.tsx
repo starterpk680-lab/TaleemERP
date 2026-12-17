@@ -22,7 +22,8 @@ type Settings = {
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
-    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both'; auto_absent_students: boolean; auto_absent_staff: boolean; auto_absent_at: string; auto_absent_since: string | null };
+    locking: Record<'student_attendance' | 'staff_attendance' | 'exam_marks' | 'homework' | 'diary', 'open' | 'same_day' | 'on_save'>;
+    attendance: { allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both'; auto_absent_students: boolean; auto_absent_staff: boolean; auto_absent_at: string; auto_absent_since: string | null };
     chat: { enabled: boolean; parent_scope: 'all' | 'class_teacher'; parents_can_start: boolean; admin_can_read: boolean; quiet_hours: boolean; quiet_from: string; quiet_to: string };
     reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur'; result_sms: boolean; result_sms_delay: number };
@@ -74,6 +75,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
     const fees = useGroup(slug, 'fees', settings.fees);
     const grading = useGroup(slug, 'grading', settings.grading);
     const attendance = useGroup(slug, 'attendance', settings.attendance);
+    const locking = useGroup(slug, 'locking', settings.locking);
     const notifications = useGroup(slug, 'notifications', settings.notifications);
     const reminders = useGroup(slug, 'reminders', settings.reminders);
     const chat = useGroup(slug, 'chat', settings.chat);
@@ -86,8 +88,8 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                 <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
                 <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'profile'}>
                     <TabsList className="h-auto flex-wrap justify-start">
-                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'notifications', 'chat'].map((t) => (
-                            <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t}</TabsTrigger>
+                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'locking', 'notifications', 'chat'].map((t) => (
+                            <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t === 'locking' ? 'Record locking' : t}</TabsTrigger>
                         ))}
                     </TabsList>
 
@@ -265,7 +267,6 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                     ))}
                                     {attendance.form.data.mode !== 'daily' && <p className="text-xs text-muted-foreground">Period attendance needs the timetable (Academics → Timetable) with a teacher for each period.</p>}
                                 </fieldset>
-                                <Toggle disabled={!canEditAttendance} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
                                 <Toggle disabled={!canEditAttendance} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
                                 <Toggle disabled={!canEditAttendance} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
                                 <fieldset disabled={!canEditAttendance} className="mt-2 grid gap-3 rounded-lg border border-dashed p-3">
@@ -282,6 +283,34 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                 </fieldset>
                                 {!canEditAttendance && <p className="text-small text-muted-foreground">Only the school admin can change attendance rules.</p>}
                                 <Save processing={attendance.form.processing} canEdit={canEditAttendance} />
+                            </form>
+                        </SectionCard>
+                    </TabsContent>
+
+                    <TabsContent value="locking">
+                        <SectionCard title="Record locking" description="Choose when saved records become read-only. A locked record can still be corrected by the principal or the school admin, always with a reason that is kept in the audit log.">
+                            <form onSubmit={locking.submit} className="grid gap-3" noValidate>
+                                <fieldset disabled={!canEditAttendance} className="grid gap-3">
+                                    {([
+                                        ['student_attendance', 'Student attendance', 'The daily register (website and app). Period attendance can always be changed only on the same day.'],
+                                        ['staff_attendance', 'Staff attendance', 'Affects salary deductions.'],
+                                        ['exam_marks', 'Exam marks', 'Before results are published. After publishing, marks are always locked and only the principal corrects them.'],
+                                        ['homework', 'Homework', 'Editing or deleting homework after it is set.'],
+                                        ['diary', 'Diary', 'Counts from when parents could see it. Drafts can always be changed.'],
+                                    ] as const).map(([k, l, h]) => (
+                                        <div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center">
+                                            <div><p className="text-small font-medium">{l}</p><p className="text-small text-muted-foreground">{h}</p></div>
+                                            <NativeSelect aria-label={l} value={locking.form.data[k]} onChange={(e) => locking.form.setData(k, e.target.value as 'open')}>
+                                                <option value="open">Always editable</option>
+                                                <option value="same_day">Editable the same day only</option>
+                                                <option value="on_save">Read-only after saving</option>
+                                            </NativeSelect>
+                                        </div>
+                                    ))}
+                                </fieldset>
+                                <p className="text-xs text-muted-foreground">“Read-only after saving” leaves 10 minutes to fix a typing mistake. “Same day” means until midnight (Pakistan time) of the day it was saved.</p>
+                                {!canEditAttendance && <p className="text-small text-muted-foreground">Only the school admin can change record locking.</p>}
+                                <Save processing={locking.form.processing} canEdit={canEditAttendance} />
                             </form>
                         </SectionCard>
                     </TabsContent>

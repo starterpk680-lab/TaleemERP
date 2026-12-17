@@ -13,11 +13,14 @@ export type ConfirmOptions = {
     tone?: 'default' | 'danger';
     /** Require the user to type this text before confirming (irreversible actions). */
     typeToConfirm?: string;
+    /** Ask for a reason (at least 5 letters) before confirming; read it with useAskReason(). */
+    askReason?: string;
 };
 
 type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
+type ReasonFn = (options: ConfirmOptions & { askReason: string }) => Promise<string | null>;
 
-const ConfirmContext = createContext<ConfirmFn | null>(null);
+const ConfirmContext = createContext<{ confirm: ConfirmFn; reason: ReasonFn } | null>(null);
 
 /**
  * Promise-based confirmation dialogs — never window.confirm().
@@ -37,6 +40,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         });
     }, []);
 
+    const askReason = useCallback<ReasonFn>(async (opts) => ((await confirm(opts)) ? typedRef.current.trim() : null), [confirm]);
+    const typedRef = useRef('');
+    typedRef.current = typed;
+
     const close = (value: boolean) => {
         resolver.current?.(value);
         resolver.current = null;
@@ -44,10 +51,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     };
 
     const danger = options?.tone === 'danger';
-    const blocked = !!options?.typeToConfirm && typed.trim() !== options.typeToConfirm;
+    const blocked = (!!options?.typeToConfirm && typed.trim() !== options.typeToConfirm) || (!!options?.askReason && typed.trim().length < 5);
 
     return (
-        <ConfirmContext.Provider value={confirm}>
+        <ConfirmContext.Provider value={{ confirm, reason: askReason }}>
             {children}
             <AlertDialog.Root open={options !== null} onOpenChange={(open) => !open && close(false)}>
                 <AlertDialog.Portal>
@@ -74,6 +81,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                                 <Input id="confirm-type" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
                             </div>
                         )}
+                        {options?.askReason && (
+                            <div className="grid gap-2">
+                                <label className="text-small text-muted-foreground" htmlFor="confirm-reason">{options.askReason}</label>
+                                <Input id="confirm-reason" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus placeholder="At least 5 letters; kept in the audit log" />
+                            </div>
+                        )}
                         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                             <AlertDialog.Cancel asChild>
                                 <Button variant="outline">{options?.cancelText ?? 'Cancel'}</Button>
@@ -92,5 +105,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 export function useConfirm(): ConfirmFn {
     const ctx = useContext(ConfirmContext);
     if (!ctx) throw new Error('useConfirm must be used inside <ConfirmProvider>');
-    return ctx;
+    return ctx.confirm;
+}
+
+/** Asks for a reason (locked records): resolves to the text, or null if cancelled. */
+export function useAskReason(): ReasonFn {
+    const ctx = useContext(ConfirmContext);
+    if (!ctx) throw new Error('useAskReason must be used inside <ConfirmProvider>');
+    return ctx.reason;
 }

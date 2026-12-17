@@ -18,7 +18,7 @@ type Props = {
     date: string; today: string; workingDay: boolean; inSession: boolean; section: { id: number; name: string; class: string | null }; students: Student[]; recentDays: string[];
     sheet: { locked: boolean; by: string | null; at: string | null; updated_at: string | null } | null;
     edits: { id: number; student: string | null; from: string | null; to: string; reason: string; by: string | null; at: string | null }[];
-    can: { mark: boolean; editLocked: boolean }; mode: 'daily' | 'period' | 'both'; allowLate: boolean; lockAfterSubmit: boolean; otherSections: { id: number; label: string }[];
+    can: { mark: boolean; editLocked: boolean }; mode: 'daily' | 'period' | 'both'; allowLate: boolean; lockAfterSubmit: boolean; lockRule?: { mode: 'open' | 'same_day' | 'on_save'; grace: number; can_override: boolean }; otherSections: { id: number; label: string }[];
 };
 
 export default function TakeAttendance(p: Props) {
@@ -83,7 +83,7 @@ export default function TakeAttendance(p: Props) {
                         {locked ? <Lock className="size-4" /> : <Check className="size-4" />}
                         <AlertDescription>
                             Marked{p.sheet.by ? ` by ${p.sheet.by}` : ''}{p.sheet.at ? ` at ${formatDate(p.sheet.at, true)}` : ''}.{' '}
-                            {locked ? (p.can.editLocked ? 'It is locked — your changes need a reason and are recorded.' : 'It is locked. Ask the principal or an administrator to correct it.') : 'You can still change it.'}
+                            {locked ? (p.can.editLocked ? 'It is locked — your changes need a reason and are recorded.' : 'It is locked. Ask the principal or the school admin to correct it.') : 'You can still change it.'}
                         </AlertDescription>
                     </Alert>
                 )}
@@ -164,7 +164,7 @@ export default function TakeAttendance(p: Props) {
                                 <Check /> {p.sheet ? 'Save changes' : p.lockAfterSubmit ? 'Submit attendance' : 'Save attendance'}
                             </Button>
                         </div>
-                        {!p.sheet && p.lockAfterSubmit && !p.can.editLocked && <p className="text-small text-muted-foreground">After submitting, only the principal or an administrator can change it.</p>}
+                        {!p.sheet && p.lockAfterSubmit && !p.can.editLocked && <p className="text-small text-muted-foreground">{p.lockRule?.mode === 'same_day' ? 'You can change it until midnight today. After that, only the principal or the school admin can.' : `You can fix mistakes for ${p.lockRule?.grace ?? 10} minutes after submitting. After that, only the principal or the school admin can change it.`}</p>}
                     </div>
                 )}
             </form>

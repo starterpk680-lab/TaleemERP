@@ -1,9 +1,9 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Clock, FilePen, NotebookPen, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Clock, FilePen, Lock, NotebookPen, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
-import { useConfirm } from '@/components/feedback/confirm-dialog';
+import { useAskReason, useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
 import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
@@ -21,10 +21,10 @@ import type { Paginated } from '@/types/pagination';
 type Entry = {
     id: number; class_id: number; section_id: number | null; subject_id: number | null; class: string | null; section: string | null; subject: string | null;
     date: string; title: string | null; body: string; status: 'draft' | 'scheduled' | 'published'; publish_at: string | null; author: string | null;
-    attachments: { name: string; url: string }[]; can_manage: boolean;
+    attachments: { name: string; url: string }[]; can_manage: boolean; locked?: boolean;
 };
 type Cls = { id: number; name: string; sections: { id: number; name: string }[] };
-type Props = { entries: Paginated<Entry>; classes: Cls[]; subjects: { id: number; name: string }[]; filters: { class: number | null; date: string | null }; today: string; can: { create: boolean; delete: boolean }; hasSession: boolean };
+type Props = { entries: Paginated<Entry>; classes: Cls[]; subjects: { id: number; name: string }[]; filters: { class: number | null; date: string | null }; today: string; can: { create: boolean; delete: boolean; override?: boolean }; hasSession: boolean; lockMode?: string };
 
 /** "2026-12-10T15:00:00Z" → "2026-12-10T20:00" in Pakistan time, for <input type="datetime-local">. */
 function toLocalInput(iso: string | null): string {
@@ -34,9 +34,9 @@ function toLocalInput(iso: string | null): string {
 }
 
 function EntryForm({ entry, url, classes, subjects, today, onClose }: { entry: Entry | null; url: string; classes: Cls[]; subjects: Props['subjects']; today: string; onClose: () => void }) {
-    const form = useForm<{ class_id: number | ''; section_id: number | ''; subject_id: number | ''; entry_date: string; title: string; body: string; status: Entry['status']; publish_at: string; files: File[] }>({
+    const form = useForm<{ class_id: number | ''; section_id: number | ''; subject_id: number | ''; entry_date: string; title: string; body: string; status: Entry['status']; publish_at: string; files: File[]; reason: string }>({
         class_id: entry?.class_id ?? classes[0]?.id ?? '', section_id: entry?.section_id ?? '', subject_id: entry?.subject_id ?? '', entry_date: entry?.date ?? today,
-        title: entry?.title ?? '', body: entry?.body ?? '', status: entry?.status ?? 'published', publish_at: toLocalInput(entry?.publish_at ?? null), files: [],
+        title: entry?.title ?? '', body: entry?.body ?? '', status: entry?.status ?? 'published', publish_at: toLocalInput(entry?.publish_at ?? null), files: [], reason: '',
     });
     const cls = classes.find((c) => c.id === form.data.class_id);
     const submit = (status: Entry['status']) => (e?: FormEvent) => {
@@ -69,6 +69,7 @@ function EntryForm({ entry, url, classes, subjects, today, onClose }: { entry: E
                     <FormField label="What was done / work for today" htmlFor="d_b" error={err.body} required>
                         <Textarea id="d_b" dir="auto" className="min-h-32" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Classwork done, pages read, things to revise at home…" />
                     </FormField>
+                    {entry?.locked && <FormField label="Reason for changing a locked diary entry" htmlFor="d_r" error={err.reason ?? err.locked} required hint="Parents have already seen it (Settings → Record locking). The reason is kept in the audit log."><Input id="d_r" value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} /></FormField>}
                     {!entry && <FormField label="Attachments" htmlFor="d_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><FilePicker id="d_f" multiple max={3} accept=".pdf,.jpg,.jpeg,.png" files={form.data.files} onFilesChange={(fs) => form.setData('files', fs)} /></FormField>}
                     {!alreadyPublished && (
                         <FormField label="Schedule for later (optional)" htmlFor="d_at" error={err.publish_at} hint="Pakistan time. Leave empty and choose Publish now, or Save draft.">
@@ -98,6 +99,7 @@ export default function DiaryIndex({ entries, classes, subjects, filters, today,
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'diary');
     const confirm = useConfirm();
+    const askReason = useAskReason();
     const [editing, setEditing] = useState<Entry | 'new' | null>(null);
     const groups = useMemo(() => {
         const m = new Map<string, Entry[]>();
@@ -134,8 +136,14 @@ export default function DiaryIndex({ entries, classes, subjects, filters, today,
                                         </div>
                                         {d.can_manage && (
                                             <span className="flex items-center gap-1">
-                                                <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(d)}><Pencil /></Button>
-                                                <Button size="icon" variant="ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: 'Delete this diary entry?', tone: 'danger', confirmText: 'Delete' })) router.delete(`${url}/${d.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
+                                                {d.locked && <span title="Locked (Settings → Record locking)" className="px-1 text-muted-foreground"><Lock className="size-4" aria-label="Locked" /></span>}
+                                                {(!d.locked || can.override) && <>
+                                                    <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(d)}><Pencil /></Button>
+                                                    <Button size="icon" variant="ghost" aria-label="Delete" onClick={async () => {
+                                                        if (d.locked) { const reason = await askReason({ title: 'Delete this locked diary entry?', tone: 'danger', confirmText: 'Delete', askReason: 'Why is it being deleted?' }); if (reason) router.delete(`${url}/${d.id}`, { data: { reason }, preserveScroll: true }); }
+                                                        else if (await confirm({ title: 'Delete this diary entry?', tone: 'danger', confirmText: 'Delete' })) router.delete(`${url}/${d.id}`, { preserveScroll: true });
+                                                    }}><Trash2 /></Button>
+                                                </>}
                                             </span>
                                         )}
                                     </div>

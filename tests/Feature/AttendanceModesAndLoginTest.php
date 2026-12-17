@@ -85,7 +85,7 @@ class AttendanceModesAndLoginTest extends TestCase
 
     private function mode(string $mode): void
     {
-        $this->actingAs($this->owner)->put($this->url('settings/attendance'), ['lock_after_submit' => true, 'allow_late' => true, 'notify_absent' => false, 'mode' => $mode])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => false, 'mode' => $mode])->assertSessionHasNoErrors();
     }
 
     private function marks(array $map): array

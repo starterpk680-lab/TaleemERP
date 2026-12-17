@@ -5,6 +5,13 @@
 - New tables need no setup: the nightly full backup takes every table, and a school's backup finds every school table by itself (`institution_id` or a foreign key to one). A new test fails in GitHub if a table is ever in neither the school backup nor the site-wide list, so school data can't be left out by accident.
 - An older school backup restores after later updates. If a column added since then must have a value and has no default, restore fills an empty one (or `restored-<id>` where it must be unique) instead of failing. Tested by restoring a backup with columns removed.
 
+## Record locking (17 Dec 2026)
+
+- Settings → **Record locking** (school admin only, permission "Change attendance and record-locking rules"): for **student attendance, staff attendance, exam marks (before publishing), homework and diary**, choose **Always editable**, **Editable the same day only** (until midnight, Pakistan time) or **Read-only after saving** (with 10 minutes to fix a typing mistake).
+- A locked record can be corrected by the owner and anyone with the new permission **Correct locked records** (given to principals), always with a reason; the change and reason go to the audit log. Everyone else sees a lock icon and read-only fields. Website and app use the same rules.
+- Diary counts from when parents could see it (drafts are always editable). Marks not entered yet can always be typed; after publishing, marks stay locked as before (principal corrects).
+- Replaces the old "Lock attendance after it is submitted" switch: schools that had it on get "Read-only after saving" for student attendance, schools that had it off get "Always editable". Everything else starts as "Always editable", so nothing changes until the admin chooses.
+
 ## Unmarked attendance becomes absent automatically (17 Dec 2026)
 
 - Settings → Attendance → **Days nobody marked**: separate switches for **students** and **staff**, and a time (default 6 pm). On each working day after that time, a section whose register was not taken has every student marked absent, and staff with no attendance are marked absent, with the remark "Not marked (absent automatically)".
