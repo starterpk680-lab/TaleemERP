@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Core\Mail\EmailTemplates;
+use App\Core\Settings\PlatformSettings;
 use App\Models\Institution;
 use App\Models\InstitutionApplication;
 use App\Models\User;
@@ -27,6 +28,8 @@ class EmailTemplatesTest extends TestCase
             $html = $t->html($key, $content);
             $this->assertStringContainsString(e($content['subject']), $html, $key);
             $this->assertStringContainsString('apple-touch-icon.png', $html, $key); // brand mark
+            $this->assertStringContainsString('/images/email/'.EmailTemplates::ART[$key].'.png', $html, $key);
+            $this->assertFileExists(public_path('images/email/'.EmailTemplates::ART[$key].'.png'));
             $this->assertStringNotContainsString('**', $html, $key);               // bold converted
 
             $mail = $t->make($key, $content);
@@ -58,6 +61,14 @@ class EmailTemplatesTest extends TestCase
         $this->actingAs($admin)->put('/admin/emails/subscription_paused', ['enabled' => false]);
         $this->assertSame([], (new SubscriptionNotice(new Institution, 'locked', null))->via(new \stdClass));
         $this->assertSame(['mail'], (new SubscriptionNotice(new Institution, 'expiring_3', null))->via(new \stdClass));
+
+        // "Confirm email address" is the same switch as Settings → Security → Require email verification.
+        $settings = app(PlatformSettings::class);
+        $this->actingAs($admin)->put('/admin/emails/verify_email', ['enabled' => true])->assertSessionHasNoErrors();
+        $this->assertTrue((bool) $settings->get('auth.require_email_verification'));
+        $this->actingAs($admin)->put('/admin/emails/verify_email', ['enabled' => false])->assertSessionHasNoErrors();
+        $this->assertFalse((bool) $settings->get('auth.require_email_verification'));
+        $this->assertFalse(app(EmailTemplates::class)->enabled('verify_email'));
 
         $this->actingAs($admin)->put('/admin/emails/password_reset', ['enabled' => false])->assertStatus(422);
         $this->assertTrue(app(EmailTemplates::class)->enabled('password_reset'));

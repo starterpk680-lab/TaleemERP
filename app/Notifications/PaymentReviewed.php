@@ -42,6 +42,7 @@ class PaymentReviewed extends Notification implements ShouldQueue
             'subject' => 'Payment received — subscription renewed',
             'preheader' => "{$rs} verified. Thank you!",
             'heading' => 'Thank you — payment received',
+            'subtitle' => 'Your subscription has been renewed.',
             'lines' => ["We have verified your payment for **{$school}**. Your subscription has been renewed."],
             'facts' => array_filter(['Amount' => $rs, 'Reference' => $ref, 'Subscription valid until' => $until]),
             'button' => ['View billing', $url],

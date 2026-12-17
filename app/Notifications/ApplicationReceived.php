@@ -40,9 +40,10 @@ class ApplicationReceived extends Notification implements ShouldQueue
             'subject' => "We received your {$app} application",
             'preheader' => "Reference {$reference}. We will be in touch soon.",
             'heading' => 'Thank you for registering',
+            'subtitle' => "We have received your application for {$school}.",
             'greeting' => "Assalam-o-Alaikum {$person},",
             'lines' => [
-                "Thank you for registering **{$school}** with {$app}. We have received your application.",
+                "Thank you for choosing {$app} for **{$school}**.",
                 "Our team will review it shortly and may call you on {$phone}. Your free trial starts as soon as your account is approved.",
             ],
             'facts' => ['Application reference' => $reference, 'School' => $school],

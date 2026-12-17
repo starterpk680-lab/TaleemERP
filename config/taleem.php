@@ -40,6 +40,9 @@ return [
         'address' => env('CONTACT_ADDRESS'),
     ],
 
+    // Short line at the top right of every email (Super Admin → Emails). Empty hides it.
+    'email_tagline' => env('EMAIL_TAGLINE', 'School management, made simple.'),
+
     'social' => [
         'facebook' => env('SOCIAL_FACEBOOK'),
         'instagram' => env('SOCIAL_INSTAGRAM'),

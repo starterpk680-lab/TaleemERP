@@ -1,5 +1,10 @@
 # Changelog
 
+## Email design v2 and "Confirm email address" switch (18 Dec 2026)
+
+- New look for every email, following the reference concept in TaleemERP colours: header with logo and tagline (`EMAIL_TAGLINE`), an illustration per email (envelope, lock, receipt, calendar, bell; PNG in `public/images/email`, drawn by `tools/email_art.py`), large centred title and subtitle, rounded button with arrow, a "Need help?" box (support email and WhatsApp from `CONTACT_EMAIL` / `CONTACT_WHATSAPP`), "Best regards, The TaleemERP Team", social links only if `SOCIAL_*` are set, and a soft wave at the bottom.
+- **Confirm email address** can now be switched off on Super Admin → Emails. It is the same switch as Settings → Security → "Require email verification": off means nobody has to confirm their email. Password reset stays always on.
+
 ## Professional emails, managed by the super admin (18 Dec 2026)
 
 - Every platform email now uses one branded design: logo (or app icon + name), brand colour, clear button with a copy-able link, facts table, plain-text version, footer saying who it is from and why, and Reply-To your support address (`CONTACT_EMAIL`) for school emails. Works in Gmail, Outlook, Apple Mail and phones.
