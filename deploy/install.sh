@@ -34,7 +34,9 @@ DOMAIN=$(ask "Website domain (without https://), e.g. myschoolerp.com")
 DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%%/*}"
 [ -n "$DOMAIN" ] || die "A domain is needed."
 MOVE=$(ask "Move file from the old server (leave empty for a brand-new install)" "")
-[ -z "$MOVE" ] || [ -f "$MOVE" ] || die "File not found: $MOVE"
+MOVE="${MOVE/#\~/$HOME}"   # "~/file" typed as an answer means the home folder
+if [ -n "$MOVE" ] && [ ! -f "$MOVE" ] && [ -f "$HOME/$MOVE" ]; then MOVE="$HOME/$MOVE"; fi
+[ -z "$MOVE" ] || [ -f "$MOVE" ] || die "File not found: $MOVE (files in your home folder: $(ls "$HOME"/*.tar.gz 2>/dev/null | tr '\n' ' '))"
 
 WEB="${WEB_ROOT:-}"
 for d in "$HOME/domains/$DOMAIN/public_html" "$HOME/domains/${DOMAIN#www.}/public_html" "$HOME/public_html" "$HOME/www" "$HOME/htdocs"; do
