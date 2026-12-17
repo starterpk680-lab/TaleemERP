@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Download, FileText, GraduationCap, Pencil, Printer, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Banknote, Download, FileText, GraduationCap, Pencil, Printer, Trash2, TrendingDown, TrendingUp, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { DescriptionList } from '@/components/data/description-list';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -19,6 +19,7 @@ import { localToday } from '@/lib/dates';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
 import { fmtCnic } from '@/types/students';
 
 type Emp = {
@@ -50,6 +51,9 @@ export default function StaffShow(props: Props) {
     const url = tenantUrl(slug, `staff/${e.id}`);
     useBreadcrumbs([{ title: 'Staff', href: tenantUrl(slug, 'staff') }, { title: e.name }]);
     const [editing, setEditing] = useState(false);
+    const [tab, setTab] = useState(typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'overview');
+    const [salaryOpen, setSalaryOpen] = useState(false);
+    const openSalary = () => { setTab('salary'); history.replaceState(history.state, '', '#salary'); setSalaryOpen(true); };
 
     return (
         <>
@@ -62,10 +66,20 @@ export default function StaffShow(props: Props) {
                         <p className="mt-1 text-muted-foreground">{[e.employee_no, e.designation, e.department, props.types[e.employment_type]].filter(Boolean).join(' · ')}</p>
                         {salary && <p className="mt-2 text-small">Monthly: <b className="tabular-nums">{formatMoney(salary.net)}</b> net <span className="text-muted-foreground">({formatMoney(salary.gross)} gross)</span>{salary.outstanding > 0 && <span className="text-amber-700 dark:text-warning"> · advance outstanding {formatMoney(salary.outstanding)}</span>}</p>}
                     </div>
-                    {can.edit && <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit details</Button>}
+                    <div className="flex flex-wrap gap-2">
+                        {salary && can.salaryEdit && salary.basic > 0 && <Button variant="outline" onClick={openSalary}><Banknote /> Change salary</Button>}
+                        {can.edit && <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit details</Button>}
+                    </div>
                 </div>
 
-                <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'overview'} onValueChange={(v) => history.replaceState(history.state, '', `#${v}`)}>
+                {salary && can.salaryEdit && salary.basic <= 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-small text-amber-900 dark:border-warning/40 dark:bg-warning/10 dark:text-warning">
+                        <span className="flex items-center gap-2"><AlertTriangle className="size-4 shrink-0" /> No salary set yet. {e.name} is left out of payroll until you set one.</span>
+                        <Button size="sm" onClick={openSalary}><Banknote /> Set salary</Button>
+                    </div>
+                )}
+
+                <Tabs value={tab} onValueChange={(v) => { setTab(v); history.replaceState(history.state, '', `#${v}`); }}>
                     <div className="-mx-1 overflow-x-auto px-1"><TabsList>
                         <TabsTrigger value="overview">Overview</TabsTrigger>
                         {salary && <TabsTrigger value="salary">Salary</TabsTrigger>}
@@ -91,7 +105,7 @@ export default function StaffShow(props: Props) {
                         </SectionCard>
                     </TabsContent>
 
-                    {salary && <TabsContent value="salary" className="mt-4"><SalaryTab url={url} salary={salary} canEdit={can.salaryEdit} /></TabsContent>}
+                    {salary && <TabsContent value="salary" className="mt-4"><SalaryTab url={url} salary={salary} canEdit={can.salaryEdit} open={salaryOpen} setOpen={setSalaryOpen} /></TabsContent>}
 
                     {salary && (
                         <TabsContent value="payslips" className="mt-4 space-y-4">
@@ -144,12 +158,39 @@ export default function StaffShow(props: Props) {
     );
 }
 
-function SalaryTab({ url, salary, canEdit }: { url: string; salary: Salary; canEdit: boolean }) {
-    const [open, setOpen] = useState(false);
+type SalaryMode = 'increase' | 'decrease' | 'set';
+
+function SalaryTab({ url, salary, canEdit, open, setOpen }: { url: string; salary: Salary; canEdit: boolean; open: boolean; setOpen: (v: boolean) => void }) {
     const active = salary.components.filter((c) => c.is_active || salary.values[c.id]);
+    const old = salary.basic || 0;
     const form = useForm({ basic_salary: String(salary.basic || ''), components: Object.fromEntries(active.map((c) => [c.id, salary.values[c.id] !== undefined ? String(salary.values[c.id]) : ''])) as Record<string, string>, effective_from: localToday(), reason: '' });
     const err = form.errors as Record<string, string>;
-    const save = (ev: FormEvent) => { ev.preventDefault(); form.put(`${url}/salary`, { preserveScroll: true, onSuccess: () => { setOpen(false); form.setData('reason', ''); } }); };
+    // Increase / decrease work on the basic salary, by rupees or by percent.
+    const [mode, setMode] = useState<SalaryMode>(old > 0 ? 'increase' : 'set');
+    const [by, setBy] = useState({ value: '', unit: 'percent' as 'percent' | 'rs' });
+    const [reasonTyped, setReasonTyped] = useState(false);
+    const newBasic = (m: SalaryMode, v: string, unit: 'percent' | 'rs') => {
+        const n = Number(v) || 0;
+        const change = unit === 'percent' ? Math.round((old * n) / 100) : Math.round(n);
+        return m === 'increase' ? old + change : Math.max(0, old - change);
+    };
+    const suggest = (m: SalaryMode, v: string, unit: 'percent' | 'rs') => {
+        if (!Number(v) || m === 'set') return '';
+        const amt = unit === 'percent' ? `${Number(v)}%` : `Rs ${Number(v).toLocaleString('en-PK')}`;
+        return m === 'increase' ? `Increment ${amt}` : `Salary decrease ${amt}`;
+    };
+    const applyChange = (m: SalaryMode, v: string, unit: 'percent' | 'rs') => {
+        setBy({ value: v, unit });
+        form.setData((d) => ({ ...d, basic_salary: m === 'set' ? d.basic_salary : String(newBasic(m, v, unit)), reason: reasonTyped ? d.reason : suggest(m, v, unit) }));
+    };
+    const pickMode = (m: SalaryMode) => {
+        setMode(m);
+        if (m === 'set') form.setData((d) => ({ ...d, basic_salary: String(old || ''), reason: reasonTyped ? d.reason : '' }));
+        else applyChange(m, by.value, by.unit);
+    };
+    const target = Number(form.data.basic_salary) || 0;
+    const diff = target - old;
+    const save = (ev: FormEvent) => { ev.preventDefault(); form.put(`${url}/salary`, { preserveScroll: true, onSuccess: () => { setOpen(false); form.setData('reason', ''); setBy({ value: '', unit: by.unit }); setReasonTyped(false); } }); };
     return (
         <div className="space-y-4">
             <SectionCard title="Salary structure" actions={canEdit && <Button size="sm" onClick={() => setOpen(true)}><Pencil /> {salary.basic > 0 ? 'Change salary' : 'Set salary'}</Button>}>
@@ -177,7 +218,29 @@ function SalaryTab({ url, salary, canEdit }: { url: string; salary: Salary; canE
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader><DialogTitle>{salary.basic > 0 ? 'Change salary' : 'Set salary'}</DialogTitle><DialogDescription>Used from the next payroll you prepare. The old amounts and your reason are kept in salary history.</DialogDescription></DialogHeader>
                     <form onSubmit={save} className="grid gap-3" noValidate>
-                        <FormField label="Basic salary (Rs / month)" htmlFor="s_basic" error={err.basic_salary} required><Input id="s_basic" type="number" min={0} inputMode="numeric" value={form.data.basic_salary} onChange={(ev) => form.setData('basic_salary', ev.target.value)} /></FormField>
+                        {old > 0 && (
+                            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Kind of change">
+                                {([['increase', 'Increase', TrendingUp], ['decrease', 'Decrease', TrendingDown], ['set', 'New amount', Pencil]] as const).map(([k, label, Icon]) => (
+                                    <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => pickMode(k)}
+                                        className={cn('flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-small font-medium', mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}><Icon className="size-4" /> {label}</button>
+                                ))}
+                            </div>
+                        )}
+                        {old > 0 && mode !== 'set' ? (
+                            <FormField label={`${mode === 'increase' ? 'Increase' : 'Decrease'} basic salary by`} htmlFor="s_by" error={err.basic_salary} required>
+                                <div className="flex gap-2">
+                                    <Input id="s_by" type="number" min={0} inputMode="decimal" autoFocus value={by.value} placeholder={by.unit === 'percent' ? 'e.g. 10' : 'e.g. 2000'} onChange={(ev) => applyChange(mode, ev.target.value, by.unit)} />
+                                    <NativeSelect aria-label="Percent or rupees" className="w-28" value={by.unit} onChange={(ev) => applyChange(mode, by.value, ev.target.value as 'percent' | 'rs')}><option value="percent">%</option><option value="rs">Rupees</option></NativeSelect>
+                                </div>
+                            </FormField>
+                        ) : (
+                            <FormField label="Basic salary (Rs / month)" htmlFor="s_basic" error={err.basic_salary} required><Input id="s_basic" type="number" min={0} inputMode="numeric" value={form.data.basic_salary} onChange={(ev) => form.setData('basic_salary', ev.target.value)} /></FormField>
+                        )}
+                        {old > 0 && diff !== 0 && target > 0 && (
+                            <p className={cn('rounded-md px-3 py-2 text-small', diff > 0 ? 'bg-emerald-50 text-emerald-800 dark:bg-success/10 dark:text-success' : 'bg-amber-50 text-amber-900 dark:bg-warning/10 dark:text-warning')}>
+                                Basic salary: <b className="tabular-nums">{formatMoney(old)}</b> → <b className="tabular-nums">{formatMoney(target)}</b> ({diff > 0 ? '+' : '−'}{formatMoney(Math.abs(diff))}, {diff > 0 ? '+' : '−'}{Math.round((Math.abs(diff) * 1000) / old) / 10}%). Allowances in % change with it.
+                            </p>
+                        )}
                         {active.length > 0 && (
                             <div className="grid gap-2 rounded-lg border p-3">
                                 <p className="text-small font-medium">Allowances & deductions <span className="font-normal text-muted-foreground">(leave empty if not given)</span></p>
@@ -192,8 +255,8 @@ function SalaryTab({ url, salary, canEdit }: { url: string; salary: Salary; canE
                             </div>
                         )}
                         <FormField label="Effective from" htmlFor="s_eff" error={err.effective_from} required><Input id="s_eff" type="date" value={form.data.effective_from} onChange={(ev) => form.setData('effective_from', ev.target.value)} /></FormField>
-                        <FormField label="Reason" htmlFor="s_reason" error={err.reason} required><Input id="s_reason" placeholder="e.g. Joining salary, Annual increment 10%" value={form.data.reason} onChange={(ev) => form.setData('reason', ev.target.value)} /></FormField>
-                        <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>
+                        <FormField label="Reason" htmlFor="s_reason" error={err.reason} required><Input id="s_reason" placeholder="e.g. Joining salary, Annual increment 10%" value={form.data.reason} onChange={(ev) => { setReasonTyped(true); form.setData('reason', ev.target.value); }} /></FormField>
+                        <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={form.processing} disabled={old > 0 && mode !== 'set' && diff === 0}>Save</Button></DialogFooter>
                     </form>
                 </DialogContent>
             </Dialog>
@@ -261,6 +324,7 @@ function EditDialog({ e, url, onClose, types, statuses, genders }: { e: Emp; url
                     <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-small sm:col-span-2"><span>Teaches classes</span><Switch checked={form.data.is_teacher} onCheckedChange={(c) => form.setData('is_teacher', c)} /></label>
                     {f('emergency_contact_name', 'Emergency contact')}{f('emergency_contact_phone', 'Emergency mobile', { type: 'tel' })}
                     <FormField label="Address" htmlFor="ee_address" error={err.address} className="sm:col-span-2"><Textarea id="ee_address" className="min-h-14" value={form.data.address} onChange={(ev) => form.setData('address', ev.target.value)} /></FormField>
+                    <p className="text-small text-muted-foreground sm:col-span-2">The salary amount is set with <b>Set salary</b> / <b>Change salary</b> on the profile, so every change is kept in salary history.</p>
                     <FormField label="Salary paid by" htmlFor="ee_sm" error={err.salary_method}><NativeSelect id="ee_sm" value={form.data.salary_method} onChange={(ev) => form.setData('salary_method', ev.target.value)}><option value="cash">Cash</option><option value="bank">Bank transfer</option></NativeSelect></FormField>
                     {form.data.salary_method === 'bank' && <>{f('bank_name', 'Bank')}{f('bank_account_title', 'Account title')}{f('bank_account_no', 'Account no. / IBAN', { placeholder: e.bank_account_no?.startsWith('••') ? `${e.bank_account_no} (unchanged)` : 'PK36SCBL0000001123456702' })}</>}
                     <DialogFooter className="sm:col-span-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>

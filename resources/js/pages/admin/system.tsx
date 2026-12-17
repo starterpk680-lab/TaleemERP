@@ -37,7 +37,7 @@ function Check({ icon, title, ok, children }: { icon: ReactNode; title: string; 
 
 type Slow = { at: string; method: string; path: string; status: number; ms: number; db_ms: number; queries: number; slowest?: { ms: number; connection: string; sql: string } | null };
 
-export default function SystemStatus({ checks, backups, errors, slow, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string }[]; slow: Slow[]; app: AppInfo }) {
+export default function SystemStatus({ checks, backups, errors, slow, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string; type: string | null; where: string | null }[]; slow: Slow[]; app: AppInfo }) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'System status' }]);
     const [busy, setBusy] = useState(false);
     const s = checks.scheduler.age_seconds;
@@ -136,13 +136,13 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     )}
                 </SectionCard>
 
-                <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest error lines from the application log (messages only).">
+                <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest errors from the application log: the message, the kind of error and where in the code it happened. A screenshot of this is enough to fix it.">
                     {errors.length === 0 ? (
                         <p className="text-sm text-muted-foreground">No errors in the latest log.</p>
                     ) : (
                         <ul className="divide-y text-sm">
                             {errors.map((e, i) => (
-                                <li key={i} className="py-2"><span className="mr-2 text-xs text-muted-foreground">{e.at}</span><Badge variant="destructive" className="mr-2">{e.level}</Badge><span className="break-words">{e.message}</span></li>
+                                <li key={i} className="py-2"><span className="mr-2 text-xs text-muted-foreground">{e.at}</span><Badge variant="destructive" className="mr-2">{e.level}</Badge><span className="break-words">{e.message}</span>{(e.type || e.where) && <span className="mt-0.5 block font-mono text-xs break-all text-muted-foreground">{[e.type, e.where].filter(Boolean).join(' · ')}</span>}</li>
                             ))}
                         </ul>
                     )}
