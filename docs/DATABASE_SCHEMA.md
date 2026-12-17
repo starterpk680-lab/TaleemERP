@@ -17,6 +17,8 @@
 | Status | `VARCHAR(20)` with PHP enums (portable, easy to extend). |
 | Phones | Stored normalised E.164 `+923XXXXXXXXX` (`VARCHAR(16)`). |
 | JSON | Only for genuinely flexible data (settings, options, CMS blocks). |
+| Backups (new tables) | Nothing to register. The nightly full backup takes every table. A school's backup (on closing/deleting a school) takes every table with `institution_id`, plus tables linked to those by a foreign key. A **site-wide** table goes into `SchoolArchiver::PLATFORM`. `SchoolDeletionTest::test_every_table_is_in_school_backups_or_listed_as_site_wide` fails in CI for a table that is neither. |
+| Backups (new columns) | Older school backups still restore: removed tables/columns are skipped, new columns get their default, and a new required column without a default gets an empty value (`restored-<id>` if it must be unique). Prefer a default or `nullable()` for new columns. |
 
 Legend: **PK** primary key · **FK** foreign key · **UQ** unique · **IX** index · *(T)* tenant table (has `institution_id`) · *(B)* also has `branch_id`.
 

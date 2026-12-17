@@ -46,6 +46,8 @@ class SchoolArchiver
 
     private const CHUNK = 500;
 
+    private const UNIQUE_FILL = "\0unique";
+
     /** id → name lookups for BY_NAME columns while writing a backup. */
     private array $nameCache = [];
 
@@ -91,6 +93,51 @@ class SchoolArchiver
         } while ($added);
 
         return ['tenant' => $tenant, 'children' => $children];
+    }
+
+    /**
+     * Columns that must have a value and have no default (added by a later update than the
+     * backup), with a neutral value to use when an older backup has no such column.
+     *
+     * @return array<string, mixed>
+     */
+    private function requiredWithoutDefault(string $table, ?string $connection = null): array
+    {
+        $db = DB::connection($connection);
+        $cols = $db->select("select column_name as c, data_type as t, column_type as ct from information_schema.columns where table_schema = ? and table_name = ?
+            and is_nullable = 'NO' and column_default is null and extra not like '%auto_increment%' and extra not like '%GENERATED%'", [$db->getDatabaseName(), $table]);
+        $unique = collect($db->select('select column_name as c from information_schema.statistics where table_schema = ? and table_name = ? and non_unique = 0', [$db->getDatabaseName(), $table]))
+            ->pluck('c')->map(fn ($c) => (string) $c)->all();
+        $out = [];
+        foreach ($cols as $col) {
+            $type = strtolower((string) $col->t);
+            if (in_array((string) $col->c, $unique, true) && in_array($type, ['varchar', 'char', 'text', 'tinytext'], true)) {
+                $out[(string) $col->c] = self::UNIQUE_FILL; // each row gets its own value (see fillRequired)
+
+                continue;
+            }
+            $out[(string) $col->c] = match (true) {
+                in_array($type, ['tinyint', 'smallint', 'mediumint', 'int', 'bigint', 'decimal', 'float', 'double', 'bit', 'year'], true) => 0,
+                $type === 'date' => now()->toDateString(),
+                in_array($type, ['datetime', 'timestamp'], true) => now()->toDateTimeString(),
+                $type === 'time' => '00:00:00',
+                $type === 'json' => '[]',
+                in_array($type, ['enum', 'set'], true) => preg_match("/^(?:enum|set)\\('((?:[^']|'')*)'/i", (string) $col->ct, $m) ? str_replace("''", "'", $m[1]) : '',
+                default => '',
+            };
+        }
+
+        return $out;
+    }
+
+    /** Adds the missing required columns to a row from an older backup. */
+    private function fillRequired(array $row, array $required): array
+    {
+        foreach (array_diff_key($required, $row) as $col => $value) {
+            $row[$col] = $value === self::UNIQUE_FILL ? 'restored-'.($row['id'] ?? Str::lower(Str::random(8))) : $value;
+        }
+
+        return $row;
     }
 
     /** Ids of the parent rows that belong to the school (works for children of children). */
@@ -348,6 +395,7 @@ class SchoolArchiver
                             continue; // table removed in a later version
                         }
                         $columns = array_flip(DB::getSchemaBuilder()->getColumnListing($t));
+                        $required = $this->requiredWithoutDefault($t);
                         $batch = [];
                         foreach ($this->lines($zip, "data/{$t}.jsonl") as $row) {
                             foreach (self::BY_NAME as $col => $_) {
@@ -359,7 +407,8 @@ class SchoolArchiver
                                 $row = array_merge($row, ['slug' => $slug ?: $row['slug'], 'status' => Institution::STATUS_ACTIVE, 'closed_at' => null, 'purge_after' => null,
                                     'close_reason' => null, 'closed_by' => null, 'status_before_close' => null, 'deleted_at' => null]);
                             }
-                            $batch[] = array_intersect_key($row, $columns);
+                            // Older backup: columns added later that must have a value get an empty one.
+                            $batch[] = $this->fillRequired(array_intersect_key($row, $columns), $required);
                             if (count($batch) >= self::CHUNK) {
                                 DB::table($t)->insert($batch);
                                 $batch = [];
@@ -376,8 +425,9 @@ class SchoolArchiver
             foreach ($manifest['logs'] as $t => $n) {
                 if ($n && DB::connection('logs')->getSchemaBuilder()->hasTable($t)) {
                     $columns = array_flip(DB::connection('logs')->getSchemaBuilder()->getColumnListing($t));
+                    $required = $this->requiredWithoutDefault($t, 'logs');
                     foreach (array_chunk(iterator_to_array($this->lines($zip, "logs/{$t}.jsonl"), false), self::CHUNK) as $chunk) {
-                        DB::connection('logs')->table($t)->insertOrIgnore(array_map(fn ($r) => array_intersect_key($r, $columns), $chunk));
+                        DB::connection('logs')->table($t)->insertOrIgnore(array_map(fn ($r) => $this->fillRequired(array_intersect_key($r, $columns), $required), $chunk));
                     }
                 }
             }

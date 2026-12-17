@@ -1,5 +1,10 @@
 # Changelog
 
+## Backups keep up with future changes (17 Dec 2026)
+
+- New tables need no setup: the nightly full backup takes every table, and a school's backup finds every school table by itself (`institution_id` or a foreign key to one). A new test fails in GitHub if a table is ever in neither the school backup nor the site-wide list, so school data can't be left out by accident.
+- An older school backup restores after later updates. If a column added since then must have a value and has no default, restore fills an empty one (or `restored-<id>` where it must be unique) instead of failing. Tested by restoring a backup with columns removed.
+
 ## Unmarked attendance becomes absent automatically (17 Dec 2026)
 
 - Settings → Attendance → **Days nobody marked**: separate switches for **students** and **staff**, and a time (default 6 pm). On each working day after that time, a section whose register was not taken has every student marked absent, and staff with no attendance are marked absent, with the remark "Not marked (absent automatically)".
