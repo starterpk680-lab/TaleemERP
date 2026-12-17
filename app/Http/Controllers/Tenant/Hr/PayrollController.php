@@ -68,6 +68,7 @@ class PayrollController extends Controller
             'methods' => FeePayment::METHODS,
             'today' => LocalDate::today()->toDateString(),
             'can' => $this->can($request),
+            'without_salary' => $run->status === 'draft' ? $this->payroll->withoutSalary($run->period) : [],
         ]);
     }
 
@@ -127,7 +128,7 @@ class PayrollController extends Controller
     }
 
     /** Payslips to print: one, several (ids[]) or the whole run. */
-    public function payslips(Request $request, PayrollRun $run): View|HttpResponse
+    public function payslips(Request $request, PayrollRun $run): View|HttpResponse|RedirectResponse
     {
         $q = $run->payslips()->with(['employee', 'payments' => fn ($x) => $x->where('status', 'valid')]);
         $ids = array_filter(array_map('intval', (array) $request->query('ids', [])));
@@ -135,7 +136,11 @@ class PayrollController extends Controller
             $q->whereIn('id', $ids);
         }
         $slips = $q->get()->sortBy('employee.name')->values();
-        abort_if($slips->isEmpty(), 404);
+        if ($slips->isEmpty()) {
+            $this->toast('There are no payslips to print yet. Set each staff member’s salary (staff profile → Salary), then press Recalculate.', 'warning');
+
+            return redirect()->route('tenant.payroll.show', ['institution' => $this->tenant->require()->slug, 'run' => $run->id]);
+        }
         $data = ['institution' => $this->tenant->require(), 'run' => $run, 'slips' => $slips, 'month' => CarbonImmutable::createFromFormat('!Y-m', $run->period)->format('F Y'), 'phone' => PhoneNumber::display($this->tenant->require()->phone), 'pdf' => $request->boolean('pdf'), 'methods' => FeePayment::METHODS];
         if (! $data['pdf']) {
             return view('print.payslips', $data);
