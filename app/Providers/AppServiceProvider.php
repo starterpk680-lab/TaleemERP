@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Cache\DataVersion;
+use App\Core\Mail\EmailTemplates;
 use App\Core\Subscription\SubscriptionService;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -16,6 +17,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
@@ -71,6 +73,14 @@ class AppServiceProvider extends ServiceProvider
             'token' => $token,
             'email' => $user->getEmailForPasswordReset(),
         ]));
+
+        // Same branded design as every other email (Super Admin → Emails).
+        ResetPassword::toMailUsing(fn (User $user, string $token) => app(EmailTemplates::class)->make('password_reset', EmailTemplates::passwordReset(
+            $user->name, route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()]), (int) config('auth.passwords.users.expire', 60),
+        )));
+        VerifyEmail::toMailUsing(fn (User $user, string $url) => app(EmailTemplates::class)->make('verify_email', EmailTemplates::verifyEmail(
+            $user->name, $url, (int) config('auth.verification.expire', 60),
+        )));
     }
 
     private function configureRateLimiting(): void

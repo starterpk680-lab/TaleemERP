@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Core\Mail\EmailTemplates;
 use App\Models\Institution;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,17 +18,33 @@ class ApplicationApproved extends Notification implements ShouldQueue
 
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return app(EmailTemplates::class)->channels('welcome');
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject('Your TaleemERP account is ready')
-            ->greeting('Welcome to TaleemERP!')
-            ->line('**'.$this->institution->name.'** has been approved.'.($this->trialDays ? " Your {$this->trialDays}-day free trial starts the first time you sign in." : ''))
-            ->line('Click below to choose your password. The link is valid for 7 days.')
-            ->action('Set my password', $this->setPasswordUrl)
-            ->line('Your school address: '.route('tenant.login', ['institution' => $this->institution->slug]));
+        return app(EmailTemplates::class)->make('welcome', self::content(
+            $this->institution->name, $this->trialDays, $this->setPasswordUrl, route('tenant.login', ['institution' => $this->institution->slug]),
+        ));
+    }
+
+    /** @return array<string, mixed> */
+    public static function content(string $school, ?int $trialDays, string $setPasswordUrl, string $loginUrl): array
+    {
+        $app = config('app.name');
+
+        return [
+            'subject' => "Welcome to {$app} — {$school} is ready",
+            'preheader' => 'Choose your password and sign in to your school.',
+            'heading' => "Welcome to {$app}!",
+            'lines' => [
+                "Good news: **{$school}** has been approved and your account is ready.".($trialDays ? " Your {$trialDays}-day free trial starts the first time you sign in." : ''),
+                'First, choose your password with the button below.',
+            ],
+            'button' => ['Choose my password', $setPasswordUrl],
+            'facts' => ['Your school’s sign-in page' => $loginUrl],
+            'after' => ['Save that sign-in address: you, your staff, parents and students all sign in there.'],
+            'note' => 'The password link works for 7 days. If it has expired, use “Forgot password” on the sign-in page.',
+        ];
     }
 }

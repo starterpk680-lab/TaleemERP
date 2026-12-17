@@ -24,6 +24,37 @@ class Branding
     /** @return array{main: ?string, dark: ?string, light: ?string, favicon: ?string, on_light: ?string, on_dark: ?string, favicon_url: string, favicon_type: string} */
     public function urls(): array
     {
+        $files = $this->files();
+        $url = fn (string $k) => $files[$k]['url'] ?? null;
+
+        return [
+            'main' => $url('main'),
+            'dark' => $url('dark'),
+            'light' => $url('light'),
+            'favicon' => $url('favicon'),
+            'on_light' => $url('light') ?? $url('main'),
+            'on_dark' => $url('dark') ?? $url('main'),
+            'favicon_url' => $url('favicon') ?? '/favicon.svg',
+            'favicon_type' => $files['favicon']['mime'] ?? 'image/svg+xml',
+        ];
+    }
+
+    /** A logo email programs can show (PNG or JPG: Gmail and Outlook do not show SVG), or null. */
+    public function emailLogo(): ?string
+    {
+        foreach (['light', 'main'] as $kind) {
+            $f = $this->files()[$kind] ?? null;
+            if ($f && in_array($f['mime'], ['image/png', 'image/jpeg'], true)) {
+                return $f['url'];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, array{url: string, mime: string}|null> */
+    private function files(): array
+    {
         try {
             $files = Cache::remember(self::CACHE_KEY, 3600, function () {
                 $out = [];
@@ -39,18 +70,7 @@ class Branding
             $files = array_fill_keys(array_keys(self::KINDS), null);
         }
 
-        $url = fn (string $k) => $files[$k]['url'] ?? null;
-
-        return [
-            'main' => $url('main'),
-            'dark' => $url('dark'),
-            'light' => $url('light'),
-            'favicon' => $url('favicon'),
-            'on_light' => $url('light') ?? $url('main'),
-            'on_dark' => $url('dark') ?? $url('main'),
-            'favicon_url' => $url('favicon') ?? '/favicon.svg',
-            'favicon_type' => $files['favicon']['mime'] ?? 'image/svg+xml',
-        ];
+        return $files;
     }
 
     public function set(string $kind, ?string $uuid): void
