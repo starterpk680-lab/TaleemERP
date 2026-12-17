@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Modules\Reminders\ReminderService;
 use App\Rules\PakistaniMobile;
+use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,6 +31,7 @@ class SettingsController extends Controller
             'types' => Institution::TYPE_LABELS,
             'days' => InstitutionSettings::DAYS,
             'canEdit' => $request->user()->hasPermission('settings.edit'),
+            'canEditAttendance' => $request->user()->hasPermission('settings.edit') && $request->user()->hasPermission('attendance.rules'),
             'reminderRuns' => ReminderService::lastRuns($i->id),
         ]);
     }
@@ -53,7 +55,16 @@ class SettingsController extends Controller
     public function updateGroup(Request $request, string $group): RedirectResponse
     {
         abort_unless(array_key_exists($group, InstitutionSettings::defaults()) && $group !== 'profile', 404);
+        // Attendance rules decide who is marked absent (and so salary deductions): school admin only.
+        abort_if($group === 'attendance' && ! $request->user()->hasPermission('attendance.rules'), 403, 'Only the school admin can change attendance rules.');
         $data = $request->validate(InstitutionSettings::rules($group));
+        if ($group === 'attendance') {
+            $before = $this->settings->all($this->tenant->require())['attendance'];
+            $on = ($data['auto_absent_students'] ?? $before['auto_absent_students']) || ($data['auto_absent_staff'] ?? $before['auto_absent_staff']);
+            $wasOn = $before['auto_absent_students'] || $before['auto_absent_staff'];
+            // Counting starts the day it is switched on: older unmarked days are never filled in.
+            $data['auto_absent_since'] = $on ? ($wasOn && $before['auto_absent_since'] ? $before['auto_absent_since'] : LocalDate::today()->toDateString()) : null;
+        }
         $this->settings->save($this->tenant->require(), $group, $data);
         $this->toast('Settings saved.');
 

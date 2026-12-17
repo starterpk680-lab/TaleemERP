@@ -9,6 +9,7 @@ use App\Models\Communication\Notice;
 use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
+use App\Modules\Attendance\AutoAbsent;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsPhoneWaker;
@@ -170,6 +171,12 @@ Schedule::call(fn () => ResultMessages::sendDue())
     ->name('result-sms')
     ->everyMinute()
     ->withoutOverlapping(10);
+
+// Settings → Attendance → mark unmarked days absent (at each school's chosen time).
+Schedule::call(fn () => AutoAbsent::runDue())
+    ->name('auto-absent')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping(30);
 
 // School SMS phones asleep in battery-saver mode: wake any that still have SMS waiting.
 Schedule::call(fn () => app(SmsPhoneWaker::class)->sweep())

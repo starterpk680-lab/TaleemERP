@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { formatDate } from '@/lib/format';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,7 +22,7 @@ type Settings = {
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
-    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both' };
+    attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both'; auto_absent_students: boolean; auto_absent_staff: boolean; auto_absent_at: string; auto_absent_since: string | null };
     chat: { enabled: boolean; parent_scope: 'all' | 'class_teacher'; parents_can_start: boolean; admin_can_read: boolean; quiet_hours: boolean; quiet_from: string; quiet_to: string };
     reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur'; result_sms: boolean; result_sms_delay: number };
@@ -32,6 +33,7 @@ type Props = {
     types: Record<string, string>;
     days: Record<string, string>;
     canEdit: boolean;
+    canEditAttendance?: boolean;
     reminderRuns: { kind: 'evening' | 'morning'; for_date: string; sent: number; ran_at: string | null }[];
 };
 
@@ -59,7 +61,7 @@ function Save({ processing, canEdit }: { processing: boolean; canEdit: boolean }
     return canEdit ? <div className="flex justify-end pt-2"><Button type="submit" loading={processing}>Save</Button></div> : null;
 }
 
-export default function InstitutionSettings({ profile, settings, types, days, canEdit, reminderRuns = [] }: Props) {
+export default function InstitutionSettings({ profile, settings, types, days, canEdit, canEditAttendance = false, reminderRuns = [] }: Props) {
     useBreadcrumbs([{ title: 'Institution' }, { title: 'Settings' }]);
     const { tenant } = usePage().props;
     const slug = tenant?.slug ?? profile.slug;
@@ -229,7 +231,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                     </TabsContent>
 
                     <TabsContent value="payroll">
-                        <SectionCard title="Payroll rules" description="Used when you prepare payroll. Only days actually marked in staff attendance are deducted — unmarked days never are.">
+                        <SectionCard title="Payroll rules" description={settings.attendance.auto_absent_staff ? "Used when you prepare payroll. Staff not marked by the end of a working day are marked absent automatically (Attendance tab), so those days are deducted too." : "Used when you prepare payroll. Only days marked in staff attendance are deducted. Unmarked days are not, unless “Staff: mark unmarked staff absent” is on in the Attendance tab."}>
                             <form onSubmit={payroll.submit} className="grid gap-4" noValidate>
                                 <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
                                     <div className="sm:col-span-2"><Toggle label="Deduct salary for absent days" hint="Absent, half days (½), unpaid leave and — if set below — late marks." checked={payroll.form.data.absent_deduction} onChange={(v) => payroll.form.setData('absent_deduction', v)} /></div>
@@ -249,7 +251,7 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                     <TabsContent value="attendance">
                         <SectionCard title="Attendance">
                             <form onSubmit={attendance.submit} className="grid gap-3" noValidate>
-                                <fieldset disabled={!canEdit} className="grid gap-2">
+                                <fieldset disabled={!canEditAttendance} className="grid gap-2">
                                     <legend className="mb-1 text-small font-medium">How is student attendance taken?</legend>
                                     {([
                                         ['daily', 'Once a day (overall)', 'The class teacher marks one register each morning.'],
@@ -263,10 +265,23 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                     ))}
                                     {attendance.form.data.mode !== 'daily' && <p className="text-xs text-muted-foreground">Period attendance needs the timetable (Academics → Timetable) with a teacher for each period.</p>}
                                 </fieldset>
-                                <Toggle disabled={!canEdit} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
-                                <Toggle disabled={!canEdit} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
-                                <Toggle disabled={!canEdit} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
-                                <Save processing={attendance.form.processing} canEdit={canEdit} />
+                                <Toggle disabled={!canEditAttendance} label="Lock attendance after it is submitted" hint="Only users with “Edit locked attendance” can change it afterwards. Every change is recorded." checked={attendance.form.data.lock_after_submit} onChange={(v) => attendance.form.setData('lock_after_submit', v)} />
+                                <Toggle disabled={!canEditAttendance} label="Allow “Late” as a status" checked={attendance.form.data.allow_late} onChange={(v) => attendance.form.setData('allow_late', v)} />
+                                <Toggle disabled={!canEditAttendance} label="Message guardians when a student is absent" hint="Sends the “Absent alert” SMS template to the parent when attendance is saved on the day. Needs SMS switched on (Notifications) and a working SMS gateway (Communication → SMS settings)." checked={attendance.form.data.notify_absent} onChange={(v) => attendance.form.setData('notify_absent', v)} />
+                                <fieldset disabled={!canEditAttendance} className="mt-2 grid gap-3 rounded-lg border border-dashed p-3">
+                                    <legend className="px-1 text-small font-medium">Days nobody marked</legend>
+                                    <p className="text-small text-muted-foreground">If a register is not taken by the time below on a working day, everyone in it is marked <strong>absent</strong> (“Not marked (absent automatically)”). Holidays in the Calendar, days off, staff on approved leave and people who had not joined yet are skipped. No absence SMS is sent for these, and they can be corrected like any other attendance. Counting starts from the day you switch this on.</p>
+                                    <Toggle disabled={!canEditAttendance} label="Students: mark unmarked registers absent" hint="Every student of a section whose register was not taken that day." checked={attendance.form.data.auto_absent_students} onChange={(v) => attendance.form.setData('auto_absent_students', v)} />
+                                    <Toggle disabled={!canEditAttendance} label="Staff: mark unmarked staff absent" hint="Affects salary: with “Deduct salary for absent days” on (Payroll tab), these days are deducted." checked={attendance.form.data.auto_absent_staff} onChange={(v) => attendance.form.setData('auto_absent_staff', v)} />
+                                    {(attendance.form.data.auto_absent_students || attendance.form.data.auto_absent_staff) && (
+                                        <FormField label="Mark absent at" htmlFor="att_at" hint="Choose a time after school, when attendance should be done." error={err(attendance.form, 'auto_absent_at')}>
+                                            <Input id="att_at" type="time" className="max-w-40" value={attendance.form.data.auto_absent_at} onChange={(e) => attendance.form.setData('auto_absent_at', e.target.value)} />
+                                        </FormField>
+                                    )}
+                                    {settings.attendance.auto_absent_since && <p className="text-xs text-muted-foreground">On since {formatDate(settings.attendance.auto_absent_since)}.</p>}
+                                </fieldset>
+                                {!canEditAttendance && <p className="text-small text-muted-foreground">Only the school admin can change attendance rules.</p>}
+                                <Save processing={attendance.form.processing} canEdit={canEditAttendance} />
                             </form>
                         </SectionCard>
                     </TabsContent>
