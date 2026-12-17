@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Update TaleemERP on Hostinger. Run on the server:  bash ~/taleemerp/deploy/update.sh
 set -euo pipefail
+# Cron jobs on shared hosting get a short PATH: make php/composer/git findable.
+export PATH="$HOME/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
 APP="$HOME/taleemerp"
 # Website folder: WEB_ROOT if set, otherwise worked out from APP_URL in .env
@@ -27,10 +29,10 @@ if [ ! -f public/build/manifest.json ]; then
   exit 1
 fi
 
-git rev-parse --short HEAD > REVISION
-
 # Hostinger disables proc_open, so Composer cannot run its post-install scripts.
-composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts
+if command -v composer >/dev/null 2>&1; then COMPOSER=(composer); elif [ -f "$HOME/bin/composer" ]; then COMPOSER=(php "$HOME/bin/composer"); else
+  echo "✗ Composer not found (looked in PATH and ~/bin/composer)."; php artisan up; exit 1; fi
+"${COMPOSER[@]}" install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts
 php artisan package:discover --ansi
 php artisan migrate --force
 php artisan taleem:sync-permissions
@@ -47,4 +49,6 @@ cp public/.htaccess "$WEB/.htaccess"
 php artisan optimize
 php artisan queue:restart || true
 php artisan up
+# Written last: auto-update.sh compares this with GitHub, so a half-finished update is retried.
+git rev-parse --short HEAD > REVISION
 echo "✓ TaleemERP updated to $(git log -1 --format='%h %s')"

@@ -6,6 +6,7 @@
 # Actions after a PR is merged and CI passes). If there is one, it runs
 # update.sh (backup, migrate, copy public files). Otherwise it does nothing.
 set -uo pipefail
+export PATH="$HOME/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
 APP="$HOME/taleemerp"
 cd "$APP" || exit 1
@@ -22,8 +23,10 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 [ -f "$APP/storage/framework/auto-update.off" ] && exit 0
 
 git fetch -q origin release || { echo "$(date '+%F %T') ✗ git fetch failed (check GitHub access)"; exit 1; }
-LOCAL=$(git rev-parse HEAD)
-REMOTE=$(git rev-parse origin/release)
+# REVISION is written only when an update finished completely (update.sh), so an update
+# that stopped half-way (new code, old website files) is tried again on the next run.
+LOCAL=$(cat "$APP/REVISION" 2>/dev/null || echo none)
+REMOTE=$(git rev-parse --short origin/release)
 [ "$LOCAL" = "$REMOTE" ] && exit 0
 
 echo "$(date '+%F %T') New release $(git log -1 --format='%h %s' origin/release) — updating…"
