@@ -204,6 +204,32 @@ class ExamsTest extends TestCase
     }
 
     /** @param array<string, int|float|string|null> $marks name => marks ('A' = absent) */
+    public function test_record_locking_for_marks_before_publishing(): void
+    {
+        $this->put($this->url('settings/locking'), ['student_attendance' => 'on_save', 'staff_attendance' => 'open', 'exam_marks' => 'on_save', 'homework' => 'open', 'diary' => 'open'])->assertSessionHasNoErrors();
+        $teacher = $this->teacherFor('ENG');
+        $this->actingAs($teacher);
+        $this->enter('ENG', ['Ahmed' => 70, 'Bilal' => 50])->assertOk();
+        // Typing mistakes can be fixed for 10 minutes.
+        $this->enter('ENG', ['Ahmed' => 75])->assertOk();
+        $this->travel(11)->minutes();
+        $this->enter('ENG', ['Ahmed' => 80])->assertStatus(422)->assertJsonValidationErrors('locked');
+        // Marks not entered yet can still be typed; unchanged saved marks are fine.
+        $this->enter('ENG', ['Ahmed' => 75, 'Fatima' => 66])->assertOk();
+        $p = $this->paper('ENG');
+        $this->get($this->url("exams/{$this->exam->id}/papers/{$p->id}/marks"))->assertInertia(fn ($pg) => $pg->where('students.0.locked', true)->where('lockRule.can_override', false));
+
+        // The principal corrects with a reason; it is in the audit log.
+        $principal = $this->makeStaff($this->school, 'principal');
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($principal);
+        $this->enter('ENG', ['Ahmed' => 80])->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->postJson($this->url("exams/{$this->exam->id}/papers/{$p->id}/marks"), ['reason' => 'Re-checked the paper', 'entries' => [['student_id' => $this->students['Ahmed'], 'marks' => 80, 'is_absent' => false]]])->assertOk();
+        $log = AuditLog::query()->withoutGlobalScopes()->where('action', 'record.locked_edit')->sole();
+        $this->assertStringContainsString('Ahmed 75 → 80', $log->description);
+        $this->assertStringContainsString('Re-checked the paper', $log->description);
+    }
+
     private function enter(string $code, array $marks): TestResponse
     {
         $p = $this->paper($code);

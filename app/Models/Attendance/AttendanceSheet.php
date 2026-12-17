@@ -2,6 +2,7 @@
 
 namespace App\Models\Attendance;
 
+use App\Core\Records\RecordLock;
 use App\Core\Tenancy\BelongsToBranch;
 use App\Core\Tenancy\BelongsToTenant;
 use App\Models\Academics\SchoolClass;
@@ -45,6 +46,12 @@ class AttendanceSheet extends Model
     public function taker(): BelongsTo
     {
         return $this->belongsTo(User::class, 'taken_by');
+    }
+
+    /** Read-only under Settings → Record locking (student attendance). */
+    public function isLocked(): bool
+    {
+        return $this->exists && app(RecordLock::class)->isLocked('student_attendance', $this->created_at);
     }
 
     public function total(): int

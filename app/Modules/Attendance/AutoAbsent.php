@@ -116,9 +116,8 @@ class AutoAbsent
                 if (AttendanceSheet::query()->withoutGlobalScope('branch')->where('section_id', $section->id)->whereDate('date', $date->toDateString())->lockForUpdate()->exists()) {
                     return 0;
                 }
-                $lock = (bool) $this->settings->get($this->tenant->require(), 'attendance.lock_after_submit', true);
                 $sheet = new AttendanceSheet(['session_id' => $session->id, 'class_id' => $section->class_id, 'section_id' => $section->id, 'date' => $date->toDateString(), 'taken_by' => null]);
-                $sheet->forceFill(['branch_id' => $branchId, 'absent' => $roster->count(), 'locked_at' => $lock ? now() : null])->save();
+                $sheet->forceFill(['branch_id' => $branchId, 'absent' => $roster->count()])->save();
                 $now = now();
                 StudentAttendance::query()->insert($roster->map(fn ($e) => [
                     'institution_id' => $this->tenant->require()->id, 'sheet_id' => $sheet->id, 'student_id' => $e->student_id,

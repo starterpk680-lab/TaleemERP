@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant\Extras;
 
 use App\Core\Files\FileStorage;
+use App\Core\Records\RecordLock;
 use App\Core\Subscription\PlanLimits;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRules;
@@ -50,13 +51,14 @@ class DiaryController extends Controller
                 'class' => $d->schoolClass?->name, 'section' => $d->section?->name, 'subject' => $d->subject?->name,
                 'date' => $d->entry_date->toDateString(), 'title' => $d->title, 'body' => $d->body, 'status' => $d->status,
                 'publish_at' => $d->publish_at?->toIso8601String(), 'author' => $d->author?->name,
-                'attachments' => $this->diary->files($d->attachments ?? []), 'can_manage' => $this->diary->canManage($u, $d),
+                'attachments' => $this->diary->files($d->attachments ?? []), 'can_manage' => $this->diary->canManage($u, $d), 'locked' => app(RecordLock::class)->isLocked('diary', $d->published_at),
             ]),
             'classes' => $classes->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'sections' => $c->sections->map->only(['id', 'name'])]),
             'subjects' => Subject::query()->orderBy('name')->get(['id', 'name']),
             'filters' => ['class' => $request->integer('class') ?: null, 'date' => $date],
             'today' => LocalDate::today()->toDateString(),
-            'can' => ['create' => $u->is_owner || $u->hasPermission('diary.create'), 'delete' => $u->is_owner || $u->hasPermission('diary.delete')],
+            'can' => ['create' => $u->is_owner || $u->hasPermission('diary.create'), 'delete' => $u->is_owner || $u->hasPermission('diary.delete'), 'override' => app(RecordLock::class)->canOverride($u, 'diary')],
+            'lockMode' => app(RecordLock::class)->mode('diary'),
             'hasSession' => (bool) $session,
         ]);
     }
@@ -82,6 +84,7 @@ class DiaryController extends Controller
     public function update(Request $request, DiaryEntry $entry): RedirectResponse|JsonResponse
     {
         abort_unless($this->diary->canManage($request->user(), $entry), 403);
+        app(RecordLock::class)->guard('diary', $entry->published_at, $request->user(), $request->input('reason'), $entry, '“'.($entry->title ?: 'Diary of '.$entry->entry_date->toDateString()).'” edited');
         $data = $this->validated($request, true);
         $this->assertClass($request->user(), $data['class_id'], $data['section_id'] ?? null, AcademicSession::current());
         $wasPublished = $entry->status === DiaryEntry::PUBLISHED;
@@ -103,13 +106,14 @@ class DiaryController extends Controller
             'date' => $d->entry_date->toDateString(), 'title' => $d->title, 'body' => $d->body, 'status' => $d->status,
             'publish_at' => $d->publish_at?->toIso8601String(), 'author' => $d->author?->name,
             'attachments' => $this->diary->files($d->attachments ?? [], $request->expectsJson() ? 'api.v1.files.show' : 'files.show'),
-            'can_manage' => $this->diary->canManage($request->user(), $d),
+            'can_manage' => $this->diary->canManage($request->user(), $d), 'locked' => app(RecordLock::class)->isLocked('diary', $d->published_at),
         ];
     }
 
     public function destroy(Request $request, DiaryEntry $entry): RedirectResponse|JsonResponse
     {
         abort_unless($this->diary->canManage($request->user(), $entry), 403);
+        app(RecordLock::class)->guard('diary', $entry->published_at, $request->user(), $request->input('reason'), $entry, '“'.($entry->title ?: 'Diary of '.$entry->entry_date->toDateString()).'” deleted');
         $entry->delete();
 
         return $this->respondDone($request, 'Diary entry removed.');

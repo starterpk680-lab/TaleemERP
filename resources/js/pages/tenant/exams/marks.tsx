@@ -11,19 +11,20 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
-type Student = { id: number; name: string; admission_no: string; roll_no: number | null; section: string | null; marks: number | null; is_absent: boolean; remark: string | null };
+type Student = { id: number; name: string; admission_no: string; roll_no: number | null; section: string | null; marks: number | null; is_absent: boolean; remark: string | null; locked?: boolean };
 type Props = {
     exam: { id: number; name: string; published: boolean; can_correct?: boolean };
     paper: { id: number; class: string | null; subject: string | null; total_marks: number; pass_marks: number; date: string | null };
     students: Student[];
     papers: { id: number; label: string }[];
+    lockRule?: { mode: 'open' | 'same_day' | 'on_save'; grace: number; can_override: boolean };
 };
 type Row = { marks: string; is_absent: boolean; remark: string };
 type Status = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
 const toRow = (s: Student): Row => ({ marks: s.marks === null ? '' : String(Number(s.marks)), is_absent: s.is_absent, remark: s.remark ?? '' });
 
-export default function MarksEntry({ exam, paper, students, papers }: Props) {
+export default function MarksEntry({ exam, paper, students, papers, lockRule }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const examUrl = tenantUrl(slug, `exams/${exam.id}`);
     const saveUrl = `${examUrl}/papers/${paper.id}/marks`;
@@ -32,6 +33,9 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
     const [reason, setReason] = useState('');
     const [correcting, setCorrecting] = useState(false);
     const locked = exam.published && !correcting;
+    // Before publishing: marks already saved may be locked (Settings → Record locking).
+    const someLocked = !exam.published && students.some((s) => s.locked);
+    const rowLocked = (s: Student) => locked || (!exam.published && !!s.locked && !correcting);
     const reasonRef = useRef('');
     reasonRef.current = reason;
 
@@ -67,7 +71,7 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
         setStatus('saving');
         ids.forEach((id) => dirty.current.delete(id));
         try {
-            const r = await sendJson<{ at: string }>(saveUrl, 'POST', { ...(exam.published ? { reason: reasonRef.current.trim() } : {}), entries: ids.map((id) => ({ student_id: id, marks: rowsRef.current[id].is_absent ? null : rowsRef.current[id].marks.trim() === '' ? null : rowsRef.current[id].marks.trim(), is_absent: rowsRef.current[id].is_absent, remark: rowsRef.current[id].remark.trim() || null })) });
+            const r = await sendJson<{ at: string }>(saveUrl, 'POST', { ...(exam.published || correcting ? { reason: reasonRef.current.trim() } : {}), entries: ids.map((id) => ({ student_id: id, marks: rowsRef.current[id].is_absent ? null : rowsRef.current[id].marks.trim() === '' ? null : rowsRef.current[id].marks.trim(), is_absent: rowsRef.current[id].is_absent, remark: rowsRef.current[id].remark.trim() || null })) });
             setSavedAt(r.at);
             setError(null);
             setStatus(dirty.current.size ? 'dirty' : 'saved');
@@ -79,10 +83,10 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
             saving.current = false;
             if (dirty.current.size && !timer.current) timer.current = window.setTimeout(() => { timer.current = null; void flush(); }, 1500);
         }
-    }, [saveUrl, invalid, locked]);
+    }, [saveUrl, invalid, locked, correcting, exam.published]);
 
     const update = (id: number, patch: Partial<Row>) => {
-        if (locked) return;
+        if (locked || rowLocked(students.find((x) => x.id === id)!)) return;
         setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
         dirty.current.add(id);
         setStatus('dirty');
@@ -110,7 +114,7 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
     const onKey = (e: KeyboardEvent<HTMLInputElement>, i: number, s: Student) => {
         if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); focus(i + 1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); focus(i - 1); }
-        else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); update(s.id, { is_absent: !rows[s.id].is_absent, marks: '' }); }
+        else if ((e.key === 'a' || e.key === 'A') && !rowLocked(s)) { e.preventDefault(); update(s.id, { is_absent: !rows[s.id].is_absent, marks: '' }); }
     };
 
     const stats = useMemo(() => {
@@ -154,6 +158,19 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
                     </div>
                 ) : locked ? (
                     <Alert><Lock /><AlertDescription>Results are published, so these marks are locked. Only the principal can correct them.</AlertDescription></Alert>
+                ) : someLocked && !correcting && lockRule?.can_override ? (
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-small text-amber-950 dark:border-warning/40 dark:bg-warning/10 dark:text-warning">
+                        <p className="flex items-center gap-2 font-medium"><Lock className="size-4" /> Some marks are locked (Settings → Record locking). You can correct them.</p>
+                        <p className="mt-1">Write the reason first. It is saved in the audit log with every change. Marks not entered yet can be typed as usual.</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            <Input aria-label="Reason for correcting locked marks" className="min-w-60 flex-1 bg-background" value={reason} maxLength={300} placeholder="e.g. Re-checked paper, 2 marks missed" onChange={(e) => setReason(e.target.value)} />
+                            <Button disabled={reason.trim().length < 5} onClick={() => setCorrecting(true)}><Pencil /> Correct locked marks</Button>
+                        </div>
+                    </div>
+                ) : someLocked && !correcting ? (
+                    <Alert><Lock /><AlertDescription>Marks with a lock are saved and read-only{lockRule?.mode === 'same_day' ? ' (they could be changed on the day they were entered)' : ''}. Ask the principal or the school admin to correct them. Empty marks can still be entered.</AlertDescription></Alert>
+                ) : correcting && !exam.published ? (
+                    <Alert><Pencil /><AlertDescription>Correcting locked marks. Reason: “{reason.trim()}”. Changes save automatically.</AlertDescription></Alert>
                 ) : correcting ? (
                     <Alert><Pencil /><AlertDescription>Correcting published marks. Reason: “{reason.trim()}”. Changes save automatically and the result is recalculated.</AlertDescription></Alert>
                 ) : (
@@ -192,24 +209,24 @@ export default function MarksEntry({ exam, paper, students, papers }: Props) {
                                     return (
                                         <tr key={s.id} className={cn(r.is_absent && 'bg-muted/40')}>
                                             <td className="px-3 py-1.5 tabular-nums text-muted-foreground">{s.roll_no ?? '—'}</td>
-                                            <td className="px-3 py-1.5"><span className="font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.admission_no}{s.section ? ` · ${s.section}` : ''}</span>
-                                                {showRemarks && <Input className="mt-1 h-8 md:hidden" placeholder="Remark" value={r.remark} maxLength={150} disabled={locked} onChange={(e) => update(s.id, { remark: e.target.value })} />}
+                                            <td className="px-3 py-1.5"><span className="inline-flex items-center gap-1 font-medium">{s.name}{!exam.published && s.locked && <Lock className="size-3 text-muted-foreground" aria-label="Locked" />}</span><span className="block text-xs text-muted-foreground">{s.admission_no}{s.section ? ` · ${s.section}` : ''}</span>
+                                                {showRemarks && <Input className="mt-1 h-8 md:hidden" placeholder="Remark" value={r.remark} maxLength={150} disabled={rowLocked(s)} onChange={(e) => update(s.id, { remark: e.target.value })} />}
                                             </td>
                                             <td className="px-3 py-1.5">
                                                 <Input ref={(el) => { inputs.current[i] = el; }} aria-label={`Marks for ${s.name}`} aria-invalid={!!bad} inputMode="decimal" autoComplete="off"
                                                     className={cn('h-9 w-20 text-right tabular-nums', bad && 'border-destructive focus-visible:ring-destructive/30', fail && 'text-destructive')}
-                                                    value={r.is_absent ? '' : r.marks} placeholder={r.is_absent ? 'Abs' : ''} disabled={locked || r.is_absent}
+                                                    value={r.is_absent ? '' : r.marks} placeholder={r.is_absent ? 'Abs' : ''} disabled={rowLocked(s) || r.is_absent}
                                                     onChange={(e) => update(s.id, { marks: e.target.value.replace(/[^0-9.]/g, '') })} onKeyDown={(e) => onKey(e, i, s)} onFocus={(e) => e.target.select()} />
                                                 {bad && <span className="mt-0.5 block text-xs text-destructive">{bad}</span>}
                                             </td>
                                             <td className="px-2 py-1.5 text-center">
-                                                <button type="button" disabled={locked} aria-pressed={r.is_absent} aria-label={`${s.name} absent`}
+                                                <button type="button" disabled={rowLocked(s)} aria-pressed={r.is_absent} aria-label={`${s.name} absent`}
                                                     className={cn('h-8 w-12 rounded-md border text-xs font-medium transition-colors disabled:opacity-60', r.is_absent ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'text-muted-foreground hover:bg-muted')}
                                                     onClick={() => { update(s.id, { is_absent: !r.is_absent, marks: '' }); if (r.is_absent) setTimeout(() => focus(i), 0); }}>
                                                     {r.is_absent ? 'Abs' : 'A'}
                                                 </button>
                                             </td>
-                                            {showRemarks && <td className="hidden px-3 py-1.5 md:table-cell"><Input className="h-9" placeholder="Optional" value={r.remark} maxLength={150} disabled={locked} onChange={(e) => update(s.id, { remark: e.target.value })} /></td>}
+                                            {showRemarks && <td className="hidden px-3 py-1.5 md:table-cell"><Input className="h-9" placeholder="Optional" value={r.remark} maxLength={150} disabled={rowLocked(s)} onChange={(e) => update(s.id, { remark: e.target.value })} /></td>}
                                         </tr>
                                     );
                                 })}

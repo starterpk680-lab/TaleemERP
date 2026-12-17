@@ -153,7 +153,7 @@ class AutoAbsentTest extends TestCase
     public function test_only_the_school_admin_changes_attendance_rules(): void
     {
         $principal = $this->makeStaff($this->school, 'principal');
-        $this->actingAs($principal)->put($this->url('settings/attendance'), ['lock_after_submit' => false, 'allow_late' => true, 'notify_absent' => false])->assertForbidden();
+        $this->actingAs($principal)->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => false])->assertForbidden();
 
         // Even someone given "Edit institution settings" needs "Change attendance rules" too.
         $this->inTenant(function () use ($principal) {
@@ -163,7 +163,7 @@ class AutoAbsentTest extends TestCase
         });
         $this->app['auth']->forgetGuards();
         $principal = $principal->fresh();
-        $this->actingAs($principal)->put($this->url('settings/attendance'), ['lock_after_submit' => false, 'allow_late' => true, 'notify_absent' => false, 'auto_absent_staff' => true])->assertForbidden();
+        $this->actingAs($principal)->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => false, 'auto_absent_staff' => true])->assertForbidden();
         $this->actingAs($principal)->put($this->url('settings/receipts'), $this->inTenant(fn () => app(InstitutionSettings::class)->all($this->school)['receipts']))->assertSessionHasNoErrors();
         $this->assertFalse($this->cfg()['auto_absent_staff']);
 
@@ -173,7 +173,7 @@ class AutoAbsentTest extends TestCase
 
     private function settings(array $values): TestResponse
     {
-        return $this->put($this->url('settings/attendance'), ['lock_after_submit' => true, 'allow_late' => true, 'notify_absent' => false, 'mode' => 'daily', ...$values]);
+        return $this->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => false, 'mode' => 'daily', ...$values]);
     }
 
     private function cfg(): array
