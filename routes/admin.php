@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\QuestionBankController;
 use App\Http\Controllers\Admin\QuotationController;
+use App\Http\Controllers\Admin\SchoolArchiveController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\Admin\UiKitController;
@@ -33,6 +34,21 @@ Route::middleware('permission:platform.applications.manage')->group(function () 
     Route::get('/applications/{application}', [ApplicationController::class, 'show'])->name('applications.show');
     Route::post('/applications/{application}/approve', [ApplicationController::class, 'approve'])->name('applications.approve');
     Route::post('/applications/{application}/reject', [ApplicationController::class, 'reject'])->name('applications.reject');
+});
+
+// Close / reopen / delete / erase schools, and school backup files with restore.
+Route::middleware('permission:platform.institutions.delete')->group(function () {
+    Route::post('/institutions/{institution}/close', [SchoolArchiveController::class, 'close'])->middleware('throttle:10,1')->name('institutions.close');
+    Route::post('/institutions/{institution}/reopen', [SchoolArchiveController::class, 'reopen'])->name('institutions.reopen');
+    Route::post('/institutions/{institution}/delete', [SchoolArchiveController::class, 'destroy'])->middleware('throttle:5,1')->name('institutions.delete');
+    Route::post('/institutions/{institution}/backup', [SchoolArchiveController::class, 'backup'])->middleware('throttle:5,1')->name('institutions.backup');
+    Route::get('/school-backups', [SchoolArchiveController::class, 'index'])->name('school-backups.index');
+    Route::post('/school-backups/upload', [SchoolArchiveController::class, 'upload'])->middleware('throttle:5,1')->name('school-backups.upload');
+    Route::get('/school-backups/{archive}/download', [SchoolArchiveController::class, 'download'])->whereNumber('archive')->name('school-backups.download');
+    Route::get('/school-backups/{archive}/status', [SchoolArchiveController::class, 'status'])->whereNumber('archive')->name('school-backups.status');
+    Route::post('/school-backups/{archive}/check', [SchoolArchiveController::class, 'check'])->whereNumber('archive')->name('school-backups.check');
+    Route::post('/school-backups/{archive}/restore', [SchoolArchiveController::class, 'restore'])->middleware('throttle:5,1')->whereNumber('archive')->name('school-backups.restore');
+    Route::delete('/school-backups/{archive}', [SchoolArchiveController::class, 'remove'])->whereNumber('archive')->name('school-backups.destroy');
 });
 
 Route::middleware('permission:platform.institutions.manage')->group(function () {

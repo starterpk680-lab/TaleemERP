@@ -74,7 +74,7 @@ class DiaryService
         $due = $this->tenant->bypass(fn () => DiaryEntry::query()->withoutGlobalScope('branch')->where('status', DiaryEntry::SCHEDULED)->where('publish_at', '<=', now())->get());
         foreach ($due->groupBy('institution_id') as $institutionId => $entries) {
             $institution = Institution::query()->find($institutionId);
-            if (! $institution) {
+            if (! $institution || $institution->isClosed()) {
                 continue;
             }
             $this->tenant->runAs($institution, function () use ($entries, &$count) {

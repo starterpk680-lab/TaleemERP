@@ -1,3 +1,4 @@
+import { SchoolDangerZone, type Closure } from '@/components/admin/school-danger-zone';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, CalendarPlus, Copy, Eye, KeyRound, Layers, MoreHorizontal, Pause, Pencil, Play, Plus } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -28,7 +29,9 @@ type Props = {
         id: number; name: string; slug: string; type: string; type_label: string; email: string | null; phone: string | null; city: string | null; address: string | null;
         status: string; suspended_reason: string | null; plan: { id: number; name: string } | null; owner: { id: number; name: string; email: string | null; last_login_at: string | null } | null;
         application_uuid: string | null; created_at: string; login_url: string;
+        closed_at?: string | null; purge_after?: string | null; close_reason?: string | null;
     };
+    closure: Closure | null;
     subscription: { status: string; expiring: boolean; ends_at: string | null; grace_ends_at: string | null; days_left: number | null; plan: string | null };
     usage: Usage;
     timeline: { id: number; type: string; plan: string | null; note: string | null; by: string | null; starts_at: string; ends_at: string }[];
@@ -280,6 +283,8 @@ export default function InstitutionShow(p: Props) {
                         </SectionCard>
                     </TabsContent>
                 </Tabs>
+
+                {p.closure && <SchoolDangerZone school={i} closure={p.closure} />}
             </div>
 
             <Dialog open={open === 'extend'} onOpenChange={(o) => !o && close()}>

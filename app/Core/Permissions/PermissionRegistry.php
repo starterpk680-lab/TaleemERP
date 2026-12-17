@@ -161,6 +161,7 @@ class PermissionRegistry
         return [
             'platform.applications.manage' => 'Review institution applications',
             'platform.institutions.manage' => 'Manage institutions',
+            'platform.institutions.delete' => 'Close, delete, erase and restore schools (school backups)',
             'platform.plans.manage' => 'Manage plans',
             'platform.payments.manage' => 'Verify subscription payments',
             'platform.quotations.manage' => 'Manage quotation requests',
