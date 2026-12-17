@@ -37,7 +37,7 @@ export async function uploadFile<T = { uuid: string; url: string }>(url: string,
 }
 
 /** Send JSON (autosave endpoints). Throws HttpError with the first validation message. */
-export async function sendJson<T = unknown>(url: string, method: 'POST' | 'PUT', data: unknown): Promise<T> {
+export async function sendJson<T = unknown>(url: string, method: 'POST' | 'PUT' | 'DELETE', data: unknown): Promise<T> {
     const res = await fetch(url, {
         method,
         body: JSON.stringify(data),

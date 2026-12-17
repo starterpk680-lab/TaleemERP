@@ -41,6 +41,7 @@ use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use App\Http\Controllers\Tenant\Extras\InventoryController;
 use App\Http\Controllers\Tenant\Extras\LibraryController;
 use App\Http\Controllers\Tenant\Fees\CollectionController;
+use App\Http\Controllers\Tenant\Fees\FeeIncreaseController;
 use App\Http\Controllers\Tenant\Fees\InvoiceController;
 use App\Http\Controllers\Tenant\Fees\ScholarshipController;
 use App\Http\Controllers\Tenant\Hr\LeaveController;
@@ -235,6 +236,9 @@ Route::middleware('tenant')->group(function () {
         Route::put('/fees/heads/{head}', [FeeStructureController::class, 'updateHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.update');
         Route::delete('/fees/heads/{head}', [FeeStructureController::class, 'destroyHead'])->middleware(['module:fees', 'permission:fees.structure.edit'])->whereNumber('head')->name('fees.heads.destroy');
         Route::put('/fees/class-defaults', [FeeStructureController::class, 'saveDefaults'])->middleware(['module:fees', 'permission:fees.structure.edit'])->name('fees.defaults');
+        Route::get('/fees/increase', [FeeIncreaseController::class, 'index'])->middleware(['module:fees', 'permission:fees.structure.edit'])->name('fees.increase');
+        Route::post('/fees/increase/preview', [FeeIncreaseController::class, 'preview'])->middleware(['module:fees', 'permission:fees.structure.edit', 'throttle:60,1'])->name('fees.increase.preview');
+        Route::post('/fees/increase', [FeeIncreaseController::class, 'apply'])->middleware(['module:fees', 'permission:fees.structure.edit', 'throttle:10,1'])->name('fees.increase.apply');
 
         // ---- Phase 6: attendance
         Route::prefix('attendance')->name('attendance.')->middleware('module:attendance')->group(function () {
@@ -362,6 +366,7 @@ Route::middleware('tenant')->group(function () {
             // Question bank: the shared bank plus this school's own questions (duplicate-checked).
             Route::prefix('question-bank')->name('question-bank.')->group(function () {
                 Route::get('/', [QuestionBankController::class, 'index'])->middleware('permission:question_bank.view')->name('index');
+                Route::get('/reports', [QuestionBankController::class, 'reports'])->middleware('permission:question_bank.view')->name('reports');
                 Route::get('/chapters', [QuestionBankController::class, 'chapters'])->middleware('permission:question_bank.view')->name('chapters');
                 Route::post('/check', [QuestionBankController::class, 'check'])->middleware(['permission:question_bank.create|question_bank.edit', 'throttle:120,1'])->name('check');
                 Route::post('/', [QuestionBankController::class, 'store'])->middleware(['permission:question_bank.create', 'throttle:60,1'])->name('store');
@@ -382,6 +387,8 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/', [QuestionPaperController::class, 'store'])->middleware('permission:question_papers.create')->name('store');
                 Route::get('/generate', [PaperGeneratorController::class, 'form'])->middleware('permission:question_papers.create')->name('generate');
                 Route::post('/generate', [PaperGeneratorController::class, 'generate'])->middleware(['permission:question_papers.create', 'throttle:20,1'])->name('generate.store');
+                Route::post('/templates', [PaperGeneratorController::class, 'storeTemplate'])->middleware(['permission:question_papers.create', 'throttle:30,1'])->name('templates.store');
+                Route::delete('/templates/{template}', [PaperGeneratorController::class, 'destroyTemplate'])->middleware('permission:question_papers.create')->whereNumber('template')->name('templates.destroy');
                 Route::get('/bank/chapters', [PaperGeneratorController::class, 'chapters'])->middleware('permission:question_papers.create|question_papers.edit')->name('bank.chapters');
                 Route::get('/bank/questions', [PaperGeneratorController::class, 'questions'])->middleware('permission:question_papers.create|question_papers.edit')->name('bank.questions');
                 Route::get('/bank/swap', [PaperGeneratorController::class, 'swap'])->middleware(['permission:question_papers.create|question_papers.edit', 'throttle:120,1'])->name('bank.swap');
@@ -392,6 +399,7 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/{paper}/duplicate', [QuestionPaperController::class, 'duplicate'])->middleware('permission:question_papers.create')->whereNumber('paper')->name('duplicate');
                 Route::delete('/{paper}', [QuestionPaperController::class, 'destroy'])->middleware('permission:question_papers.delete')->whereNumber('paper')->name('destroy');
                 Route::get('/{paper}/print', [QuestionPaperController::class, 'print'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('print');
+                Route::get('/{paper}/answer-key', [QuestionPaperController::class, 'answerKey'])->middleware('permission:question_papers.view')->whereNumber('paper')->name('answer-key');
             });
         });
 

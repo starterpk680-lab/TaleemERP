@@ -6,7 +6,7 @@
 |---|---|---|
 | 1 | Question bank: shared bank (super admin) + each school's bank; summary cards, filters, search; add, edit, approve, delete; chapters and topics; duplicate check that catches the same question asked differently; school questions offered to the shared bank and reviewed | Done |
 | 2 | Import: Excel/CSV template and "paste many questions", with a review screen (every row marked new / already in bank / very similar / repeated / needs fixing; edit, tick, check again). Missing chapters and topics named in the file are created | Done |
-| 3 | Paper generator: 4 steps (basics → chapters → how many of each type → options). Avoids recently used questions, balances difficulty, covers chapters, Paper A/B/C versions; opens in the existing Question papers editor with "Replace this question" and "Save to bank" | This PR |
+| 3 | Paper generator: 4 steps (basics → chapters → how many of each type → options). Avoids recently used questions, balances difficulty, covers chapters, Paper A/B/C versions; opens in the existing Question papers editor with "Replace this question" and "Save to bank" | Done |
 | 4 | Answer key and marking scheme, saved templates (Monthly / Midterm / Annual), bank analytics (most used, never used, by chapter) | |
 
 Left out on purpose:
@@ -66,3 +66,11 @@ In the paper editor every question from the bank shows **From bank** (or **Chang
 Each section also has **From bank** to tick several bank questions and add them. Teachers can still change anything, add their own questions and print as before.
 
 Papers keep `bank_subject_id`, `bank_level` and `version`; each question keeps `bank_id`, `answer` and `answer_index` (not printed; phase 4 uses them for the answer key).
+
+## Answer key, templates and reports (phase 4)
+
+**Answer key and marking scheme.** In the paper editor, tap the letter of the correct option for MCQs and true/false (it turns green; not printed on the paper). Other questions have **Add answer for the answer key**: the word for a blank, "1–c, 2–a" for matching, or the model answer and marking points for short and long questions. Questions from the bank bring their answer with them. **Answer key** (next to Print and PDF) prints a teachers-only page: a quick key line for objective questions, then every question with its answer and marks. Questions without an answer are listed in orange, and a note above the page says how many are missing (the note is not printed). Paper A/B/C each have their own key because options are shuffled. Only staff with question paper access can open it.
+
+**Templates.** The generator's Questions step has **Start from**: three ready-made starting points (Monthly test 25 marks, Midterm 50, Annual 100) and the school's saved templates. On the last step, **Save template** keeps the question counts, marks, difficulty, skip setting, source, versions and time allowed under a name (saving the same name replaces it). Templates belong to one school (`qb_paper_templates`).
+
+**Reports** (Question bank → Reports; super admin has the same page for the shared bank). Filters by subject and class. Shows how many questions there are by type and difficulty, a class × subject table (objective / short / long), chapters with fewer than 5 questions, and the most used questions. The school version counts the school's own use; the platform version also lists how many questions each school has written and how many are waiting under From schools.

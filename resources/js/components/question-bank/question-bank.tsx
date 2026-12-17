@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Copy, FileQuestion, ListChecks, Pencil, Plus, School, Search, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, Clock, Copy, FileQuestion, ListChecks, Pencil, Plus, School, Search, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
@@ -97,6 +97,7 @@ export function QuestionBank({ base, props, mode }: { base: string; props: BankP
                         <Input className="pl-8" placeholder="Search question text or words" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
                     </form>
                     {can.create && <Button onClick={() => setEditing({ subject_id: filters.subject ?? undefined, level: filters.level ?? undefined, chapter_id: filters.chapter, type: filters.type ?? 'short', difficulty: 'medium', marks: 2 })}><Plus /> Add question</Button>}
+                    <Button variant="outline" asChild><Link href={`${base}/reports${filters.subject ? `?subject=${filters.subject}${filters.level !== null ? `&level=${filters.level}` : ''}` : ''}`}><BarChart3 /> Reports</Link></Button>
                     {can.create && <Button variant="outline" asChild><Link href={`${base}/import${filters.subject ? `?subject=${filters.subject}${filters.level !== null ? `&level=${filters.level}` : ''}` : ''}`}><Upload /> Import many</Link></Button>}
                     {can.create && <Button variant="outline" onClick={() => setChapterDialog(true)}><BookOpen /> Chapters</Button>}
                 </div>

@@ -176,4 +176,40 @@ class PaperGeneratorTest extends TestCase
         $this->actingAs($teacher)->postJson($this->url('bank/save'), $own)->assertStatus(422)->assertJsonValidationErrors('duplicate');
         $this->actingAs($teacher)->postJson($this->url('bank/save'), ['question' => ['type' => 'matching']] + $own)->assertStatus(422);
     }
+
+    public function test_answer_key_templates_and_reports(): void
+    {
+        foreach (range(1, 4) as $_) {
+            $this->bq(['type' => 'mcq']);
+        }
+        $this->bq(['type' => 'short', 'answer' => 'Plants make food from sunlight.']);
+        $id = $this->actingAs($this->owner)->postJson($this->url('generate'), $this->request(['sections' => [['type' => 'mcq', 'count' => 2, 'marks' => 1], ['type' => 'short', 'count' => 1, 'marks' => 2]]]))->assertOk()->json('papers.0.id');
+
+        // Answer key: MCQ answers from the bank, the short answer, and no warning while everything has an answer.
+        $key = $this->actingAs($this->owner)->get($this->url("{$id}/answer-key"))->assertOk();
+        $key->assertSee('ANSWER KEY', false)->assertSee('Plants make food from sunlight.')->assertSee('(c) C', false)->assertDontSee('no answer yet');
+        // Remove one answer in the editor: the key says so.
+        $paper = QuestionPaper::query()->findOrFail($id);
+        $content = $paper->content;
+        $content['sections'][1]['questions'][0]['answer'] = '';
+        $this->actingAs($this->owner)->putJson($this->url($id), ['title' => $paper->title, 'header' => $paper->header, 'content' => $content])->assertOk();
+        $this->actingAs($this->owner)->get($this->url("{$id}/answer-key"))->assertSee('1 question has no answer yet')->assertSee('No answer added');
+        $this->actingAs($this->owner)->get($this->url("{$id}/answer-key?pdf=1"))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // Templates: save, list in the wizard, and another school can't delete them.
+        $tid = $this->actingAs($this->owner)->postJson($this->url('templates'), ['name' => 'Monthly test', 'settings' => ['sections' => [['type' => 'mcq', 'count' => 10, 'marks' => 1]], 'mix' => 'easy', 'versions' => 2]])
+            ->assertOk()->json('template.id');
+        $this->actingAs($this->owner)->postJson($this->url('templates'), ['name' => 'Monthly test', 'settings' => ['sections' => [['type' => 'mcq', 'count' => 12, 'marks' => 1]], 'mix' => 'easy']])->assertOk()->assertJsonPath('template.id', $tid);
+        $this->actingAs($this->owner)->get($this->url('generate'))->assertInertia(fn (Assert $p) => $p->has('templates', 1)->where('templates.0.settings.sections.0.count', 12)->has('presets', 3));
+        [, $otherOwner] = $this->makeInstitution('Other School', 'other');
+        $this->actingAs($otherOwner)->deleteJson("/app/other/question-papers/templates/{$tid}")->assertNotFound();
+        $this->actingAs($this->owner)->deleteJson($this->url("templates/{$tid}"))->assertOk();
+
+        // Reports: the school sees its usage; the super admin sees the shared bank.
+        $this->actingAs($this->owner)->get('/app/al-noor/question-bank/reports?subject='.$this->science.'&level=5')->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->component('tenant/question-bank/reports')->where('report.total', 5)->where('report.usedYear', 3)->where('report.papers', 1)
+                ->where('report.thin.0.count', 0)->has('report.top', 3));
+        $this->actingAs($this->superAdmin())->get('/admin/question-bank/reports')->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->component('admin/question-bank/reports')->where('report.total', 5)->has('report.schools'));
+    }
 }

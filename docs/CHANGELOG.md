@@ -1,5 +1,16 @@
 # Changelog
 
+## Fee increase / decrease for many students (17 Dec 2026)
+
+- Fee structure → **Increase / decrease fees**: change every student's own fee for one fee head by rupees or percent (Rs 2,000 + 1,000 = 3,000; Rs 3,000 + 1,000 = 4,000), in all or chosen classes, with optional rounding.
+- Preview every student first: untick students who keep their fee (special relaxation) or type their own new amount. Discounts stay; each change is kept in the student's fee history with the reason and start date. Optionally changes the class fee for new admissions too.
+
+## Question bank, phase 4: answer key, templates, reports (17 Dec 2026)
+
+- Mark the correct option and add answers in the paper editor; **Answer key** prints a teachers-only answer key and marking scheme, and lists questions still missing an answer.
+- Paper generator templates: Monthly / Midterm / Annual starting points, and **Save template** for the school's own.
+- Question bank **Reports** for schools and super admin: by type and difficulty, class × subject counts, thin chapters, most used questions, questions from schools.
+
 ## Question bank, phase 3: paper generator (16 Dec 2026)
 
 - **Generate from bank** on Question papers: 4 steps (paper, chapters, how many of each type, versions). Skips questions the school used recently, spreads questions over the chapters, follows the difficulty mix, and makes Paper A/B/C (same questions mixed up, or different questions).

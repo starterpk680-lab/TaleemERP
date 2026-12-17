@@ -7,9 +7,11 @@ use App\Http\Controllers\Concerns\ImportsQuestions;
 use App\Http\Controllers\Controller;
 use App\Models\QuestionBank\BankChapter;
 use App\Models\QuestionBank\BankQuestion;
+use App\Models\QuestionBank\BankSubject;
 use App\Models\QuestionBank\BankTopic;
 use App\Modules\QuestionBank\QuestionBank;
 use App\Modules\QuestionBank\QuestionBankPage;
+use App\Modules\QuestionBank\QuestionBankReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +52,22 @@ class QuestionBankController extends Controller
         $c = fn ($p) => $u->is_owner || $u->hasPermission($p);
 
         return ['create' => $c('question_bank.create'), 'edit' => $c('question_bank.edit'), 'delete' => $c('question_bank.delete'), 'approve' => false, 'share' => false, 'manage' => false];
+    }
+
+    public function reports(Request $request): Response
+    {
+        $d = $request->validate(['subject' => ['nullable', 'integer'], 'level' => ['nullable', 'integer', 'between:-2,12']]);
+        $subject = isset($d['subject']) ? (int) $d['subject'] : null;
+        $level = isset($d['level']) ? (int) $d['level'] : null;
+
+        return Inertia::render('tenant/question-bank/reports', [
+            'report' => (new QuestionBankReport($this->scope()))->build($subject, $level),
+            'filters' => ['subject' => $subject, 'level' => $level],
+            'subjects' => BankSubject::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'levels' => collect(BankQuestion::LEVELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'types' => BankQuestion::TYPES,
+            'difficulties' => BankQuestion::DIFFICULTIES,
+        ]);
     }
 
     public function index(Request $request): Response

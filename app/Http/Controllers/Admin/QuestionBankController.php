@@ -11,6 +11,7 @@ use App\Models\QuestionBank\BankSubject;
 use App\Models\QuestionBank\BankTopic;
 use App\Modules\QuestionBank\QuestionBank;
 use App\Modules\QuestionBank\QuestionBankPage;
+use App\Modules\QuestionBank\QuestionBankReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,22 @@ class QuestionBankController extends Controller
     protected function importPage(): string
     {
         return 'admin/question-bank/import';
+    }
+
+    public function reports(Request $request): Response
+    {
+        $d = $request->validate(['subject' => ['nullable', 'integer'], 'level' => ['nullable', 'integer', 'between:-2,12']]);
+        $subject = isset($d['subject']) ? (int) $d['subject'] : null;
+        $level = isset($d['level']) ? (int) $d['level'] : null;
+
+        return Inertia::render('admin/question-bank/reports', [
+            'report' => (new QuestionBankReport(null))->build($subject, $level),
+            'filters' => ['subject' => $subject, 'level' => $level],
+            'subjects' => BankSubject::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'levels' => collect(BankQuestion::LEVELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'types' => BankQuestion::TYPES,
+            'difficulties' => BankQuestion::DIFFICULTIES,
+        ]);
     }
 
     public function index(Request $request): Response
