@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant\Communication;
 
 use App\Core\Phone\PhoneNumber;
+use App\Core\Push\PushService;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -166,6 +168,38 @@ class SmsSettingsController extends Controller
         return back();
     }
 
+    /**
+     * "Test wake-up": send the phone a wake-up now. The page then watches whether the phone
+     * checks in, which shows the school if its battery settings let the app wake.
+     */
+    public function wakeTest(SmsPhone $phone, PushService $push): JsonResponse
+    {
+        if (! $push->configured()) {
+            throw ValidationException::withMessages(['phone' => 'Wake-ups are not set up on this website (the Firebase key file is missing on the server), so the SMS app has to stay on all the time. Ask your website administrator to set up phone notifications.']);
+        }
+        if (! $phone->push_token) {
+            throw ValidationException::withMessages(['phone' => 'This phone has not signed up for wake-ups yet. Open the TaleemERP SMS app on it once with internet on (it needs Google Play services).']);
+        }
+        $sent = now();
+        $phone->forceFill(['woken_at' => $sent])->save();
+        $r = $push->sendData([$phone->push_token], ['type' => 'sms_wake']);
+        if ($r['gone']) {
+            $phone->forceFill(['push_token' => null])->save();
+            throw ValidationException::withMessages(['phone' => 'The phone\'s wake-up address has expired (the app was removed or its data cleared). Open the SMS app on the phone once to renew it.']);
+        }
+        if (($r['sent'] ?? 0) < 1) {
+            throw ValidationException::withMessages(['phone' => 'Google did not accept the wake-up. Try again in a minute.']);
+        }
+
+        return response()->json(['sent_at' => $sent->toIso8601String()]);
+    }
+
+    /** When the phone last checked in (the page polls this after a wake-up test). */
+    public function phoneSeen(SmsPhone $phone): JsonResponse
+    {
+        return response()->json(['last_seen_at' => $phone->last_seen_at?->toIso8601String(), 'now' => now()->toIso8601String()]);
+    }
+
     public function removePhone(SmsPhone $phone): RedirectResponse
     {
         // Messages it had picked up but not confirmed go back to the queue.
@@ -248,7 +282,9 @@ class SmsSettingsController extends Controller
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
                 'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
+                'wake_ready' => filled($ph->push_token),
             ])->values() : [],
+            'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
         ];
     }

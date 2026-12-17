@@ -245,7 +245,7 @@ class CommunicationTest extends TestCase
 
     public function test_templates_crud_and_system_templates_protected(): void
     {
-        $this->get($this->url('communication/templates'))->assertOk()->assertInertia(fn (Assert $a) => $a->has('templates', 4));
+        $this->get($this->url('communication/templates'))->assertOk()->assertInertia(fn (Assert $a) => $a->has('templates', count(MessageTemplate::SYSTEM)));
         $tpl = $this->inTenant(fn () => MessageTemplate::query()->where('key', 'absent_alert')->firstOrFail());
         $this->delete($this->url("communication/templates/{$tpl->id}"))->assertSessionHasErrors('template');
         $this->post($this->url('communication/templates'), ['name' => 'Eid holidays', 'body_ur' => 'عید کی چھٹیاں'])->assertSessionHasNoErrors();

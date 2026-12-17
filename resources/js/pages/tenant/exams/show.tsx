@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { BarChart3, CalendarDays, Lock, LockOpen, NotebookPen, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { BarChart3, CalendarDays, Lock, LockOpen, MessageSquareText, NotebookPen, Pencil, Plus, Printer, Send, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -19,7 +19,9 @@ import { cn } from '@/lib/utils';
 import { dateRange, ExamForm, type ExamRow } from './index';
 
 type Paper = { id: number; class_id: number; class: string | null; subject_id: number; subject: string | null; optional: boolean; date: string | null; start_time: string | null; end_time: string | null; total_marks: number; pass_marks: number | null; room: string | null; entered: number; students: number; can_enter: boolean };
+type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number };
 type Props = {
+    resultSms: ResultSms | null;
     exam: ExamRow & { session: string | null };
     classes: { id: number; name: string }[];
     subjects: { id: number; name: string; code: string | null }[];
@@ -71,7 +73,7 @@ function PaperForm({ paper, exam, url, classes, subjects, passPercentage, onClos
     );
 }
 
-export default function ExamShow({ exam, classes, subjects, papers, passPercentage, types, can }: Props) {
+export default function ExamShow({ exam, classes, subjects, papers, passPercentage, types, can, resultSms }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, `exams/${exam.id}`);
     useBreadcrumbs([{ title: 'Exams', href: tenantUrl(slug, 'exams') }, { title: exam.name }]);
@@ -101,7 +103,7 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
     const togglePublish = async () => {
         if (published) {
             if (await confirm({ title: 'Unpublish results?', description: 'Marks become editable again and report cards show as provisional.', confirmText: 'Unpublish' })) router.post(`${base}/unpublish`, {}, { preserveScroll: true });
-        } else if (await confirm({ title: 'Publish results?', description: 'Marks are locked and report cards become final. Calculate results first so they include the latest marks.', confirmText: 'Publish' })) router.post(`${base}/publish`, {}, { preserveScroll: true });
+        } else if (await confirm({ title: 'Publish results?', description: `Marks are locked and report cards become final. Calculate results first so they include the latest marks.${resultSms?.enabled ? ` Parents get each child's result by SMS ${resultSms.delay ? `${resultSms.delay} minutes later (unpublish before then to stop it)` : 'straight away'}.` : ''}`, confirmText: 'Publish' })) router.post(`${base}/publish`, {}, { preserveScroll: true });
     };
 
     return (
@@ -122,6 +124,7 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                     </div>
                 </div>
                 {published && <Alert><Lock /><AlertDescription>Results are published, so marks are locked. Unpublish to correct marks, then calculate and publish again.</AlertDescription></Alert>}
+                {published && resultSms && can.publish && <ResultSmsCard sms={resultSms} url={`${base}/result-sms`} settingsUrl={tenantUrl(slug, 'settings#notifications')} messagesUrl={tenantUrl(slug, 'communication')} />}
                 {papers.length > 0 && <p className="text-small text-muted-foreground">Marks entered: <b className="text-foreground tabular-nums">{totalEntered}</b> of {totalExpected} ({totalExpected ? Math.round((totalEntered * 100) / totalExpected) : 0}%).</p>}
 
                 {can.edit && (
@@ -184,5 +187,36 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/** Where the result SMS to parents stands, with send now / don't send / send again. */
+function ResultSmsCard({ sms, url, settingsUrl, messagesUrl }: { sms: ResultSms; url: string; settingsUrl: string; messagesUrl: string }) {
+    const confirm = useConfirm();
+    const post = (action: 'now' | 'cancel' | 'again') => router.post(url, { action }, { preserveScroll: true });
+    const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const left = sms.students - sms.queued - sms.no_phone;
+    let text: React.ReactNode;
+    let actions: React.ReactNode = null;
+    if (!sms.enabled) {
+        text = sms.sms_on ? <>Parents are not sent results by SMS. Turn on “Result SMS” in <Link href={settingsUrl} className="font-medium underline">Settings → Notifications</Link>.</> : <>SMS is off, so parents are not sent results. Switch on SMS in <Link href={settingsUrl} className="font-medium underline">Settings → Notifications</Link> and set up an SMS phone or gateway in Communication.</>;
+    } else if (sms.due_at) {
+        text = <>Each parent gets their child's result by SMS at <b>{time(sms.due_at)}</b>. It is sent by the server, so you can close the website. Unpublish before then to stop it.</>;
+        actions = <><Button size="sm" onClick={() => post('now')}><Send /> Send now</Button><Button size="sm" variant="outline" onClick={() => post('cancel')}>Don't send</Button></>;
+    } else if (sms.queued > 0) {
+        text = <>Result SMS sent to <b>{sms.queued}</b> {sms.queued === 1 ? 'parent' : 'parents'}{sms.last_at ? ` (${formatDate(sms.last_at)})` : ''}: {sms.delivered} sent, {sms.failed > 0 ? <span className="text-destructive">{sms.failed} failed</span> : '0 failed'}{sms.no_phone > 0 ? `, ${sms.no_phone} without a mobile number` : ''}. <Link href={messagesUrl} className="font-medium underline">See messages</Link></>;
+        actions = <>
+            {left > 0 && <Button size="sm" onClick={() => post('now')}><Send /> Send to {left} more</Button>}
+            <Button size="sm" variant="outline" onClick={async () => { if (await confirm({ title: 'Send the result to every parent again?', description: 'Use this after correcting marks. Every parent gets a new SMS with the corrected result.', confirmText: 'Send again' })) post('again'); }}>Send again to everyone</Button>
+        </>;
+    } else {
+        text = <>Result SMS was not sent to parents.</>;
+        actions = <Button size="sm" onClick={() => post('now')}><Send /> Send result SMS now</Button>;
+    }
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+            <p className="flex min-w-0 flex-1 items-start gap-2 text-small"><MessageSquareText className="mt-0.5 size-4 shrink-0 text-primary" /><span>{text}</span></p>
+            {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
     );
 }

@@ -12,6 +12,7 @@ use App\Models\Academics\Subject;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
 use App\Models\Exams\ExamPaper;
+use App\Modules\Communication\ResultMessages;
 use App\Modules\Exams\ExamService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -97,6 +98,7 @@ class ExamController extends Controller
                 'can_enter' => $enterable === null || $enterable->contains($p->id),
             ]),
             'passPercentage' => $this->exams->grading()['pass_percentage'],
+            'resultSms' => $request->user()->hasPermission('results.publish') ? app(ResultMessages::class)->status($exam) : null,
             'types' => Exam::TYPES,
             'can' => $this->can($request),
         ]);
@@ -169,7 +171,34 @@ class ExamController extends Controller
     {
         $this->exams->publish($exam, $request->user());
 
-        return $this->respondDone($request, 'Results published. Marks are now locked, and report cards show as final.', ['published_at' => $exam->fresh()->published_at?->toIso8601String()]);
+        $exam->refresh();
+        $msg = 'Results published. Marks are now locked, and report cards show as final.';
+        if ($exam->results_sms_at) {
+            $mins = (int) round(now()->diffInMinutes($exam->results_sms_at, true));
+            $msg .= $mins < 1 ? ' Parents are being sent each child\'s result by SMS.' : " Parents get each child's result by SMS in {$mins} minutes; unpublish before then to stop it.";
+        }
+
+        return $this->respondDone($request, $msg, ['published_at' => $exam->published_at?->toIso8601String(), 'results_sms_at' => $exam->results_sms_at?->toIso8601String()]);
+    }
+
+    /** Result SMS to parents: send now, don't send, or send everyone again (after a correction). */
+    public function resultSms(Request $request, Exam $exam, ResultMessages $sms): RedirectResponse|JsonResponse
+    {
+        $action = $request->validate(['action' => ['required', Rule::in(['now', 'cancel', 'again'])]])['action'];
+        if ($action === 'cancel') {
+            $sms->cancel($exam);
+
+            return $this->respondDone($request, 'Result SMS will not be sent. You can still send it from here later.');
+        }
+        if (! $exam->published_at) {
+            throw ValidationException::withMessages(['exam' => 'Publish the results first.']);
+        }
+        if (! $sms->enabled()) {
+            throw ValidationException::withMessages(['exam' => 'Result SMS is off. Switch on SMS and result SMS in Settings → Notifications, and set up an SMS gateway in Communication.']);
+        }
+        $n = $sms->send($exam, $request->user(), $action === 'again');
+
+        return $this->respondDone($request, $n === 0 ? 'Every parent with a mobile number has already been sent this result.' : "Result SMS queued for {$n} ".str('parent')->plural($n).'.');
     }
 
     public function unpublish(Request $request, Exam $exam): RedirectResponse|JsonResponse

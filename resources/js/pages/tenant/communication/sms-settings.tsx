@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CheckCircle2, Copy, Pencil, Plus, Send, Smartphone, Trash2, Webhook } from 'lucide-react';
+import { CheckCircle2, Copy, Loader2, Pencil, Plus, Send, Smartphone, Trash2, Webhook } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -13,18 +13,40 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/format';
+import { getJson, sendJson, type HttpError } from '@/lib/http';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean };
-type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean };
+type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; can_wake?: boolean };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
 
 /** The school's own phone: status, SIM choice, daily limit, pause and remove. */
-function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
+function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: boolean }) {
     const confirm = useConfirm();
+    // Wake-up test: send a wake-up, then watch for the phone to check in (up to 60 s).
+    const [test, setTest] = useState<{ state: 'waiting' | 'ok' | 'none' | 'error'; text: string } | null>(null);
+    const wakeTest = async () => {
+        setTest({ state: 'waiting', text: 'Wake-up sent. Waiting for the phone to answer…' });
+        try {
+            const { sent_at } = await sendJson<{ sent_at: string }>(`${base}/${ph.id}/wake-test`, 'POST', {});
+            const start = Date.parse(sent_at);
+            for (let i = 0; i < 20; i++) {
+                await new Promise((r) => setTimeout(r, 3000));
+                const r = await getJson<{ last_seen_at: string | null }>(`${base}/${ph.id}/seen`);
+                if (r.last_seen_at && Date.parse(r.last_seen_at) >= start - 1000) {
+                    setTest({ state: 'ok', text: `The phone woke up and answered in ${Math.max(1, Math.round((Date.parse(r.last_seen_at) - start) / 1000))} seconds. SMS will go out even while it sleeps.` });
+                    return;
+                }
+            }
+            setTest({ state: 'none', text: 'No answer in 60 seconds. The phone\'s battery saver is blocking the app. On the phone, open TaleemERP SMS and do every step under “Keep this phone ready”, then test again.' });
+        } catch (e) {
+            setTest({ state: 'error', text: (e as HttpError).message });
+        }
+    };
     const put = (data: Record<string, string | number | boolean | null>) => router.put(`${base}/${ph.id}`, data, { preserveScroll: true });
     return (
         <div className="rounded-md border p-3">
@@ -35,9 +57,14 @@ function PhoneCard({ ph, base }: { ph: Phone; base: string }) {
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>
                     <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
+                    {!ph.paused && (
+                        <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
+                    )}
+                    {test && <p role="status" className={cn('mt-1.5 rounded-md px-2.5 py-1.5 text-xs', test.state === 'ok' ? 'bg-emerald-50 text-emerald-800' : test.state === 'waiting' ? 'bg-muted text-muted-foreground' : 'bg-amber-50 text-amber-900')}>{test.state === 'waiting' && <Loader2 className="mr-1 inline size-3 animate-spin" />}{test.text}</p>}
                     {ph.sms_allowed === false && <p className="mt-1 text-xs font-medium text-destructive">SMS permission is off on this phone, so nothing can be sent. Open the TaleemERP SMS app on the phone — it shows how to allow it.</p>}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                    {!ph.paused && <Button size="sm" variant="outline" disabled={test?.state === 'waiting'} onClick={() => void wakeTest()} title="Check that the phone wakes up for SMS while it sleeps">Test wake-up</Button>}
                     <Button size="sm" variant="outline" onClick={() => put({ paused: !ph.paused })}>{ph.paused ? 'Resume' : 'Pause'}</Button>
                     <Button size="icon" variant="ghost" aria-label="Remove phone" onClick={async () => { if (await confirm({ title: `Remove ${ph.name}?`, description: 'It stops sending for this school. You can connect it again with a new code.', tone: 'danger', confirmText: 'Remove' })) router.delete(`${base}/${ph.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
                 </div>
@@ -150,7 +177,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
                         {p.driver === 'taleem_phone' && (
                             <div className="mt-3 space-y-2">
                                 {p.waiting > 0 && <p className="text-small">{p.waiting} SMS waiting for the phone.</p>}
-                                {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} />)}
+                                {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} canWake={!!p.can_wake} />)}
                             </div>
                         )}
                         {p.driver !== 'taleem_phone' && <div className="mt-3 rounded-md bg-muted/40 p-2.5 text-xs">

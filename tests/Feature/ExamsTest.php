@@ -8,6 +8,8 @@ use App\Models\Academics\ClassSubject;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
+use App\Models\Communication\Message;
+use App\Models\Communication\MessageProvider;
 use App\Models\Employee;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
@@ -16,12 +18,15 @@ use App\Models\Exams\ExamResult;
 use App\Models\Exams\QuestionPaper;
 use App\Models\Institution;
 use App\Models\Plan;
+use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
 use App\Models\User;
+use App\Modules\Communication\ResultMessages;
 use App\Modules\Exams\ExamService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -88,6 +93,58 @@ class ExamsTest extends TestCase
         $this->post($this->url("exams/{$this->exam->id}/results/calculate"), ['class_id' => $this->class->id])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(4, $this->inTenant(fn () => ExamResult::query()->where('exam_id', $this->exam->id)->where('class_id', $this->class->id)->count()));
         $this->postJson($this->url("exams/{$this->exam->id}/results/calculate"), ['class_id' => $this->class->id])->assertOk()->assertJsonPath('students', 4);
+    }
+
+    public function test_result_sms_goes_to_each_parent_after_publishing(): void
+    {
+        Http::fake(['sms.example.pk/*' => Http::response(['status' => 'OK', 'id' => 'r-1'])]);
+        $this->post($this->url('communication/providers'), ['driver' => 'http', 'name' => 'PK SMS', 'url' => 'https://sms.example.pk/api/send', 'method' => 'GET', 'body_format' => 'form',
+            'params' => "to={to}\nmsg={message}", 'phone_format' => 'intl', 'success_contains' => 'OK'])->assertSessionHasNoErrors();
+        $this->inTenant(fn () => MessageProvider::query()->update(['is_active' => true]));
+        $this->put($this->url('settings/notifications'), ['sms_enabled' => true, 'whatsapp_enabled' => false, 'fee_reminders' => false, 'fee_reminder_day' => 10, 'sms_language' => 'en', 'result_sms' => true, 'result_sms_delay' => 30])->assertSessionHasNoErrors();
+        // Ahmed and Bilal are brothers: the same father's phone.
+        $this->inTenant(fn () => Guardian::query()->where('name', 'Father Bilal')->update(['phone' => '+923001110055']));
+
+        $this->enter('ENG', ['Ahmed' => 90, 'Bilal' => 60, 'Fatima' => 75, 'Hira' => 10])->assertOk();
+        $this->enter('MATH', ['Ahmed' => 40, 'Bilal' => 30, 'Fatima' => 35, 'Hira' => 25])->assertOk();
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
+        $due = $this->exam->fresh()->results_sms_at;
+        $this->assertNotNull($due);
+        $this->assertEqualsWithDelta(30, now()->diffInMinutes($due), 1);
+        $this->get($this->url("exams/{$this->exam->id}"))->assertInertia(fn (Assert $p) => $p->where('resultSms.due_at', fn ($v) => $v !== null)->where('resultSms.students', 4));
+
+        // Not before it is due; nobody needs the website open, the scheduler sends it.
+        $this->assertSame(0, ResultMessages::sendDue());
+        $this->travel(31)->minutes();
+        $this->assertSame(4, ResultMessages::sendDue());
+        $msgs = $this->inTenant(fn () => Message::query()->get()->keyBy('student_id'));
+        $this->assertCount(4, $msgs); // one per child, brothers included
+        $this->assertSame($msgs[$this->students['Ahmed']]->to, $msgs[$this->students['Bilal']]->to);
+        $this->assertStringContainsString('Congratulations! Ahmed', $msgs[$this->students['Ahmed']]->body);
+        $this->assertStringContainsString('position 1st', $msgs[$this->students['Ahmed']]->body);
+        $this->assertStringContainsString('130/150 marks (86.67%)', $msgs[$this->students['Ahmed']]->body);
+        $this->assertStringContainsString('Hira', $msgs[$this->students['Hira']]->body);
+        $this->assertStringContainsString('did not pass First term', $msgs[$this->students['Hira']]->body);
+        $this->assertStringContainsString('Weak in: English', $msgs[$this->students['Hira']]->body);
+
+        // Never twice; "send again" after a correction sends to everyone.
+        $this->assertSame(0, ResultMessages::sendDue());
+        $this->post($this->url("exams/{$this->exam->id}/result-sms"), ['action' => 'now'])->assertSessionHasNoErrors();
+        $this->assertSame(4, $this->inTenant(fn () => Message::query()->count()));
+        $this->post($this->url("exams/{$this->exam->id}/result-sms"), ['action' => 'again'])->assertSessionHasNoErrors();
+        $this->assertSame(8, $this->inTenant(fn () => Message::query()->count()));
+
+        // Unpublishing before it is due stops it.
+        $this->post($this->url("exams/{$this->exam->id}/unpublish"))->assertSessionHasNoErrors();
+        $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
+        $this->assertNotNull($this->exam->fresh()->results_sms_at);
+        $this->post($this->url("exams/{$this->exam->id}/unpublish"))->assertSessionHasNoErrors();
+        $this->assertNull($this->exam->fresh()->results_sms_at);
+        // Switched off in settings: publishing plans nothing.
+        $this->put($this->url('settings/notifications'), ['sms_enabled' => true, 'whatsapp_enabled' => false, 'fee_reminders' => false, 'fee_reminder_day' => 10, 'sms_language' => 'en', 'result_sms' => false])->assertSessionHasNoErrors();
+        $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
+        $this->assertNull($this->exam->fresh()->results_sms_at);
     }
 
     private function url(string $p): string

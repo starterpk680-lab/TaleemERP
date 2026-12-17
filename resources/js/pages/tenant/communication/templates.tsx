@@ -25,6 +25,7 @@ function TemplateForm({ t, url, placeholders, onClose }: { t: T | null; url: str
                     <FormField label="English" htmlFor="tp_en" error={form.errors.body_en}><Textarea id="tp_en" className="min-h-24" value={form.data.body_en} onChange={(e) => form.setData('body_en', e.target.value)} /></FormField>
                     <FormField label="Urdu" htmlFor="tp_ur" error={form.errors.body_ur}><Textarea id="tp_ur" dir="rtl" lang="ur" className="min-h-24 font-urdu text-base" value={form.data.body_ur} onChange={(e) => form.setData('body_ur', e.target.value)} /></FormField>
                     <p className="text-xs text-muted-foreground">Placeholders: {placeholders.join(' ')}</p>
+                    {t?.key?.startsWith('result_') && <p className="text-xs text-muted-foreground">Sent after results are published, one SMS per student. {'{position}'} is like “1st”; {'{failed_list}'} lists subjects not passed; {'{subject_marks}'} lists every subject's marks (makes the SMS longer).</p>}
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>Save</Button></DialogFooter>
                 </form>
             </DialogContent>
@@ -32,7 +33,7 @@ function TemplateForm({ t, url, placeholders, onClose }: { t: T | null; url: str
     );
 }
 
-export default function Templates({ templates, placeholders }: { templates: T[]; placeholders: string[] }) {
+export default function Templates({ templates, placeholders, resultPlaceholders }: { templates: T[]; placeholders: string[]; resultPlaceholders: string[] }) {
     useBreadcrumbs([{ title: 'Message templates' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'communication/templates');
@@ -60,7 +61,7 @@ export default function Templates({ templates, placeholders }: { templates: T[];
                     ))}
                 </div>
             </div>
-            {editing && <TemplateForm t={editing === 'new' ? null : editing} url={url} placeholders={placeholders} onClose={() => setEditing(null)} />}
+            {editing && <TemplateForm t={editing === 'new' ? null : editing} url={url} placeholders={editing !== 'new' && editing.key?.startsWith('result_') ? resultPlaceholders : placeholders} onClose={() => setEditing(null)} />}
         </>
     );
 }

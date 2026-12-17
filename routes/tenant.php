@@ -352,6 +352,7 @@ Route::middleware('tenant')->group(function () {
                 Route::get('/{exam}/date-sheet', [ExamController::class, 'dateSheet'])->middleware($any)->whereNumber('exam')->name('date-sheet');
                 Route::post('/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:results.publish')->whereNumber('exam')->name('publish');
                 Route::post('/{exam}/unpublish', [ExamController::class, 'unpublish'])->middleware('permission:results.publish')->whereNumber('exam')->name('unpublish');
+                Route::post('/{exam}/result-sms', [ExamController::class, 'resultSms'])->middleware(['permission:results.publish', 'throttle:10,1'])->whereNumber('exam')->name('result-sms');
 
                 Route::get('/{exam}/papers/{paper}/marks', [MarksController::class, 'sheet'])->middleware('permission:marks.enter|marks.enter_all')->whereNumber(['exam', 'paper'])->name('marks');
                 Route::post('/{exam}/papers/{paper}/marks', [MarksController::class, 'save'])->middleware(['permission:marks.enter|marks.enter_all', 'throttle:120,1'])->whereNumber(['exam', 'paper'])->name('marks.save');
@@ -436,6 +437,8 @@ Route::middleware('tenant')->group(function () {
                 Route::post('/providers/{provider}/webhooks', [SmsSettingsController::class, 'registerWebhooks'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.webhooks');
                 Route::post('/providers/{provider}/pair', [SmsSettingsController::class, 'pairCode'])->middleware(['permission:providers.edit', 'throttle:10,1'])->whereNumber('provider')->name('providers.pair');
                 Route::put('/sms-phones/{phone}', [SmsSettingsController::class, 'updatePhone'])->middleware('permission:providers.edit')->whereNumber('phone')->name('sms-phones.update');
+                Route::post('/sms-phones/{phone}/wake-test', [SmsSettingsController::class, 'wakeTest'])->middleware(['permission:providers.edit', 'throttle:6,1'])->whereNumber('phone')->name('sms-phones.wake-test');
+                Route::get('/sms-phones/{phone}/seen', [SmsSettingsController::class, 'phoneSeen'])->middleware('permission:providers.edit')->whereNumber('phone')->name('sms-phones.seen');
                 Route::delete('/sms-phones/{phone}', [SmsSettingsController::class, 'removePhone'])->middleware('permission:providers.edit')->whereNumber('phone')->name('sms-phones.destroy');
                 Route::delete('/providers/{provider}', [SmsSettingsController::class, 'destroy'])->middleware('permission:providers.edit')->whereNumber('provider')->name('providers.destroy');
             });
