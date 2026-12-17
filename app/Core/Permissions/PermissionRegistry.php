@@ -129,6 +129,7 @@ class PermissionRegistry
                 'marks.enter_all' => 'Enter marks (all subjects)',
                 'results.calculate' => 'Calculate results',
                 'results.publish' => 'Publish results',
+                'results.correct' => 'Correct marks after results are published, and unpublish',
                 'report_cards.print' => 'Print report cards',
                 ...self::crud('question_papers', 'question papers'),
                 ...self::crud('question_bank', 'question bank questions'),

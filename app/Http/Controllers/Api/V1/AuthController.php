@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\LoginGuard;
 use App\Core\Auth\TenantLoginResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
@@ -55,10 +56,15 @@ class AuthController extends Controller
 
         $key = Str::transliterate('api:'.$school->id.'|'.Str::lower(trim($data['login'])).'|'.$request->ip());
         $this->guardAttempts($request, $key);
+        LoginGuard::check($data['login'], $request->ip());
 
         $user = $resolver->find($school, $data['login']);
+        if ($user === null) {
+            LoginGuard::fakeCheck($data['password']); // same time as a wrong password
+        }
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
+            LoginGuard::failed($data['login'], $request->ip());
             event(new Failed('sanctum', $user, ['login' => $data['login']]));
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
@@ -67,6 +73,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
         }
         RateLimiter::clear($key);
+        LoginGuard::succeeded($data['login']);
 
         return $this->signedIn($request, $user, $school, $data);
     }
@@ -76,10 +83,16 @@ class AuthController extends Controller
     {
         $key = Str::transliterate('api:any|'.Str::lower(trim($data['login'])).'|'.$request->ip());
         $this->guardAttempts($request, $key);
+        LoginGuard::check($data['login'], $request->ip());
 
-        $matches = array_values(array_filter($resolver->findEverywhere($data['login']), fn (User $u) => Hash::check($data['password'], $u->password)));
+        $found = $resolver->findEverywhere($data['login']);
+        if ($found === []) {
+            LoginGuard::fakeCheck($data['password']); // same time as a wrong password
+        }
+        $matches = array_values(array_filter($found, fn (User $u) => Hash::check($data['password'], $u->password)));
         if ($matches === []) {
             RateLimiter::hit($key, 60);
+            LoginGuard::failed($data['login'], $request->ip());
             event(new Failed('sanctum', null, ['login' => $data['login']]));
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
@@ -89,6 +102,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
         }
         RateLimiter::clear($key);
+        LoginGuard::succeeded($data['login']);
         if (count($active) > 1) {
             $schools = Institution::query()->whereIn('id', array_map(fn (User $u) => $u->institution_id, $active))->get()->keyBy('id');
 

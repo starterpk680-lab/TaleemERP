@@ -68,7 +68,8 @@ class ResultMessages
             return 0;
         }
         $instId = $this->tenant->id(); // read now: a queued job run in-line may reset the tenant afterwards
-        $done = $again ? collect() : DB::table('exam_result_sms')->where('exam_id', $exam->id)->pluck('student_id')->flip();
+        $done = $again ? collect() : DB::table('exam_result_sms')->where('exam_id', $exam->id)->whereIn('outcome', ['queued', 'no_phone'])->pluck('student_id')->flip();
+        $corrected = DB::table('exam_result_sms')->where('exam_id', $exam->id)->where('outcome', 'changed')->pluck('student_id')->flip();
         $results = ExamResult::query()->where('exam_id', $exam->id)->with('schoolClass:id,name', 'section:id,name')->get()
             ->reject(fn ($r) => isset($done[$r->student_id]));
         if ($results->isEmpty()) {
@@ -93,7 +94,7 @@ class ResultMessages
             }
             $key = self::templateFor($r);
             $rows[] = ['to' => $to, 'name' => $g?->name ?? $s->name, 'type' => $g ? 'guardian' : 'student', 'id' => $g?->id ?? $s->id, 'student_id' => $s->id,
-                'body' => MessagingService::render($templates[$key] ?? $templates['result_published'], self::vars($r, $s, $g?->name, $exam, $school))];
+                'body' => (isset($corrected[$s->id]) ? 'Corrected result: ' : '').MessagingService::render($templates[$key] ?? $templates['result_published'], self::vars($r, $s, $g?->name, $exam, $school))];
         }
         $now = now();
         $batchId = null;
@@ -130,7 +131,8 @@ class ResultMessages
             'enabled' => $this->enabled(),
             'sms_on' => app(AutoMessages::class)->enabled(),
             'due_at' => $exam->results_sms_at?->toIso8601String(),
-            'queued' => (clone $sent)->where('outcome', 'queued')->count(),
+            'queued' => (clone $sent)->whereIn('outcome', ['queued', 'changed'])->count(),
+            'changed' => (clone $sent)->where('outcome', 'changed')->count(),
             'no_phone' => (clone $sent)->where('outcome', 'no_phone')->count(),
             'last_at' => (clone $sent)->max('queued_at'),
             'delivered' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->whereIn('status', ['sent', 'delivered'])->count(),

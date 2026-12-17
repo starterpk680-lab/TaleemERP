@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Core\Auth\LoginGuard;
 use App\Models\User;
 use Closure;
 use Illuminate\Auth\Events\Failed;
@@ -49,10 +50,15 @@ class LoginRequest extends FormRequest
         $this->ensureIsNotRateLimited($key);
 
         $login = trim((string) $this->input('login'));
+        LoginGuard::check($login, $this->ip());
         $user = $finder($login);
+        if ($user === null) {
+            LoginGuard::fakeCheck((string) $this->input('password')); // same time as a wrong password
+        }
 
         if ($user === null || ! Hash::check((string) $this->input('password'), $user->password)) {
             RateLimiter::hit($key, 60);
+            LoginGuard::failed($login, $this->ip());
             event(new Failed('web', $user, ['login' => $login]));
 
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
@@ -72,6 +78,7 @@ class LoginRequest extends FormRequest
 
         Auth::guard('web')->login($user, $this->boolean('remember'));
         RateLimiter::clear($key);
+        LoginGuard::succeeded($login);
 
         return $user;
     }

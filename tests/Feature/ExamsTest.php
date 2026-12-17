@@ -8,6 +8,7 @@ use App\Models\Academics\ClassSubject;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
 use App\Models\Academics\Subject;
+use App\Models\AuditLog;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
 use App\Models\Employee;
@@ -26,6 +27,7 @@ use App\Modules\Communication\ResultMessages;
 use App\Modules\Exams\ExamService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -145,6 +147,40 @@ class ExamsTest extends TestCase
         $this->put($this->url('settings/notifications'), ['sms_enabled' => true, 'whatsapp_enabled' => false, 'fee_reminders' => false, 'fee_reminder_day' => 10, 'sms_language' => 'en', 'result_sms' => false])->assertSessionHasNoErrors();
         $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
         $this->assertNull($this->exam->fresh()->results_sms_at);
+    }
+
+    public function test_principal_corrects_published_marks_with_a_reason(): void
+    {
+        $this->enter('ENG', ['Ahmed' => 70, 'Bilal' => 50, 'Fatima' => 90, 'Hira' => 30])->assertOk();
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
+        // Pretend the result SMS already went to Hira's parents.
+        $this->inTenant(fn () => DB::table('exam_result_sms')->insert(['institution_id' => $this->school->id, 'exam_id' => $this->exam->id, 'student_id' => $this->students['Hira'], 'outcome' => 'queued', 'queued_at' => now()]));
+        $url = $this->url("exams/{$this->exam->id}/papers/{$this->paper('ENG')->id}/marks");
+        $hira = fn ($m) => ['entries' => [['student_id' => $this->students['Hira'], 'marks' => $m]]];
+
+        // The exam controller enters marks normally, but not after publishing, and cannot unpublish.
+        $controller = $this->makeStaff($this->school, 'exam_controller');
+        $this->actingAs($controller)->postJson($url, $hira(45) + ['reason' => 'Totalling mistake'])->assertStatus(422)->assertJsonValidationErrors('marks');
+        $this->actingAs($controller)->post($this->url("exams/{$this->exam->id}/unpublish"))->assertForbidden();
+
+        // The principal corrects, but only with a reason.
+        $principal = $this->makeStaff($this->school, 'principal');
+        $this->actingAs($principal)->get($url)->assertInertia(fn (Assert $p) => $p->where('exam.can_correct', true));
+        $this->actingAs($principal)->postJson($url, $hira(45))->assertStatus(422)->assertJsonValidationErrors('reason');
+        $before = $this->res('Hira')->obtained;
+        $this->actingAs($principal)->postJson($url, $hira(45) + ['reason' => 'Totalling mistake on page 2'])->assertOk();
+        $this->assertTrue($this->exam->fresh()->isPublished()); // never unpublished
+        $this->assertSame(45.0, (float) $this->res('Hira')->subjects[0]['obtained'] ?? null);
+        $this->assertNotEquals($before, $this->res('Hira')->obtained); // recalculated at once
+        $log = AuditLog::query()->withoutGlobalScopes()->where('action', 'results.corrected')->latest('id')->first();
+        $this->assertNotNull($log);
+        $this->assertStringContainsString('Hira: 30 → 45', $log->description);
+        $this->assertStringContainsString('Totalling mistake on page 2', $log->description);
+        $this->assertSame('changed', DB::table('exam_result_sms')->where('student_id', $this->students['Hira'])->value('outcome'));
+        $this->actingAs($principal)->get($this->url("exams/{$this->exam->id}"))->assertInertia(fn (Assert $p) => $p->where('resultSms.changed', 1)->where('can.correct', true));
+        // The principal may unpublish.
+        $this->actingAs($principal)->post($this->url("exams/{$this->exam->id}/unpublish"))->assertSessionHasNoErrors();
     }
 
     private function url(string $p): string
@@ -363,7 +399,8 @@ class ExamsTest extends TestCase
         $this->post($this->url("exams/{$this->exam->id}/publish"))->assertSessionHasNoErrors();
         $this->assertNotNull($this->exam->fresh()->published_at);
 
-        $this->enter('ENG', ['Ahmed' => 10])->assertStatus(422)->assertJsonValidationErrors('marks');
+        // Locked for teachers; the owner (like the principal) may correct, but only with a reason.
+        $this->enter('ENG', ['Ahmed' => 10])->assertStatus(422)->assertJsonValidationErrors('reason');
         $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasErrors('exam');
         $this->delete($this->url("exams/{$this->exam->id}"))->assertSessionHasErrors('exam');
 

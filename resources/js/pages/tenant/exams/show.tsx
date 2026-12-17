@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { dateRange, ExamForm, type ExamRow } from './index';
 
 type Paper = { id: number; class_id: number; class: string | null; subject_id: number; subject: string | null; optional: boolean; date: string | null; start_time: string | null; end_time: string | null; total_marks: number; pass_marks: number | null; room: string | null; entered: number; students: number; can_enter: boolean };
-type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number };
+type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; changed?: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number };
 type Props = {
     resultSms: ResultSms | null;
     exam: ExamRow & { session: string | null };
@@ -28,7 +28,7 @@ type Props = {
     papers: Paper[];
     passPercentage: number;
     types: Record<string, string>;
-    can: { create: boolean; edit: boolean; delete: boolean; calculate: boolean; publish: boolean; print: boolean; enter: boolean; enter_all: boolean };
+    can: { create: boolean; edit: boolean; delete: boolean; calculate: boolean; publish: boolean; correct?: boolean; print: boolean; enter: boolean; enter_all: boolean };
 };
 
 const num = (v: number | null) => (v === null ? '' : String(Number(v)));
@@ -118,12 +118,12 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                     <div className="flex flex-wrap gap-2">
                         {papers.length > 0 && <Button variant="outline" asChild><a href={`${base}/date-sheet`} target="_blank" rel="noopener"><Printer /> Date sheet</a></Button>}
                         {(can.calculate || can.publish || can.print || can.enter) && papers.length > 0 && <Button variant="outline" asChild><Link href={`${base}/results`}><BarChart3 /> Results</Link></Button>}
-                        {can.publish && <Button variant={published ? 'outline' : 'default'} onClick={togglePublish}>{published ? <><LockOpen /> Unpublish</> : <><Lock /> Publish results</>}</Button>}
+                        {(published ? can.correct : can.publish) && <Button variant={published ? 'outline' : 'default'} onClick={togglePublish}>{published ? <><LockOpen /> Unpublish</> : <><Lock /> Publish results</>}</Button>}
                         {can.edit && <Button variant="outline" size="icon" aria-label="Edit exam" onClick={() => setEditingExam(true)}><Pencil /></Button>}
                         {can.delete && !published && <Button variant="outline" size="icon" aria-label="Delete exam" onClick={deleteExam}><Trash2 /></Button>}
                     </div>
                 </div>
-                {published && <Alert><Lock /><AlertDescription>Results are published, so marks are locked. Unpublish to correct marks, then calculate and publish again.</AlertDescription></Alert>}
+                {published && <Alert><Lock /><AlertDescription>{can.correct ? 'Results are published, so marks are locked for teachers. As principal you can still correct marks: open a subject, change the marks and give a reason. The result is recalculated at once and the change is kept in the audit log.' : 'Results are published, so marks are locked. Only the principal can correct them now.'}</AlertDescription></Alert>}
                 {published && resultSms && can.publish && <ResultSmsCard sms={resultSms} url={`${base}/result-sms`} settingsUrl={tenantUrl(slug, 'settings#notifications')} messagesUrl={tenantUrl(slug, 'communication')} />}
                 {papers.length > 0 && <p className="text-small text-muted-foreground">Marks entered: <b className="text-foreground tabular-nums">{totalEntered}</b> of {totalExpected} ({totalExpected ? Math.round((totalEntered * 100) / totalExpected) : 0}%).</p>}
 
@@ -205,7 +205,9 @@ function ResultSmsCard({ sms, url, settingsUrl, messagesUrl }: { sms: ResultSms;
         actions = <><Button size="sm" onClick={() => post('now')}><Send /> Send now</Button><Button size="sm" variant="outline" onClick={() => post('cancel')}>Don't send</Button></>;
     } else if (sms.queued > 0) {
         text = <>Result SMS sent to <b>{sms.queued}</b> {sms.queued === 1 ? 'parent' : 'parents'}{sms.last_at ? ` (${formatDate(sms.last_at)})` : ''}: {sms.delivered} sent, {sms.failed > 0 ? <span className="text-destructive">{sms.failed} failed</span> : '0 failed'}{sms.no_phone > 0 ? `, ${sms.no_phone} without a mobile number` : ''}. <Link href={messagesUrl} className="font-medium underline">See messages</Link></>;
+        if (sms.changed) text = <>{text} <b className="text-amber-700">The result of {sms.changed} {sms.changed === 1 ? 'student was' : 'students were'} corrected after the SMS.</b></>;
         actions = <>
+            {!!sms.changed && <Button size="sm" onClick={() => post('now')}><Send /> Send corrected result to {sms.changed} {sms.changed === 1 ? 'parent' : 'parents'}</Button>}
             {left > 0 && <Button size="sm" onClick={() => post('now')}><Send /> Send to {left} more</Button>}
             <Button size="sm" variant="outline" onClick={async () => { if (await confirm({ title: 'Send the result to every parent again?', description: 'Use this after correcting marks. Every parent gets a new SMS with the corrected result.', confirmText: 'Send again' })) post('again'); }}>Send again to everyone</Button>
         </>;

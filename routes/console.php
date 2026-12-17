@@ -152,6 +152,15 @@ Schedule::call(fn () => app(PushService::class)->flush())
 Schedule::call(fn () => DB::table('cache')->where('expiration', '<', time())->delete())
     ->name('prune-remembered-screens')->everyTenMinutes()->withoutOverlapping(10);
 
+// Keep the web server warm: shared hosting stops idle PHP processes, making the next click take seconds.
+Schedule::call(function () {
+    try {
+        Http::timeout(20)->withHeaders(['User-Agent' => 'TaleemERP keep-warm'])->get(rtrim((string) config('app.url'), '/').'/warm');
+    } catch (Throwable) {
+        // the site may be in maintenance or the host may block it; nothing to do
+    }
+})->name('keep-web-warm')->everyTwoMinutes()->withoutOverlapping(2);
+
 // Result SMS to parents, a while after results are published (see Settings → Notifications).
 Schedule::call(fn () => ResultMessages::sendDue())
     ->name('result-sms')

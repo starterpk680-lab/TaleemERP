@@ -31,7 +31,7 @@ class RoleTemplates
                     'attendance.view', 'attendance.mark', 'attendance.mark_all', 'attendance.reports', 'staff_attendance.view', 'staff_attendance.mark',
                     'fees.view', 'fees.reports', 'expenses.view', 'expenses.approve',
                     'employees.view', 'leave.view', 'leave.approve',
-                    ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish', 'report_cards.print', ...$crud('question_papers'), ...$crud('question_bank'), 'question_bank.approve',
+                    ...$crud('exams'), 'marks.enter_all', 'results.calculate', 'results.publish', 'results.correct', 'report_cards.print', ...$crud('question_papers'), ...$crud('question_bank'), 'question_bank.approve',
                     ...$crud('notices'), 'messages.send', 'messages.bulk', 'templates.edit', ...$crud('homework'), 'homework.all', ...$crud('events'), 'certificates.view', 'certificates.create',
                 ],
             ],

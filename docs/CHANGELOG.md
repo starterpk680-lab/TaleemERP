@@ -1,5 +1,11 @@
 # Changelog
 
+## Faster page changes after idle, principal corrections, login hardening (17 Dec 2026)
+
+- **Speed:** shared hosting stops idle PHP processes, so the first click after a quiet spell took 5–8 s. The scheduler now calls `/warm` every 2 minutes (no session, no login), which keeps a process running, the database connection open and, after a restart, compiles the main code into OPcache. Open pages call it the moment the person comes back (mouse, keyboard, touch, returning to the tab) after 2 quiet minutes. Menu links load the page on hover.
+- **Published results:** marks stay locked; the principal (new permission "Correct marks after results are published, and unpublish") corrects them directly with a required reason. The class is recalculated at once, the change goes to the audit log ("Hira: 30 → 45. Reason: …"), and parents already sent the result can be sent the corrected one ("Corrected result: …") from the exam page. Only the principal can unpublish.
+- **Login security:** tested against SQL injection (website, school and app logins), CSRF, XSS, session fixation, open redirect, extra fields, brute force and account guessing. Added: one address may fail 100 times in 15 minutes across all names (stops password spraying); one login may fail 15 times in 15 minutes from all addresses together; unknown logins take as long as wrong passwords (no account guessing by timing); the site answers only to its own domain (forged Host headers cannot change password-reset links); login cookie is HTTPS-only by default on https sites. Automated tests in `LoginSecurityTest`.
+
 ## Result SMS to parents, and "Test wake-up" for the SMS phone (17 Dec 2026)
 
 - After results are published, every parent gets their child's result by SMS: one SMS per child (two children = two SMS), worded by result: **top 3 position**, **passed**, **did not pass** (with the weak subjects). Marks, percentage, grade and position come from the result. Works for every exam type (term, test, monthly, scholarship test...).

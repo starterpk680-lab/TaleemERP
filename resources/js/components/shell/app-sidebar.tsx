@@ -80,7 +80,8 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
                                             tooltip={item.locked ? `${item.title} — not in your plan` : item.title}
                                             className={`h-10 gap-3 rounded-lg text-[0.9rem] transition-colors duration-150 data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm ${item.locked ? 'opacity-55 hover:opacity-90' : ''}`}
                                         >
-                                            <Link href={item.locked ? `${billingUrl}?feature=${item.module}` : item.href} onClick={() => setOpenMobile(false)}>
+                                            {/* Loads the page while the pointer rests on it, so the click feels instant. */}
+                                            <Link href={item.locked ? `${billingUrl}?feature=${item.module}` : item.href} prefetch={!item.locked} onClick={() => setOpenMobile(false)}>
                                                 <item.icon />
                                                 <span>{item.title}</span>
                                                 {item.locked && <Lock className="ml-auto size-3.5! opacity-80" aria-label="Upgrade to unlock" />}
