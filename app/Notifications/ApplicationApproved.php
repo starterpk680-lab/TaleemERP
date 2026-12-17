@@ -37,6 +37,8 @@ class ApplicationApproved extends Notification implements ShouldQueue
             'subject' => "Welcome to {$app} — {$school} is ready",
             'preheader' => 'Choose your password and sign in to your school.',
             'heading' => "Welcome to {$app}!",
+            'subtitle' => "We are glad to have {$school} with us. Let’s get you started.",
+            'section' => 'Your account is ready',
             'lines' => [
                 "Good news: **{$school}** has been approved and your account is ready.".($trialDays ? " Your {$trialDays}-day free trial starts the first time you sign in." : ''),
                 'First, choose your password with the button below.',

@@ -47,6 +47,7 @@ class SubscriptionNotice extends Notification implements ShouldQueue
                 'subject' => "Your {$app} subscription ends on {$date}",
                 'preheader' => 'Renew in a minute to keep everything running.',
                 'heading' => 'Your subscription ends soon',
+                'subtitle' => "It ends on {$date}.",
                 'lines' => ["The subscription for **{$school}** ends on **{$date}**. Renew now so fees, attendance, results and SMS keep running without interruption."],
                 'button' => ['Renew subscription', $url],
             ],

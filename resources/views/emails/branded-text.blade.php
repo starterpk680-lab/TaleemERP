@@ -1,5 +1,5 @@
 {{-- Plain-text version of resources/views/emails/branded.blade.php (sent alongside it: spam filters and some readers prefer it). --}}
-{!! $heading ? $heading."\n\n" : '' !!}{!! $greeting ? $greeting."\n\n" : '' !!}@foreach ($text['lines'] as $line){!! $line !!}
+{!! $heading ? $heading."\n" : '' !!}{!! $subtitle ? $subtitle."\n" : '' !!}{!! $heading || $subtitle ? "\n" : '' !!}{!! $section ? $section."\n\n" : '' !!}{!! $greeting ? $greeting."\n\n" : '' !!}@foreach ($text['lines'] as $line){!! $line !!}
 
 @endforeach
 @foreach ($facts as $label => $value){!! $label !!}: {!! $value !!}

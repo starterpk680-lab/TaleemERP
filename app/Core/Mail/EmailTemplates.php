@@ -37,7 +37,7 @@ class EmailTemplates
         'welcome' => ['name' => 'Welcome — account ready', 'audience' => 'school', 'about' => 'Sent when you approve a school: link to set the password and the school’s sign-in address.'],
         'application_rejected' => ['name' => 'Application not approved', 'audience' => 'school', 'about' => 'Sent when you reject an application, with your reason.'],
         'password_reset' => ['name' => 'Password reset', 'audience' => 'school', 'about' => 'Sent when someone asks for a new password. Always on.', 'required' => true],
-        'verify_email' => ['name' => 'Confirm email address', 'audience' => 'school', 'about' => 'Sent when email verification is required (Settings → Security). Always on.', 'required' => true],
+        'verify_email' => ['name' => 'Confirm email address', 'audience' => 'school', 'about' => 'On: people must confirm their email before using the site (same as Settings → Security). Off: no confirmation is needed.'],
         'payment_approved' => ['name' => 'Payment approved', 'audience' => 'school', 'about' => 'Sent to the school owner when you approve a subscription payment.'],
         'payment_rejected' => ['name' => 'Payment not verified', 'audience' => 'school', 'about' => 'Sent to the school owner when a payment could not be verified.'],
         'subscription_ending' => ['name' => 'Subscription ending soon', 'audience' => 'school', 'about' => 'Reminder before the subscription end date.'],
@@ -48,12 +48,28 @@ class EmailTemplates
         'contact_message' => ['name' => 'Website message (to you)', 'audience' => 'team', 'about' => 'Tells super admins someone used the contact form.'],
     ];
 
+    /** Illustration per email (public/images/email/<name>.png). */
+    public const ART = [
+        'application_received' => 'mail-check', 'welcome' => 'mail-check', 'application_rejected' => 'mail-info',
+        'password_reset' => 'lock', 'verify_email' => 'mail-check',
+        'payment_approved' => 'receipt-check', 'payment_rejected' => 'receipt-alert',
+        'subscription_ending' => 'calendar-alert', 'subscription_ended' => 'calendar-alert', 'subscription_paused' => 'calendar-pause',
+        'new_application_alert' => 'bell', 'payment_submitted' => 'receipt-check', 'contact_message' => 'bell',
+    ];
+
+    /** "Confirm email address" is the same switch as Settings → Security → Require email verification. */
+    private const VERIFY_SETTING = 'auth.require_email_verification';
+
     public function __construct(private PlatformSettings $settings) {}
 
     public function enabled(string $key): bool
     {
         if (self::TEMPLATES[$key]['required'] ?? false) {
             return true;
+        }
+
+        if ($key === 'verify_email') {
+            return (bool) $this->settings->get(self::VERIFY_SETTING);
         }
 
         return (bool) $this->settings->get("emails.{$key}", true);
@@ -63,7 +79,7 @@ class EmailTemplates
     {
         abort_unless(isset(self::TEMPLATES[$key]), 404);
         abort_if((self::TEMPLATES[$key]['required'] ?? false) && ! $on, 422, 'This email cannot be switched off.');
-        $this->settings->set("emails.{$key}", $on);
+        $this->settings->set($key === 'verify_email' ? self::VERIFY_SETTING : "emails.{$key}", $on);
     }
 
     /** Channels for a notification of this kind: none when switched off. @return list<string> */
@@ -76,6 +92,7 @@ class EmailTemplates
     public function make(string $key, array $content): MailMessage
     {
         $content['audience'] ??= self::TEMPLATES[$key]['audience'] ?? 'school';
+        $content['art'] ??= self::ART[$key] ?? null;
         $data = $this->viewData($content);
         $mail = (new MailMessage)->subject($content['subject'])->view(['emails.branded', 'emails.branded-text'], $data);
         $support = $this->brand()['support'];
@@ -90,6 +107,7 @@ class EmailTemplates
     public function html(string $key, array $content): string
     {
         $content['audience'] ??= self::TEMPLATES[$key]['audience'] ?? 'school';
+        $content['art'] ??= self::ART[$key] ?? null;
 
         return view('emails.branded', $this->viewData($content))->render();
     }
@@ -104,6 +122,9 @@ class EmailTemplates
             'subject' => $content['subject'],
             'preheader' => $content['preheader'] ?? '',
             'heading' => $content['heading'] ?? null,
+            'subtitle' => $content['subtitle'] ?? null,
+            'section' => $content['section'] ?? null,
+            'art' => $content['art'] ?? null,
             'greeting' => $content['greeting'] ?? null,
             'lines' => array_map($md, $content['lines'] ?? []),
             'facts' => $content['facts'] ?? [],
@@ -145,7 +166,12 @@ class EmailTemplates
             'on_primary' => self::readableOn($primary),
             'logo' => $logo,
             'icon' => $url.'/apple-touch-icon.png',
+            'tagline' => (string) config('taleem.email_tagline', ''),
             'support' => config('taleem.contact.email') ?: null,
+            'whatsapp' => ($w = preg_replace('/\D/', '', (string) config('taleem.contact.whatsapp'))) ? (str_starts_with($w, '0') ? '92'.substr($w, 1) : $w) : null,
+            // Only links that are set in .env (SOCIAL_*); none are invented.
+            'social' => collect(['Facebook' => 'facebook', 'Instagram' => 'instagram', 'LinkedIn' => 'linkedin', 'YouTube' => 'youtube'])
+                ->map(fn ($k) => config("taleem.social.{$k}"))->filter()->all(),
             'phone' => config('taleem.contact.phone') ?: null,
             'address' => config('taleem.contact.address') ?: null,
         ];
@@ -197,6 +223,7 @@ class EmailTemplates
             'subject' => 'Reset your '.config('app.name').' password',
             'preheader' => "This link works for {$minutes} minutes.",
             'heading' => 'Reset your password',
+            'subtitle' => 'No worries — it only takes a minute.',
             'greeting' => $name ? "Assalam-o-Alaikum {$name}," : 'Assalam-o-Alaikum,',
             'lines' => ['We received a request to reset the password for your account. Click the button below to choose a new one.'],
             'button' => ['Choose a new password', $url],
@@ -212,6 +239,7 @@ class EmailTemplates
             'subject' => 'Confirm your email address',
             'preheader' => 'One click to confirm it is you.',
             'heading' => 'Confirm your email address',
+            'subtitle' => 'One click and you are all set.',
             'greeting' => $name ? "Assalam-o-Alaikum {$name}," : 'Assalam-o-Alaikum,',
             'lines' => ['Please confirm this email address so we can send you important messages about your account.'],
             'button' => ['Confirm my email', $url],
