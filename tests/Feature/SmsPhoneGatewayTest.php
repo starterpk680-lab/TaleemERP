@@ -245,4 +245,36 @@ class SmsPhoneGatewayTest extends TestCase
         $this->assertNull($this->inTenant(fn () => SmsPhone::query()->value('push_token')));
         @unlink($credentials);
     }
+
+    public function test_wake_up_test_shows_whether_the_phone_answers(): void
+    {
+        $token = $this->pairPhone();
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $base = $this->url("communication/sms-phones/{$phone->id}");
+
+        // Firebase not set up on the server: says so plainly.
+        $this->postJson("{$base}/wake-test")->assertStatus(422)->assertJsonPath('errors.phone.0', fn ($m) => str_contains($m, 'not set up on this website'));
+        $this->get($this->url('communication/sms-settings'))->assertInertia(fn ($p) => $p->where('providers.0.can_wake', false)->where('providers.0.phones.0.wake_ready', false));
+
+        $credentials = tempnam(sys_get_temp_dir(), 'fcm');
+        file_put_contents($credentials, '{}');
+        config(['services.fcm.project_id' => 'taleem-test', 'services.fcm.credentials' => $credentials]);
+        Cache::put('fcm:access-token', 'test-access', 60);
+        Http::swap(new Factory);
+        Http::fake(['fcm.googleapis.com/*' => Http::response(['name' => 'projects/taleem-test/messages/1']), '*' => Http::response('', 500)]);
+
+        // The phone has not sent its wake-up address yet.
+        $this->postJson("{$base}/wake-test")->assertStatus(422)->assertJsonPath('errors.phone.0', fn ($m) => str_contains($m, 'not signed up for wake-ups'));
+        $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 80, 'push_token' => 'phone-push-token-9', 'wake_mode' => 'push'])->assertOk();
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subMinutes(10)]));
+
+        $sentAt = $this->postJson("{$base}/wake-test")->assertOk()->json('sent_at');
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'fcm.googleapis.com') && $r['message']['data']['type'] === 'sms_wake');
+        // Before the phone answers, last seen is older than the wake-up; after its check-in it is newer.
+        $this->assertLessThan(strtotime($sentAt), strtotime($this->getJson("{$base}/seen")->json('last_seen_at')));
+        $this->travel(4)->seconds();
+        $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 80])->assertOk();
+        $this->assertGreaterThanOrEqual(strtotime($sentAt), strtotime($this->getJson("{$base}/seen")->json('last_seen_at')));
+        @unlink($credentials);
+    }
 }

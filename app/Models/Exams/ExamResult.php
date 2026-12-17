@@ -3,6 +3,8 @@
 namespace App\Models\Exams;
 
 use App\Core\Tenancy\BelongsToTenant;
+use App\Models\Academics\SchoolClass;
+use App\Models\Academics\Section;
 use App\Models\Students\Student;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,5 +28,15 @@ class ExamResult extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class)->withoutGlobalScope('branch')->withTrashed();
+    }
+
+    public function schoolClass(): BelongsTo
+    {
+        return $this->belongsTo(SchoolClass::class, 'class_id');
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(Section::class);
     }
 }

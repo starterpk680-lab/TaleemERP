@@ -13,6 +13,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Attendance\AttendanceService;
 use App\Modules\Communication\NotificationService;
+use App\Modules\Communication\ResultMessages;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -263,6 +264,8 @@ class ExamService
             throw ValidationException::withMessages(['exam' => 'Calculate the results before publishing them.']);
         }
         $exam->forceFill(['published_at' => now(), 'published_by' => $by->id])->save();
+        // Parents get each child's result by SMS a little later (time to unpublish a mistake); the scheduler sends it.
+        app(ResultMessages::class)->schedule($exam);
         // Tell students and parents with a portal login (in-app only; SMS is sent from Communication if wanted).
         $inst = $this->tenant->require();
         if ($inst->hasModule('portal')) {
@@ -274,7 +277,7 @@ class ExamService
 
     public function unpublish(Exam $exam): void
     {
-        $exam->forceFill(['published_at' => null, 'published_by' => null])->save();
+        $exam->forceFill(['published_at' => null, 'published_by' => null, 'results_sms_at' => null])->save();
     }
 
     /** Subjects of a class this session with their default total marks (for building the date sheet). */

@@ -88,6 +88,8 @@ class InstitutionSettings
                 'fee_reminders' => true,
                 'fee_reminder_day' => 10,     // day of month for automatic SMS reminders (overdue fees only)
                 'sms_language' => 'en',       // en | ur — automatic messages (absence, fee reminders)
+                'result_sms' => true,         // SMS each student's result to parents after publishing
+                'result_sms_delay' => 30,     // minutes after publishing (time to unpublish a mistake)
             ],
         ];
     }
@@ -166,6 +168,8 @@ class InstitutionSettings
                 'fee_reminders' => ['boolean'],
                 'fee_reminder_day' => ['sometimes', 'integer', 'between:1,28'],
                 'sms_language' => ['sometimes', 'in:en,ur'],
+                'result_sms' => ['sometimes', 'boolean'],
+                'result_sms_delay' => ['sometimes', 'integer', 'in:0,15,30,60,120,240'],
             ],
             default => [],
         };

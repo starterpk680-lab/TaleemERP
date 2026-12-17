@@ -21,7 +21,7 @@ class Exam extends Model
 
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'end_date' => 'date', 'published_at' => 'datetime'];
+        return ['start_date' => 'date', 'end_date' => 'date', 'published_at' => 'datetime', 'results_sms_at' => 'datetime'];
     }
 
     public function session(): BelongsTo

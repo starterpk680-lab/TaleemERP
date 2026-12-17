@@ -1,5 +1,12 @@
 # Changelog
 
+## Result SMS to parents, and "Test wake-up" for the SMS phone (17 Dec 2026)
+
+- After results are published, every parent gets their child's result by SMS: one SMS per child (two children = two SMS), worded by result: **top 3 position**, **passed**, **did not pass** (with the weak subjects). Marks, percentage, grade and position come from the result. Works for every exam type (term, test, monthly, scholarship test...).
+- Sent by the server's scheduler a chosen time after publishing (default 30 minutes; Settings → Notifications). Nobody needs to keep the website open. Unpublishing before then stops it; the exam page shows when it goes, with **Send now**, **Don't send**, and afterwards **Send again to everyone** (after a correction). Parents already sent are never sent twice.
+- New editable templates in Communication → Message templates: Result: top position / passed / did not pass, with {exam_name} {obtained} {total} {percentage} {grade} {position} {result} {failed_list} {subject_marks}.
+- SMS settings → each school phone shows whether wake-ups are ready, and **Test wake-up** sends one and shows whether the phone answered (and how fast).
+
 ## Fee increase / decrease for many students (17 Dec 2026)
 
 - Fee structure → **Increase / decrease fees**: change every student's own fee for one fee head by rupees or percent (Rs 2,000 + 1,000 = 3,000; Rs 3,000 + 1,000 = 4,000), in all or chosen classes, with optional rounding.

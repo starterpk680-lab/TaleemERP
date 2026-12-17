@@ -24,7 +24,7 @@ type Settings = {
     attendance: { lock_after_submit: boolean; allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both' };
     chat: { enabled: boolean; parent_scope: 'all' | 'class_teacher'; parents_can_start: boolean; admin_can_read: boolean; quiet_hours: boolean; quiet_from: string; quiet_to: string };
     reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
-    notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur' };
+    notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur'; result_sms: boolean; result_sms_delay: number };
 };
 type Props = {
     profile: { name: string; type: string; email: string | null; phone: string | null; city: string | null; address: string | null; logo: string | null; slug: string };
@@ -329,6 +329,14 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                                 <Toggle disabled={!canEdit} label="SMS messages" hint="Fee reminders, absence alerts and notices by SMS." checked={notifications.form.data.sms_enabled} onChange={(v) => notifications.form.setData('sms_enabled', v)} />
                                 <Toggle disabled label="Automatic WhatsApp messages" hint="Not available yet. WhatsApp click-to-send works from Send messages." checked={false} onChange={() => undefined} />
                                 <Toggle disabled={!canEdit} label="Monthly fee reminders by SMS" hint="Once a month, parents with fees past the due date get the “Fee reminder” template (one SMS per family)." checked={notifications.form.data.fee_reminders} onChange={(v) => notifications.form.setData('fee_reminders', v)} />
+                                <Toggle disabled={!canEdit} label="Exam results by SMS" hint="After you publish results, each parent gets their child's result: marks, percentage, grade, and position for the top 3. One SMS per child, worded by result (top position, passed, did not pass)." checked={notifications.form.data.result_sms} onChange={(v) => notifications.form.setData('result_sms', v)} />
+                                {notifications.form.data.result_sms && (
+                                    <FormField label="Send result SMS" htmlFor="n_rdelay" hint="Waiting gives time to unpublish if something is wrong. It is sent by the server, so nobody needs to keep the website open.">
+                                        <NativeSelect id="n_rdelay" disabled={!canEdit} value={notifications.form.data.result_sms_delay} onChange={(e) => notifications.form.setData('result_sms_delay', Number(e.target.value))}>
+                                            <option value={0}>Straight away after publishing</option><option value={15}>15 minutes after publishing</option><option value={30}>30 minutes after publishing</option><option value={60}>1 hour after publishing</option><option value={120}>2 hours after publishing</option><option value={240}>4 hours after publishing</option>
+                                        </NativeSelect>
+                                    </FormField>
+                                )}
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <FormField label="Reminder day of the month" htmlFor="n_day" error={err(notifications.form, 'fee_reminder_day')}><Input id="n_day" type="number" min={1} max={28} disabled={!canEdit} value={notifications.form.data.fee_reminder_day} onChange={(e) => notifications.form.setData('fee_reminder_day', Number(e.target.value))} /></FormField>
                                     <FormField label="Language of automatic SMS" htmlFor="n_lang"><NativeSelect id="n_lang" disabled={!canEdit} value={notifications.form.data.sms_language} onChange={(e) => notifications.form.setData('sms_language', e.target.value as 'en' | 'ur')}><option value="en">English</option><option value="ur">Urdu (costs about twice as much)</option></NativeSelect></FormField>

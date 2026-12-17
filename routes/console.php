@@ -10,6 +10,7 @@ use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Communication\AutoMessages;
+use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
@@ -150,6 +151,12 @@ Schedule::call(fn () => app(PushService::class)->flush())
 // Remembered app screens live at most 10 minutes: remove expired rows so the table stays small.
 Schedule::call(fn () => DB::table('cache')->where('expiration', '<', time())->delete())
     ->name('prune-remembered-screens')->everyTenMinutes()->withoutOverlapping(10);
+
+// Result SMS to parents, a while after results are published (see Settings → Notifications).
+Schedule::call(fn () => ResultMessages::sendDue())
+    ->name('result-sms')
+    ->everyMinute()
+    ->withoutOverlapping(10);
 
 // School SMS phones asleep in battery-saver mode: wake any that still have SMS waiting.
 Schedule::call(fn () => app(SmsPhoneWaker::class)->sweep())

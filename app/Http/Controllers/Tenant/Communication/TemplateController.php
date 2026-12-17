@@ -12,6 +12,9 @@ use Inertia\Response;
 
 class TemplateController extends Controller
 {
+    /** Extra placeholders in the result templates (filled from each student's result). */
+    public const RESULT_PLACEHOLDERS = ['{exam_name}', '{obtained}', '{total}', '{percentage}', '{grade}', '{position}', '{result}', '{failed_list}', '{subject_marks}'];
+
     public const PLACEHOLDERS = ['{guardian_name}', '{student_name}', '{father_name}', '{class}', '{admission_no}', '{fee_due}', '{school_name}', '{date}', '{name}'];
 
     public function index(): Response
@@ -24,6 +27,7 @@ class TemplateController extends Controller
                 'parts_en' => MessagingService::segments((string) $t->body_en), 'parts_ur' => MessagingService::segments((string) $t->body_ur),
             ]),
             'placeholders' => self::PLACEHOLDERS,
+            'resultPlaceholders' => [...array_values(array_diff(self::PLACEHOLDERS, ['{fee_due}', '{name}'])), ...self::RESULT_PLACEHOLDERS],
         ]);
     }
 
