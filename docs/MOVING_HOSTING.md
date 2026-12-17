@@ -6,7 +6,7 @@ Two scripts do the work:
 
 | Where | Command | What it does |
 |---|---|---|
-| Old server | `bash ~/taleemerp/deploy/export-site.sh` | Makes **one move file** with the database, files and `.env` (about 1 minute of maintenance mode). |
+| Old server | `bash ~/taleemerp/deploy/export-site.sh --final` | Makes **one move file** with the database, files, `.env`, the Firebase key and the apps for download. The old site stays closed. |
 | New server | `bash install.sh` | Installs everything, asks only for the domain, the database details and the move file. |
 
 Then `php artisan taleem:doctor` checks the new server and says, in plain words, what still needs fixing.
@@ -29,8 +29,10 @@ Node.js is **not** needed (GitHub builds the website files). Composer is install
 ### 1. Old server: make the move file
 
 ```bash
-bash ~/taleemerp/deploy/export-site.sh
+bash ~/taleemerp/deploy/export-site.sh --final
 ```
+
+`--final` keeps the old site closed afterwards, so nothing entered there after the export gets lost. Without it, you get a practice copy and the site opens again. The move file also carries the Firebase key file and the apps for download, if you have them.
 
 Download `~/taleemerp-move-<date>.tar.gz` to your computer, then upload it to the home folder of the new server (File Manager or `scp`).
 
@@ -54,7 +56,7 @@ bash install.sh
 Answer its questions: the domain, the move file (`~/taleemerp-move-<date>.tar.gz`), and the database details. The password is typed hidden. It then:
 
 - gets the code from GitHub and installs the PHP libraries;
-- takes the old `.env` (same `APP_KEY`, mail, Firebase and SMS keys), and puts in the new domain and database;
+- takes the old `.env` (same `APP_KEY`, mail, Firebase and SMS keys), and puts in the new domain and database. Folder paths from the old hosting account are changed to the new account's, and the Firebase key goes to `storage/firebase-key.json`;
 - restores the database and files, applies updates and permissions;
 - if the domain changed: keeps the old address working (see below) and changes saved links to the new domain;
 - connects the website folder (`public_html`) and runs the doctor.

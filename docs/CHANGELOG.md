@@ -1,5 +1,10 @@
 # Changelog
 
+## Moving between two hosting accounts (17 Dec 2026)
+
+- `export-site.sh --final` keeps the old site closed after the export (real move); without it the site reopens (practice copy).
+- The move file also carries the Firebase key file and the apps for download (`public_html/downloads`). The installer puts them in place and changes `/home/<old user>/` paths in `.env` to the new account's home folder.
+
 ## Backups keep up with future changes (17 Dec 2026)
 
 - New tables need no setup: the nightly full backup takes every table, and a school's backup finds every school table by itself (`institution_id` or a foreign key to one). A new test fails in GitHub if a table is ever in neither the school backup nor the site-wide list, so school data can't be left out by accident.
