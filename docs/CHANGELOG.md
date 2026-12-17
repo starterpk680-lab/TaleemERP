@@ -1,5 +1,10 @@
 # Changelog
 
+## Automatic updates retry until they finish (18 Dec 2026)
+
+- `auto-update.sh` now compares GitHub with `REVISION`, which `update.sh` writes only at the very end. An update that stopped half-way (new code, but website files not copied yet) is tried again a minute later instead of being skipped. This is what left the new email pictures missing after the move.
+- Both scripts set a full `PATH` (cron jobs get a short one) and `update.sh` also finds Composer at `~/bin/composer`, with a clear message if it is missing.
+
 ## Email design v2 and "Confirm email address" switch (18 Dec 2026)
 
 - New look for every email, following the reference concept in TaleemERP colours: header with logo and tagline (`EMAIL_TAGLINE`), an illustration per email (envelope, lock, receipt, calendar, bell; PNG in `public/images/email`, drawn by `tools/email_art.py`), large centred title and subtitle, rounded button with arrow, a "Need help?" box (support email and WhatsApp from `CONTACT_EMAIL` / `CONTACT_WHATSAPP`), "Best regards, The TaleemERP Team", social links only if `SOCIAL_*` are set, and a soft wave at the bottom.
