@@ -34,8 +34,10 @@ class LoginSecurityTest extends TestCase
         for ($i = 0; $i < LoginGuard::PER_IP; $i++) {
             $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->post('/login', ['login' => "person{$i}@example.com", 'password' => '123456']);
         }
+        // "Too many login attempts. Please try again in N seconds." (N depends on how fast the test runs).
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->post('/login', ['login' => 'someone-new@example.com', 'password' => '123456'])
-            ->assertSessionHasErrors(['login' => __('auth.throttle', ['seconds' => LoginGuard::WINDOW, 'minutes' => 15])]);
+            ->assertSessionHasErrors('login');
+        $this->assertStringStartsWith('Too many login attempts', session('errors')->first('login'));
         // Another address is not affected.
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])->post('/login', ['login' => 'someone-new@example.com', 'password' => '123456'])
             ->assertSessionHasErrors(['login' => __('auth.failed')]);
