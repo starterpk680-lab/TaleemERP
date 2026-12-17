@@ -186,7 +186,7 @@ class CommunicationTest extends TestCase
     {
         $this->httpGateway();
         Http::fake(['sms.example.pk/*' => Http::response(['status' => 'OK', 'id' => 'a1'])]);
-        $this->put($this->url('settings/attendance'), ['lock_after_submit' => true, 'allow_late' => true, 'notify_absent' => true])->assertSessionHasNoErrors();
+        $this->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => true])->assertSessionHasNoErrors();
         $marks = fn () => [$this->students['Ahmed'] => ['status' => 'absent'], $this->students['Sara'] => ['status' => 'present'], $this->students['Bilal'] => ['status' => 'present']];
 
         // SMS switched off: nothing is sent.

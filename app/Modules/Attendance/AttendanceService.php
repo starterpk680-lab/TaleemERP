@@ -2,6 +2,7 @@
 
 namespace App\Modules\Attendance;
 
+use App\Core\Records\RecordLock;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Events\StudentsMarkedAbsent;
@@ -181,14 +182,14 @@ class AttendanceService
             /** @var AttendanceSheet|null $sheet */
             $sheet = AttendanceSheet::query()->where('section_id', $section->id)->whereDate('date', $date->toDateString())->lockForUpdate()->first();
             $isNew = $sheet === null;
-            $locked = $sheet?->locked_at !== null;
+            $locked = $sheet?->isLocked() ?? false;
 
             if ($locked) {
-                if (! ($by->is_owner || $by->hasPermission('attendance.edit_locked'))) {
-                    throw ValidationException::withMessages(['marks' => 'This attendance has been submitted and is locked. Ask the principal or an administrator to correct it.']);
+                if (! app(RecordLock::class)->canOverride($by, 'student_attendance')) {
+                    throw ValidationException::withMessages(['marks' => 'This attendance is locked (Settings → Record locking). Ask the principal or the school admin to correct it.']);
                 }
                 if (blank($reason)) {
-                    throw ValidationException::withMessages(['reason' => 'Give a reason for changing submitted attendance.']);
+                    throw ValidationException::withMessages(['reason' => 'Give a reason for changing locked attendance.']);
                 }
             }
 
@@ -220,10 +221,8 @@ class AttendanceService
             }
 
             $counts = $sheet->records()->selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status');
-            $lock = (bool) $this->settings->get($this->tenant->require(), 'attendance.lock_after_submit', true);
             $sheet->fill([
                 'present' => (int) ($counts['present'] ?? 0), 'absent' => (int) ($counts['absent'] ?? 0), 'late' => (int) ($counts['late'] ?? 0), 'leave' => (int) ($counts['leave'] ?? 0),
-                'locked_at' => $lock ? ($sheet->locked_at ?? now()) : null,
                 'updated_by' => $isNew ? null : $by->id,
             ])->save();
 

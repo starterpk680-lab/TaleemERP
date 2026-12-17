@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant\Attendance;
 
+use App\Core\Records\RecordLock;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance\StaffAttendance;
@@ -20,7 +21,7 @@ use Inertia\Response;
 /** Daily staff attendance for the active branch (check-in/out optional). */
 class StaffAttendanceController extends Controller
 {
-    public function __construct(private TenantContext $tenant) {}
+    public function __construct(private TenantContext $tenant, private RecordLock $lock) {}
 
     /** Staff attendance for a day. The app (GET /api/v1/admin/staff-attendance) gets the same data as JSON. */
     public function index(Request $request, AttendanceService $attendance): Response|JsonResponse
@@ -39,7 +40,9 @@ class StaffAttendanceController extends Controller
                 'check_in' => isset($records[$e->id]) ? substr((string) $records[$e->id]->check_in, 0, 5) ?: null : null,
                 'check_out' => isset($records[$e->id]) ? substr((string) $records[$e->id]->check_out, 0, 5) ?: null : null,
                 'remark' => $records[$e->id]->remark ?? null,
+                'locked' => isset($records[$e->id]) && $this->lock->isLocked('staff_attendance', $records[$e->id]->created_at),
             ])->values(),
+            'lockRule' => $this->lock->info('staff_attendance', $request->user()),
             'statuses' => StaffAttendance::STATUSES,
             'marked' => $records->isNotEmpty(),
             'canMark' => $request->user()->is_owner || $request->user()->hasPermission('staff_attendance.mark'),
@@ -56,6 +59,7 @@ class StaffAttendanceController extends Controller
             'rows.*.check_in' => ['nullable', 'date_format:H:i'],
             'rows.*.check_out' => ['nullable', 'date_format:H:i'],
             'rows.*.remark' => ['nullable', 'string', 'max:150'],
+            'reason' => ['nullable', 'string', 'max:300'],
         ]);
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $data['date']);
         if ($date->gt(LocalDate::today())) {
@@ -71,8 +75,27 @@ class StaffAttendanceController extends Controller
             }
         }
 
-        DB::transaction(function () use ($data, $request) {
+        // Rows that are locked (Settings → Record locking) and would change.
+        $existing = StaffAttendance::query()->whereDate('date', $data['date'])->whereIn('employee_id', array_map('intval', array_keys($data['rows'])))->get()->keyBy('employee_id');
+        $lockedChanges = collect($data['rows'])->filter(function ($row, $id) use ($existing) {
+            $old = $existing[(int) $id] ?? null;
+
+            return $old && $this->lock->isLocked('staff_attendance', $old->created_at) && (
+                $old->status !== $row['status'] || substr((string) $old->check_in, 0, 5) !== (string) ($row['check_in'] ?? '')
+                || substr((string) $old->check_out, 0, 5) !== (string) ($row['check_out'] ?? '') || (string) $old->remark !== (string) ($row['remark'] ?? ''));
+        });
+        if ($lockedChanges->isNotEmpty()) {
+            $names = Employee::query()->whereIn('id', $lockedChanges->keys())->pluck('name', 'id');
+            $this->lock->guard('staff_attendance', $existing[(int) $lockedChanges->keys()->first()]->created_at, $request->user(), $data['reason'] ?? null, null,
+                $data['date'].' — '.$lockedChanges->map(fn ($row, $id) => ($names[$id] ?? "#{$id}").': '.($existing[(int) $id]->status).' → '.$row['status'])->implode(', '));
+        }
+
+        DB::transaction(function () use ($data, $request, $existing) {
             foreach ($data['rows'] as $id => $row) {
+                $old = $existing[(int) $id] ?? null;
+                if ($old && $old->status === $row['status'] && substr((string) $old->check_in, 0, 5) === (string) ($row['check_in'] ?? '') && substr((string) $old->check_out, 0, 5) === (string) ($row['check_out'] ?? '') && (string) $old->remark === (string) ($row['remark'] ?? '')) {
+                    continue; // unchanged: keep who marked it and when
+                }
                 StaffAttendance::query()->updateOrCreate(
                     ['employee_id' => (int) $id, 'date' => $data['date']],
                     ['status' => $row['status'], 'check_in' => $row['check_in'] ?? null, 'check_out' => $row['check_out'] ?? null, 'remark' => $row['remark'] ?? null, 'marked_by' => $request->user()->id],

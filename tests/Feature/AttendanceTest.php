@@ -106,7 +106,10 @@ class AttendanceTest extends TestCase
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'absent', 'late'])])->assertSessionHasNoErrors();
         $sheet = $this->inTenant(fn () => AttendanceSheet::query()->firstOrFail());
         $this->assertSame([1, 1, 1, 0], [$sheet->present, $sheet->absent, $sheet->late, $sheet->leave]);
-        $this->assertNotNull($sheet->locked_at);
+        // Read-only after saving (default), with 10 minutes to fix a typing mistake.
+        $this->inTenant(fn () => $this->assertFalse($sheet->isLocked()));
+        $this->travel(11)->minutes();
+        $this->inTenant(fn () => $this->assertTrue($sheet->fresh()->isLocked()));
         $this->assertSame(66.7, $sheet->percent());
 
         $this->get($this->url("attendance?date={$this->day}"))->assertInertia(fn (Assert $p) => $p
@@ -121,7 +124,7 @@ class AttendanceTest extends TestCase
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'present', 'here'])])->assertSessionHasErrors('marks.'.$this->students[2].'.status');
 
         // "Late" can be switched off.
-        $this->put($this->url('settings/attendance'), ['lock_after_submit' => true, 'allow_late' => false, 'notify_absent' => false])->assertSessionHasNoErrors();
+        $this->put($this->url('settings/attendance'), ['allow_late' => false, 'notify_absent' => false])->assertSessionHasNoErrors();
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'late', 'present'])])->assertSessionHasErrors('marks');
     }
 
@@ -138,7 +141,9 @@ class AttendanceTest extends TestCase
         $teacher = $this->teacher($this->a);
         $this->actingAs($teacher)->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'present', 'present'])])->assertSessionHasNoErrors();
 
-        // The teacher cannot change it after submitting.
+        // Within 10 minutes the teacher can still fix a mistake; after that, not.
+        $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'present', 'present'])])->assertSessionHasNoErrors();
+        $this->travel(11)->minutes();
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'absent', 'present'])])->assertSessionHasErrors('marks');
         $this->get($this->url("attendance/sections/{$this->a->id}?date={$this->day}"))->assertInertia(fn (Assert $p) => $p->where('can.mark', false)->where('sheet.locked', true));
 
@@ -154,10 +159,12 @@ class AttendanceTest extends TestCase
         $this->get($this->url("attendance/sections/{$this->a->id}?date={$this->day}"))->assertInertia(fn (Assert $p) => $p->has('edits', 1));
 
         // With locking off, a teacher's new sheet stays editable.
-        $this->put($this->url('settings/attendance'), ['lock_after_submit' => false, 'allow_late' => true, 'notify_absent' => false])->assertSessionHasNoErrors();
+        $this->put($this->url('settings/locking'), ['student_attendance' => 'open', 'staff_attendance' => 'open', 'exam_marks' => 'open', 'homework' => 'open', 'diary' => 'open'])->assertSessionHasNoErrors();
         $this->actingAs($teacher)->post($this->url("attendance/sections/{$this->a->id}"), ['date' => '2026-12-08', 'marks' => $this->marks(['present', 'present', 'present'])])->assertSessionHasNoErrors();
+        $this->travel(2)->days();
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => '2026-12-08', 'marks' => $this->marks(['absent', 'present', 'present'])])->assertSessionHasNoErrors();
-        $this->inTenant(fn () => $this->assertNull(AttendanceSheet::query()->whereDate('date', '2026-12-08')->sole()->locked_at));
+        $this->school->refresh();
+        $this->inTenant(fn () => $this->assertFalse(AttendanceSheet::query()->whereDate('date', '2026-12-08')->sole()->isLocked()));
     }
 
     public function test_teachers_only_mark_their_own_sections(): void
@@ -198,7 +205,7 @@ class AttendanceTest extends TestCase
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => $this->day, 'marks' => $this->marks(['present', 'absent', 'present'])]);
         Event::assertNotDispatched(StudentsMarkedAbsent::class);
 
-        $this->put($this->url('settings/attendance'), ['lock_after_submit' => true, 'allow_late' => true, 'notify_absent' => true])->assertSessionHasNoErrors();
+        $this->put($this->url('settings/attendance'), ['allow_late' => true, 'notify_absent' => true])->assertSessionHasNoErrors();
         $this->post($this->url("attendance/sections/{$this->b->id}"), ['date' => '2026-12-08', 'marks' => []]); // no students in B
         $this->post($this->url("attendance/sections/{$this->a->id}"), ['date' => '2026-12-08', 'marks' => $this->marks(['absent', 'present', 'present'])])->assertSessionHasNoErrors();
         Event::assertNotDispatched(StudentsMarkedAbsent::class); // not today

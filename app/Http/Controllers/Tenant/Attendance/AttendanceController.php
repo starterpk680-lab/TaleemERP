@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant\Attendance;
 
+use App\Core\Records\RecordLock;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
@@ -65,7 +66,7 @@ class AttendanceController extends Controller
                 $rows[] = [
                     'section_id' => $section->id, 'class' => $class->name, 'section' => $section->name, 'teacher' => $section->classTeacher?->name,
                     'strength' => (int) ($strength[$section->id] ?? 0), 'can_mark' => $mine && $user->hasAnyPermission(['attendance.mark', 'attendance.mark_all']) || $user->is_owner,
-                    'sheet' => $sheet ? ['present' => $sheet->present, 'absent' => $sheet->absent, 'late' => $sheet->late, 'leave' => $sheet->leave, 'percent' => $sheet->percent(), 'locked' => $sheet->locked_at !== null, 'by' => $sheet->taker?->name, 'at' => $sheet->created_at?->toIso8601String()] : null,
+                    'sheet' => $sheet ? ['present' => $sheet->present, 'absent' => $sheet->absent, 'late' => $sheet->late, 'leave' => $sheet->leave, 'percent' => $sheet->percent(), 'locked' => $sheet->isLocked(), 'by' => $sheet->taker?->name, 'at' => $sheet->created_at?->toIso8601String()] : null,
                 ];
             }
         }
@@ -102,8 +103,8 @@ class AttendanceController extends Controller
         $sheet = AttendanceSheet::query()->where('section_id', $section->id)->whereDate('date', $date->toDateString())->with('taker:id,name')->first();
         $marks = $sheet ? $sheet->records()->get()->keyBy('student_id') : collect();
         $context = $this->attendance->context($section, $roster->pluck('student_id')->all(), $date);
-        $locked = $sheet?->locked_at !== null;
-        $canEditLocked = $user->is_owner || $user->hasPermission('attendance.edit_locked');
+        $locked = $sheet?->isLocked() ?? false;
+        $canEditLocked = app(RecordLock::class)->canOverride($user, 'student_attendance');
         $s = $settings->all($this->tenant->require())['attendance'];
 
         return Inertia::render('tenant/attendance/take', [
@@ -123,7 +124,8 @@ class AttendanceController extends Controller
             'edits' => $sheet ? AttendanceEdit::query()->where('sheet_id', $sheet->id)->with(['student:id,name', 'user:id,name'])->latest('id')->limit(50)->get()->map(fn ($e) => ['id' => $e->id, 'student' => $e->student?->name, 'from' => $e->from_status, 'to' => $e->to_status, 'reason' => $e->reason, 'by' => $e->user?->name, 'at' => $e->created_at?->toIso8601String()]) : [],
             'can' => ['mark' => $canMark && (! $locked || $canEditLocked), 'editLocked' => $canEditLocked],
             'allowLate' => (bool) $s['allow_late'],
-            'lockAfterSubmit' => (bool) $s['lock_after_submit'],
+            'lockAfterSubmit' => app(RecordLock::class)->mode('student_attendance') !== 'open',
+            'lockRule' => app(RecordLock::class)->info('student_attendance', $user),
             'otherSections' => $this->otherSections($user, $session, $section->id),
             'mode' => $s['mode'] ?? 'daily',
         ]);
@@ -148,7 +150,7 @@ class AttendanceController extends Controller
         $sheet = $this->attendance->save($section, $session, $date, $data['marks'], $request->user(), $data['reason'] ?? null);
 
         return $this->respondDone($request, "Attendance saved: {$sheet->present} present, {$sheet->absent} absent".($sheet->late ? ", {$sheet->late} late" : '').($sheet->leave ? ", {$sheet->leave} on leave" : '').'.',
-            ['sheet' => ['present' => $sheet->present, 'absent' => $sheet->absent, 'late' => $sheet->late, 'leave' => $sheet->leave, 'locked' => $sheet->locked_at !== null]],
+            ['sheet' => ['present' => $sheet->present, 'absent' => $sheet->absent, 'late' => $sheet->late, 'leave' => $sheet->leave, 'locked' => $sheet->isLocked()]],
             redirect()->route('tenant.attendance.index', ['institution' => $this->tenant->require()->slug, 'date' => $date->toDateString()]));
     }
 

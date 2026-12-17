@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant\Exams;
 
+use App\Core\Records\RecordLock;
 use App\Http\Controllers\Controller;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamMark;
@@ -36,8 +37,10 @@ class MarksController extends Controller
                 $m = $marks->get($e->student_id);
 
                 return ['id' => $e->student_id, 'name' => $e->student->name, 'admission_no' => $e->student->admission_no, 'roll_no' => $e->roll_no, 'section' => $e->section?->name,
-                    'marks' => $m?->marks, 'is_absent' => (bool) $m?->is_absent, 'remark' => $m?->remark];
+                    'marks' => $m?->marks, 'is_absent' => (bool) $m?->is_absent, 'remark' => $m?->remark,
+                    'locked' => $m !== null && app(RecordLock::class)->isLocked('exam_marks', $m->created_at)];
             })->values(),
+            'lockRule' => app(RecordLock::class)->info('exam_marks', $request->user()),
             'papers' => $siblings,
         ]);
     }

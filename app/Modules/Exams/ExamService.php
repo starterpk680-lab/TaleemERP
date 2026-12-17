@@ -3,6 +3,7 @@
 namespace App\Modules\Exams;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Records\RecordLock;
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\Subject;
@@ -130,6 +131,21 @@ class ExamService
         }
         if ($errors) {
             throw ValidationException::withMessages($errors);
+        }
+
+        // Before publishing: Settings → Record locking (exam marks) applies to marks already saved.
+        if (! $correcting) {
+            $lock = app(RecordLock::class);
+            $old = ExamMark::query()->where('paper_id', $paper->id)->whereIn('student_id', array_keys($clean))->get()->keyBy('student_id');
+            $lockedChanges = collect($clean)->filter(fn ($v, $sid) => ($row = $old[$sid] ?? null) && $lock->isLocked('exam_marks', $row->created_at)
+                && ($row->marks !== $v['marks'] || (bool) $row->is_absent !== $v['is_absent'] || $row->remark !== $v['remark']));
+            if ($lockedChanges->isNotEmpty()) {
+                $paper->loadMissing(['subject:id,name', 'schoolClass:id,name']);
+                $names = Student::query()->withoutGlobalScope('branch')->whereIn('id', $lockedChanges->keys())->pluck('name', 'id');
+                $fmt = fn ($row) => $row['is_absent'] ? 'absent' : ($row['marks'] === null ? 'empty' : rtrim(rtrim(number_format((float) $row['marks'], 2, '.', ''), '0'), '.'));
+                $lock->guard('exam_marks', $old[$lockedChanges->keys()->first()]->created_at, $by, $reason, $exam,
+                    "{$exam->name}, {$paper->schoolClass?->name} {$paper->subject?->name}: ".$lockedChanges->map(fn ($v, $sid) => ($names[$sid] ?? "#{$sid}").' '.$fmt(['is_absent' => (bool) $old[$sid]->is_absent, 'marks' => $old[$sid]->marks]).' → '.$fmt($v))->implode(', '));
+            }
         }
 
         return DB::transaction(function () use ($paper, $clean, $by, $correcting, $reason, $exam) {

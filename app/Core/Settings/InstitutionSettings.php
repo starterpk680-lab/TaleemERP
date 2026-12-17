@@ -55,7 +55,6 @@ class InstitutionSettings
                 'position_pass_only' => true,   // positions only for students who passed
             ],
             'attendance' => [
-                'lock_after_submit' => true,
                 'allow_late' => true,
                 'notify_absent' => false,
                 'mode' => 'daily', // daily = one register a day · period = each period's teacher · both
@@ -63,6 +62,14 @@ class InstitutionSettings
                 'auto_absent_staff' => false,
                 'auto_absent_at' => '18:00',
                 'auto_absent_since' => null,      // set when switched on; older days are never filled
+            ],
+            // Record locking (see App\Core\Records\RecordLock): open | same_day | on_save
+            'locking' => [
+                'student_attendance' => 'on_save',
+                'staff_attendance' => 'open',
+                'exam_marks' => 'open',
+                'homework' => 'open',
+                'diary' => 'open',
             ],
             'payroll' => [
                 'absent_deduction' => true,
@@ -139,7 +146,6 @@ class InstitutionSettings
                 'scale.*.min' => ['required', 'integer', 'between:0,100', 'distinct'],
             ],
             'attendance' => [
-                'lock_after_submit' => ['boolean'],
                 'allow_late' => ['boolean'],
                 'notify_absent' => ['boolean'],
                 'mode' => ['sometimes', 'required', 'in:daily,period,both'],
@@ -147,6 +153,7 @@ class InstitutionSettings
                 'auto_absent_staff' => ['sometimes', 'boolean'],
                 'auto_absent_at' => ['sometimes', 'required', 'date_format:H:i'],
             ],
+            'locking' => array_fill_keys(['student_attendance', 'staff_attendance', 'exam_marks', 'homework', 'diary'], ['required', 'in:open,same_day,on_save']),
             'payroll' => [
                 'absent_deduction' => ['boolean'],
                 'deduct_on' => ['required', 'in:basic,gross'],

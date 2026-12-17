@@ -1,9 +1,9 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ClipboardCheck, NotebookText, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ClipboardCheck, Lock, NotebookText, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
-import { useConfirm } from '@/components/feedback/confirm-dialog';
+import { useAskReason, useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
 import { FilePicker } from '@/components/form/file-picker';
 import { NativeSelect } from '@/components/form/native-select';
@@ -20,16 +20,16 @@ import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types/pagination';
 
-type Hw = { id: number; title: string; description: string | null; class_id: number; section_id: number | null; subject_id: number | null; class: string | null; section: string | null; subject: string | null; assigned_on: string; due_on: string; author: string | null; done: number; waiting: number; submission_type: string; allow_resubmit: boolean; attachments: { name: string; url: string }[]; can_manage: boolean };
+type Hw = { id: number; title: string; description: string | null; class_id: number; section_id: number | null; subject_id: number | null; class: string | null; section: string | null; subject: string | null; assigned_on: string; due_on: string; author: string | null; done: number; waiting: number; submission_type: string; allow_resubmit: boolean; attachments: { name: string; url: string }[]; can_manage: boolean; locked?: boolean };
 type Cls = { id: number; name: string; sections: { id: number; name: string }[] };
 type Opt = { value: string; label: string };
-type Props = { homework: Paginated<Hw>; classes: Cls[]; subjects: { id: number; name: string }[]; submissionTypes: Opt[]; filters: { class: number | null; from: string }; today: string; can: { create: boolean; delete: boolean }; hasSession: boolean };
+type Props = { homework: Paginated<Hw>; classes: Cls[]; subjects: { id: number; name: string }[]; submissionTypes: Opt[]; filters: { class: number | null; from: string }; today: string; can: { create: boolean; delete: boolean; override?: boolean }; hasSession: boolean; lockMode?: string };
 
 function HwForm({ hw, url, classes, subjects, submissionTypes, today, onClose }: { hw: Hw | null; url: string; classes: Cls[]; subjects: Props['subjects']; submissionTypes: Opt[]; today: string; onClose: () => void }) {
-    const form = useForm<{ class_id: number | ''; section_id: number | ''; subject_id: number | ''; title: string; description: string; assigned_on: string; due_on: string; files: File[]; submission_type: string; allow_resubmit: boolean }>({
+    const form = useForm<{ class_id: number | ''; section_id: number | ''; subject_id: number | ''; title: string; description: string; assigned_on: string; due_on: string; files: File[]; submission_type: string; allow_resubmit: boolean; reason: string }>({
         class_id: hw?.class_id ?? classes[0]?.id ?? '', section_id: hw?.section_id ?? '', subject_id: hw?.subject_id ?? '', title: hw?.title ?? '', description: hw?.description ?? '',
         assigned_on: hw?.assigned_on ?? today, due_on: hw?.due_on ?? addDays(today, 1), files: [],
-        submission_type: hw?.submission_type ?? 'none', allow_resubmit: hw?.allow_resubmit ?? true,
+        submission_type: hw?.submission_type ?? 'none', allow_resubmit: hw?.allow_resubmit ?? true, reason: '',
     });
     const cls = classes.find((c) => c.id === form.data.class_id);
     const submit = (e: FormEvent) => {
@@ -58,6 +58,7 @@ function HwForm({ hw, url, classes, subjects, submissionTypes, today, onClose }:
                         <FormField label="Hand-in from parents" htmlFor="hw_st" error={err.submission_type} hint="Parents can send the work from the app or website."><NativeSelect id="hw_st" value={form.data.submission_type} onChange={(e) => form.setData('submission_type', e.target.value)}>{submissionTypes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</NativeSelect></FormField>
                         {form.data.submission_type !== 'none' && <label className="flex items-center gap-2 text-small sm:pt-9"><Checkbox checked={form.data.allow_resubmit} onCheckedChange={(v) => form.setData('allow_resubmit', v === true)} /> Allow sending again before you check</label>}
                     </div>
+                    {hw?.locked && <FormField label="Reason for changing locked homework" htmlFor="hw_r" error={err.reason ?? err.locked} required hint="This homework is locked (Settings → Record locking). The reason is kept in the audit log."><Input id="hw_r" value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} /></FormField>}
                     {!hw && <FormField label="Attachments" htmlFor="hw_f" error={err.files ?? err['files.0']} hint="Up to 3 PDFs or photos, 5 MB each"><FilePicker id="hw_f" multiple max={3} accept=".pdf,.jpg,.jpeg,.png" files={form.data.files} onFilesChange={(fs) => form.setData('files', fs)} /></FormField>}
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>{hw ? 'Save' : 'Set homework'}</Button></DialogFooter>
                 </form>
@@ -67,6 +68,8 @@ function HwForm({ hw, url, classes, subjects, submissionTypes, today, onClose }:
 }
 
 export default function HomeworkIndex({ homework, classes, subjects, submissionTypes, filters, today, can, hasSession }: Props) {
+    const askReason = useAskReason();
+    const manage = (h: Hw) => h.can_manage && (!h.locked || !!can.override);
     useBreadcrumbs([{ title: 'Homework' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'homework');
@@ -103,8 +106,12 @@ export default function HomeworkIndex({ homework, classes, subjects, submissionT
                                         <span className="flex items-center gap-1">
                                             <Button size="sm" variant="outline" asChild><Link href={`${url}/${h.id}/check`}><ClipboardCheck /> Check{h.done ? ` (${h.done})` : ''}</Link></Button>
                                             {h.waiting > 0 && <Link href={`${url}/${h.id}/check`} className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">{h.waiting} to check</Link>}
-                                            {h.can_manage && <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(h)}><Pencil /></Button>}
-                                            {h.can_manage && <Button size="icon" variant="ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: `Delete “${h.title}”?`, tone: 'danger', confirmText: 'Delete' })) router.delete(`${url}/${h.id}`, { preserveScroll: true }); }}><Trash2 /></Button>}
+                                            {h.locked && <span title="Locked (Settings → Record locking)" className="px-1 text-muted-foreground"><Lock className="size-4" aria-label="Locked" /></span>}
+                                            {manage(h) && <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(h)}><Pencil /></Button>}
+                                            {manage(h) && <Button size="icon" variant="ghost" aria-label="Delete" onClick={async () => {
+                                                if (h.locked) { const reason = await askReason({ title: `Delete locked homework “${h.title}”?`, tone: 'danger', confirmText: 'Delete', askReason: 'Why is it being deleted?' }); if (reason) router.delete(`${url}/${h.id}`, { data: { reason }, preserveScroll: true }); }
+                                                else if (await confirm({ title: `Delete “${h.title}”?`, tone: 'danger', confirmText: 'Delete' })) router.delete(`${url}/${h.id}`, { preserveScroll: true });
+                                            }}><Trash2 /></Button>}
                                         </span>
                                     </div>
                                     {h.description && <p dir="auto" className="mt-2 text-small whitespace-pre-line">{h.description}</p>}
