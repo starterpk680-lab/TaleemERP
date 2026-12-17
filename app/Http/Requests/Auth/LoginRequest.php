@@ -64,6 +64,12 @@ class LoginRequest extends FormRequest
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
 
+        if ($user->institution?->isClosed()) {
+            RateLimiter::hit($key, 60);
+
+            throw ValidationException::withMessages(['login' => 'This school\'s account is closed. Please contact TaleemERP support.']);
+        }
+
         if (! $user->isActive()) {
             RateLimiter::hit($key, 60);
 

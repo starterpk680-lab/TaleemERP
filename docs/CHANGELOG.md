@@ -1,5 +1,14 @@
 # Changelog
 
+## Closing, deleting and restoring a school (17 Dec 2026)
+
+- Super admin → institution → **Close or delete this school** (permission `platform.institutions.delete`, type the school's name to confirm):
+  - **Close school**: everyone is signed out (website and app), nobody can sign in, waiting SMS are cancelled, background jobs skip it. All data stays for **90 days**; **Reopen** puts it back in one click. A backup is made at once.
+  - After 90 days (scheduler, daily 02:00 PKT) or with **Delete permanently**: a fresh backup is made and **checked**; only then is the school removed (all its tables, linked rows, audit log and uploaded files). If the backup fails, nothing is deleted.
+  - **Erase on the school's request** (type ERASE): deleted with no backup kept; earlier backups of it are removed too.
+- **School backups** page: closed schools with their deletion date; every backup (download, delete, upload). **Restore** checks first (school still exists, web address taken → choose a new one, a login email now used by another account) and then brings the school back with the same ids, so users sign in with their old passwords and every link works.
+- Backup file: encrypted ZIP (AES-256, key derived from APP_KEY, so keep APP_KEY): every table with this school's `institution_id`, tables linked to them by foreign keys (found automatically, so new tables are included), the audit log, and the uploaded files, with checksums. Restores tolerate columns added or removed in later versions.
+
 ## Faster page changes after idle, principal corrections, login hardening (17 Dec 2026)
 
 - **Speed:** shared hosting stops idle PHP processes, so the first click after a quiet spell took 5–8 s. The scheduler now calls `/warm` every 2 minutes (no session, no login), which keeps a process running, the database connection open and, after a restart, compiles the main code into OPcache. Open pages call it the moment the person comes back (mouse, keyboard, touch, returning to the tab) after 2 quiet minutes. Menu links load the page on hover.

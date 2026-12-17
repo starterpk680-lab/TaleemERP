@@ -51,6 +51,8 @@ class Institution extends Model
             'settings' => 'array',
             'suspended_at' => 'datetime',
             'subscription_ends_at' => 'datetime',
+            'closed_at' => 'datetime',
+            'purge_after' => 'datetime',
         ];
     }
 
@@ -92,6 +94,12 @@ class Institution extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /** Closed by the platform: nobody can sign in; data kept until purge_after, then deleted (backup kept). */
+    public function isClosed(): bool
+    {
+        return $this->status === self::STATUS_CLOSED;
     }
 
     public function isActive(): bool

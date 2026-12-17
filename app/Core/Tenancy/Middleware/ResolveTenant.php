@@ -36,6 +36,15 @@ class ResolveTenant
 
         abort_if($institution === null || $institution->trashed(), 404);
 
+        // Closed by the platform (waiting for deletion): nobody gets in, the login page included.
+        if ($institution->isClosed()) {
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                abort(410, 'This school\'s account is closed.');
+            }
+
+            return Inertia::render('tenant/suspended', ['reason' => null, 'status' => 'closed'])->toResponse($request)->setStatusCode(410);
+        }
+
         $user = $request->user();
 
         if ($user !== null && (int) $user->institution_id !== (int) $institution->getKey()) {

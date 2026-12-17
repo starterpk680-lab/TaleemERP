@@ -1,4 +1,4 @@
-import { Activity, Timer, Award, BookMarked, Boxes, CalendarHeart, FileQuestion, Library, Megaphone, MessageSquareText, NotebookPen, NotebookText, Send, Settings2, ArrowUpCircle, Banknote, CalendarOff, Calculator, Coins, BookOpenCheck, FilePlus2, HandCoins, Landmark, PieChart, ReceiptText, BarChart3, ClipboardCheck, UserCheck, BookCopy, FileSpreadsheet, GraduationCap, Receipt, UserPlus, BookOpen, Building2, CalendarDays, CalendarRange, ClipboardList, Clock, IdCard, School, ShieldCheck, Users, CreditCard, FileText, Globe, House, Inbox, Layers, LayoutDashboard, Menu, MessageSquareQuote, MessagesSquare, Paintbrush, Palette, Settings, UserCog, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, ArchiveRestore, ArrowUpCircle, Award, Banknote, BarChart3, BookCopy, BookMarked, BookOpen, BookOpenCheck, Boxes, Building2, Calculator, CalendarDays, CalendarHeart, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, FilePlus2, FileQuestion, FileSpreadsheet, FileText, Globe, GraduationCap, HandCoins, House, IdCard, Inbox, Landmark, Layers, LayoutDashboard, Library, Megaphone, Menu, MessageSquareQuote, MessageSquareText, MessagesSquare, NotebookPen, NotebookText, Paintbrush, Palette, PieChart, Receipt, ReceiptText, School, Send, Settings, Settings2, ShieldCheck, Timer, UserCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -30,6 +30,7 @@ export function adminNav(): NavGroup[] {
                 { title: 'Dashboard', href: adminUrl(), icon: LayoutDashboard },
                 { title: 'Applications', href: adminUrl('applications'), icon: ClipboardList, prefix: true, can: ['platform.applications.manage'] },
                 { title: 'Institutions', href: adminUrl('institutions'), icon: Building2, prefix: true, can: ['platform.institutions.manage'] },
+                { title: 'School backups', href: adminUrl('school-backups'), icon: ArchiveRestore, can: ['platform.institutions.delete'] },
             ],
         },
         {

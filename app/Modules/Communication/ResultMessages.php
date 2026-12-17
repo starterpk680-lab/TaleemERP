@@ -150,7 +150,7 @@ class ResultMessages
         $sent = 0;
         foreach ($due as $e) {
             $inst = Institution::query()->find($e->institution_id);
-            if (! $inst) {
+            if (! $inst || ! $inst->isActive()) {
                 continue;
             }
             // One school context per exam (a queued job run in-line may reset it afterwards).

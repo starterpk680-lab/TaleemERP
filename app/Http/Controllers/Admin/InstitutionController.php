@@ -11,10 +11,12 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Institution;
+use App\Models\InstitutionArchive;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Modules\Platform\Archive\SchoolClosure;
 use App\Rules\PakistaniMobile;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -82,7 +84,16 @@ class InstitutionController extends Controller
                 'application_uuid' => $institution->application?->uuid,
                 'created_at' => $institution->created_at?->toIso8601String(),
                 'login_url' => route('tenant.login', ['institution' => $institution->slug]),
+                'closed_at' => $institution->closed_at?->toIso8601String(),
+                'purge_after' => $institution->purge_after?->toIso8601String(),
+                'close_reason' => $institution->close_reason,
             ],
+            // Close / delete / backups (super admin with platform.institutions.delete).
+            'closure' => request()->user()?->hasPermission('platform.institutions.delete') ? [
+                'grace_days' => SchoolClosure::GRACE_DAYS,
+                'backups' => InstitutionArchive::query()->where('original_institution_id', $institution->id)->latest('id')->limit(5)->get()
+                    ->map(fn ($a) => ['id' => $a->id, 'kind' => $a->kind, 'status' => $a->status, 'bytes' => $a->bytes, 'created_at' => $a->created_at?->toIso8601String(), 'error' => $a->error]),
+            ] : null,
             'subscription' => $state->toArray(),
             'usage' => $limits->usage($institution),
             'timeline' => Subscription::query()->where('institution_id', $institution->id)->with('plan:id,name', 'creator:id,name')->orderByDesc('ends_at')->get()

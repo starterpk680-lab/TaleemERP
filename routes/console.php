@@ -14,6 +14,7 @@ use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
+use App\Modules\Platform\Archive\SchoolClosure;
 use App\Modules\Reminders\ReminderService;
 use App\Support\LocalDate;
 use Illuminate\Support\Facades\Artisan;
@@ -160,6 +161,9 @@ Schedule::call(function () {
         // the site may be in maintenance or the host may block it; nothing to do
     }
 })->name('keep-web-warm')->everyTwoMinutes()->withoutOverlapping(2);
+
+// Closed schools whose 90 days are over: back up, check the backup, then delete permanently.
+Schedule::call(fn () => SchoolClosure::purgeDue())->name('purge-closed-schools')->dailyAt('21:00')->withoutOverlapping(120); // 02:00 Pakistan time
 
 // Result SMS to parents, a while after results are published (see Settings → Notifications).
 Schedule::call(fn () => ResultMessages::sendDue())

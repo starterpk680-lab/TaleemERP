@@ -31,7 +31,7 @@ class SendMessages implements ShouldQueue
     public function handle(TenantContext $tenant, MessagingService $messaging): void
     {
         $institution = Institution::query()->find($this->institutionId);
-        if (! $institution) {
+        if (! $institution || $institution->isClosed()) {
             return;
         }
         $tenant->runAs($institution, function () use ($messaging) {
