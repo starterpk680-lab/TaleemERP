@@ -39,4 +39,19 @@ jobs:
             exit 0
           fi
           mkdir -p ~/.ssh && echo "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          ssh -i ~/.ssh/id_deploy -p "${PORT:-65002}" -o StrictHostKeyChecking=accept-new "$USER@$HOST" 'bash ~/taleemerp/deploy/auto-update.sh'
+          # Hostinger sometimes does not answer GitHub for a minute or two: try 3 times.
+          # SSH exits with 255 only when it could not connect; any other failure is the updater itself.
+          for try in 1 2 3; do
+            set +e
+            ssh -i ~/.ssh/id_deploy -p "${PORT:-65002}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=25 \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=8 "$USER@$HOST" 'bash ~/taleemerp/deploy/auto-update.sh'
+            code=$?
+            set -e
+            if [ "$code" -eq 0 ]; then exit 0; fi
+            if [ "$code" -ne 255 ]; then echo "::error::The server's updater failed (exit $code). See the log above."; exit "$code"; fi
+            echo "Could not reach the server (try $try of 3)."
+            [ "$try" -lt 3 ] && sleep 45
+          done
+          # Not reachable now: the server's own auto-update job (every 5 minutes) installs this release.
+          echo "::warning::Could not reach Hostinger over SSH. The server's auto-update job will install this release within 5 minutes."
+          exit 0
