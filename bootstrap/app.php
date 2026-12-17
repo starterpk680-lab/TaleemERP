@@ -19,6 +19,7 @@ use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\MovedDomain;
 use App\Http\Middleware\RecordSlowRequests;
 use App\Http\Middleware\RememberApiResponses;
 use App\Http\Middleware\RequireModule;
@@ -73,7 +74,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(ResetTenantContext::class);
         // Answer only to our own domain (and its subdomains), so a forged Host header can never put
         // another website's address into password-reset links. Off for local work and tests.
-        $middleware->trustHosts(at: fn () => array_filter([parse_url((string) config('app.url'), PHP_URL_HOST)]), subdomains: true);
+        $middleware->trustHosts(at: fn () => array_values(array_filter(array_map(fn ($u) => parse_url((string) $u, PHP_URL_HOST), [config('app.url'), ...config('app.old_urls', [])]))), subdomains: true);
+        // After a domain move: old-address pages go to the new one; apps are told the new address.
+        $middleware->prepend(MovedDomain::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
