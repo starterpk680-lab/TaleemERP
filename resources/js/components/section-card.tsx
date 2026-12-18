@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export function SectionCard({ title, description, actions, children, className, bodyClassName }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+export function SectionCard({ id, title, description, actions, children, className, bodyClassName }: { id?: string; title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
     return (
-        <section className={cn('surface-card', className)}>
+        <section id={id} className={cn('surface-card scroll-mt-24', className)}>
             {(title || actions) && (
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
                     <div className="min-w-0">

@@ -79,7 +79,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                 </div>
 
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
-                    <SectionCard title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time). Download a copy regularly and keep it off the server.">
+                    <SectionCard id="backups" title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time). Download a copy regularly and keep it off the server.">
                         {backups.length === 0 ? (
                             <p className="text-sm text-muted-foreground">No backups yet. Use “Back up now” or wait for the nightly run.</p>
                         ) : (
@@ -97,7 +97,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                         )}
                     </SectionCard>
 
-                    <SectionCard title={<span className="flex items-center gap-2"><ServerCog className="size-4 text-primary" /> Application</span>}>
+                    <SectionCard id="application" title={<span className="flex items-center gap-2"><ServerCog className="size-4 text-primary" /> Application</span>}>
                         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                             <dt className="text-muted-foreground">Release</dt><dd className="font-mono text-xs">{app.release ?? 'Not recorded'}</dd>
                             <dt className="text-muted-foreground">Environment</dt><dd>{app.environment}</dd>
@@ -110,7 +110,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     </SectionCard>
                 </div>
 
-                <SectionCard title={<span className="flex items-center gap-2"><TimerReset className="size-4 text-primary" /> Slow pages</span>} description="Requests that took longer than 1.5 seconds on this server. “Database” is the part spent in queries; the rest is PHP and the hosting itself.">
+                <SectionCard id="slow" title={<span className="flex items-center gap-2"><TimerReset className="size-4 text-primary" /> Slow pages</span>} description="Requests that took longer than 1.5 seconds on this server. “Database” is the part spent in queries; the rest is PHP and the hosting itself.">
                     {slow.length === 0 ? (
                         <p className="text-sm text-muted-foreground">No slow requests recorded. If pages feel slow but nothing shows here, the delay is in the network or the browser, not the server.</p>
                     ) : (
@@ -136,7 +136,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     )}
                 </SectionCard>
 
-                <SectionCard title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest errors from the application log: the message, the kind of error and where in the code it happened. A screenshot of this is enough to fix it.">
+                <SectionCard id="errors" title={<span className="flex items-center gap-2"><Activity className="size-4 text-primary" /> Recent errors</span>} description="Latest errors from the application log: the message, the kind of error and where in the code it happened. A screenshot of this is enough to fix it.">
                     {errors.length === 0 ? (
                         <p className="text-sm text-muted-foreground">No errors in the latest log.</p>
                     ) : (
