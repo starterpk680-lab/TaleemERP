@@ -1,5 +1,9 @@
 # Changelog
 
+## Other websites cannot use the sign-in API (18 Dec 2026)
+
+- **Other websites can no longer use the app's API from a visitor's browser.** `config/cors.php` used Laravel's default (`*`), so a look-alike site could sign visitors in through `/api/v1/auth/login` from its own page and read the answer. Only this site's own address (and `OLD_APP_URLS`) is allowed now. The phone apps are native, so CORS does not apply to them. Checked in a real browser: the call from another address is blocked, and framing the login page is blocked (`frame-ancestors 'self'`).
+
 ## Account lock after wrong passwords, with alerts (18 Dec 2026)
 
 - **3rd wrong password within 24 hours:** email to the person ("Was this you?", only if they have an email) and to the new **Settings → Security → Security alert email** (else every super admin).

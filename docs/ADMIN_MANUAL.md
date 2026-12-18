@@ -131,6 +131,7 @@ To move to another host or domain, follow [MOVING_HOSTING.md](MOVING_HOSTING.md)
   - **Counting:** a correct sign-in starts the count again, and tries older than 24 hours are forgotten.
   - **Your inbox:** you get at most 30 alert emails an hour. After that, one "many alerts" email, and the rest are only listed on the Security page.
   - **Unknown logins:** after 5 tries they get the same lock message, so nobody can find out which usernames exist.
+  - **Other websites:** they cannot use the sign-in from a visitor's browser (CORS allows only this site's own address), cannot show our pages inside theirs (frame-ancestors), and cannot post our forms (CSRF token). A program on someone's own computer can still send sign-in requests like the app does, but it meets the same lock and speed limits.
   - **Server-side:** all of this is decided on the server. Browser developer tools or password-guessing programs cannot skip it, and the per-address speed limits still apply on top.
 - Every sign-in, payment approval, impersonation, backup download and important change is written to the audit log, which cannot be edited.
 - Keep dependencies current: CI runs `composer audit` and `npm audit` on every change (as warnings; read them in the CI log).
