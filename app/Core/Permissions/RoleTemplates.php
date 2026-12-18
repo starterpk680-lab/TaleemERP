@@ -23,7 +23,7 @@ class RoleTemplates
                 'name' => 'Principal',
                 'description' => 'Academic head: students, attendance, exams, reports and approvals.',
                 'permissions' => [
-                    'dashboard.view', 'dashboard.finance_widgets', 'settings.view', 'branches.view', 'users.view', 'audit.view', 'records.edit_locked',
+                    'dashboard.view', 'dashboard.finance_widgets', 'settings.view', 'branches.view', 'users.view', 'audit.view', 'records.edit_locked', 'users.reset_password',
                     'reports.view', 'reports.export', 'chat.monitor',
                     ...$crud('sessions'), ...$crud('classes'), ...$crud('sections'), ...$crud('subjects'), 'timetable.view', 'timetable.edit', ...$crud('diary'), 'diary.all',
                     ...$crud('students', ['view', 'create', 'edit']), 'students.promote', 'students.transfer', 'students.withdraw',

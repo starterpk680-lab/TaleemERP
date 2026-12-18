@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\DefaultPassword;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Subscription\PlanLimits;
 use App\Core\Tenancy\TenantContext;
@@ -48,7 +49,11 @@ class UserController extends Controller
             'filters' => ['search' => $search, 'status' => $status, 'role' => $role],
             'roles' => Role::query()->inCurrentTenant()->orderBy('name')->get(['id', 'name']),
             'usage' => $limits->usage($this->tenant->require())['staff'],
-            'can' => ['create' => $actor->hasPermission('users.create'), 'edit' => $actor->hasPermission('users.edit'), 'permissions' => $actor->hasPermission('users.permissions')],
+            'can' => ['create' => $actor->hasPermission('users.create'), 'edit' => $actor->hasPermission('users.edit'), 'permissions' => $actor->hasPermission('users.permissions'),
+                'reset' => $actor->hasPermission('users.edit') || $actor->hasPermission('users.reset_password')],
+            // Shown only to people who may reset passwords.
+            'defaultPassword' => $actor->hasPermission('users.edit') || $actor->hasPermission('users.reset_password')
+                ? ['value' => app(DefaultPassword::class)->get($this->tenant->require())] : null,
         ]);
     }
 
@@ -61,7 +66,8 @@ class UserController extends Controller
     {
         $limits->assertCanAdd($this->tenant->require(), 'staff');
         $data = $this->validated($request);
-        $password = $data['password'] ?: Str::password(10, symbols: false);
+        $picked = app(DefaultPassword::class)->pick($this->tenant->require(), $data['password'] ?? null, 10);
+        $password = $picked['password'];
 
         $user = DB::transaction(function () use ($data, $password, $request) {
             $user = new User([
@@ -70,6 +76,8 @@ class UserController extends Controller
             ]);
             $user->institution_id = $this->tenant->id();
             $user->created_by = $request->user()->id;
+            // Accounts made by the school count as confirmed: only owners ever confirm their email.
+            $user->email_verified_at = $data['email'] ? now() : null;
             $user->save();
             $this->syncRelations($user, $data, $request->user());
 
@@ -77,7 +85,7 @@ class UserController extends Controller
         });
 
         $this->audit->log('user_created', $user, "Account created for {$user->name}");
-        $request->session()->flash('credentials', ['name' => $user->name, 'login' => $user->email ?? $user->username ?? PhoneNumber::display($user->phone), 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $user->name, 'login' => $user->email ?? $user->username ?? PhoneNumber::display($user->phone), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast("Account created for {$user->name}.");
 
         return redirect()->route('tenant.users.index', ['institution' => $this->tenant->require()->slug]);
@@ -95,7 +103,11 @@ class UserController extends Controller
         $data = $this->validated($request, $model);
 
         DB::transaction(function () use ($model, $data, $request) {
-            $model->fill(['name' => $data['name'], 'email' => $data['email'], 'username' => $data['username'], 'phone' => $data['phone'], 'user_type' => $data['user_type']])->save();
+            $model->fill(['name' => $data['name'], 'email' => $data['email'], 'username' => $data['username'], 'phone' => $data['phone'], 'user_type' => $data['user_type']]);
+            if ($model->isDirty('email')) {
+                $model->email_verified_at = $model->email ? now() : null; // set by the school, so confirmed
+            }
+            $model->save();
             $this->syncRelations($model, $data, $request->user());
         });
         $this->toast('Account saved.');
@@ -125,15 +137,54 @@ class UserController extends Controller
     {
         $model = $this->find($user);
         $this->guardTarget($request->user(), $model);
+        self::guardReset($request->user(), $model);
         $data = $request->validate(['password' => ['nullable', 'string', Password::defaults()]]);
-        $password = $data['password'] ?: Str::password(10, symbols: false);
+        $picked = app(DefaultPassword::class)->pick($this->tenant->require(), $data['password'] ?? null, 10);
 
-        $model->forceFill(['password' => $password, 'must_change_password' => true, 'remember_token' => Str::random(60)])->save();
-        $this->audit->log('password_reset_by_admin', $model, "Password reset for {$model->name}");
-        $request->session()->flash('credentials', ['name' => $model->name, 'login' => $model->email ?? $model->username ?? PhoneNumber::display($model->phone), 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
-        $this->toast('Temporary password set. They will be asked to change it when they sign in.');
+        self::applyReset($model, $picked['password']);
+        $this->audit->log('password_reset_by_admin', $model, "Password reset for {$model->name}".($picked['default'] ? ' (school default password)' : ''));
+        $request->session()->flash('credentials', ['name' => $model->name, 'login' => $model->email ?? $model->username ?? PhoneNumber::display($model->phone), 'password' => $picked['password'], 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $this->toast(($picked['default'] ? 'Password reset to the school’s default password.' : 'Temporary password set.').' They will be asked to change it when they sign in.');
 
         return back();
+    }
+
+    /** Users → Default password: used for every new login and reset when no password is typed. */
+    public function defaultPassword(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['password' => ['nullable', 'string', 'min:'.DefaultPassword::MIN, 'max:64']]);
+        $password = $data['password'] ?? null;
+        app(DefaultPassword::class)->set($this->tenant->require(), $password);
+        $this->audit->log($password ? 'default_password_set' : 'default_password_removed', null, $password ? 'Default password for new and reset logins was changed' : 'Default password removed (random passwords are used)');
+        $this->toast($password ? 'Default password saved. New logins and password resets will use it.' : 'Default password removed. Random passwords will be used.');
+
+        return back();
+    }
+
+    /** Powers over accounts and the school itself: a reset must never hand these to someone who lacks them. */
+    private const CONTROL = ['users.create', 'users.edit', 'users.delete', 'users.permissions', 'users.reset_password',
+        'roles.create', 'roles.edit', 'roles.delete', 'settings.edit', 'attendance.rules', 'billing.pay'];
+
+    /**
+     * Principals reset passwords of staff, parents and students — but never the owner's, and never
+     * an account that can manage accounts or school settings in ways they cannot (a reset would let
+     * them sign in as it and take that control).
+     */
+    public static function guardReset(User $actor, User $target): void
+    {
+        abort_if($target->is_owner && $actor->id !== $target->id, 403, 'Only the owner can reset the owner’s password.');
+        if ($actor->is_owner || $actor->id === $target->id) {
+            return;
+        }
+        $names = fn (User $u) => array_keys(array_filter($u->effectivePermissions())); // name => true
+        $extra = array_intersect(array_diff($names($target), $names($actor)), self::CONTROL);
+        abort_if($extra !== [], 403, "{$target->name} can manage accounts or settings that you cannot, so only the owner can reset this password.");
+    }
+
+    public static function applyReset(User $user, string $password): void
+    {
+        $user->forceFill(['password' => $password, 'must_change_password' => true, 'remember_token' => Str::random(60)])->save();
+        $user->tokens()->delete(); // signs the phone apps out too
     }
 
     public function permissions(Request $request, int $user): Response|RedirectResponse

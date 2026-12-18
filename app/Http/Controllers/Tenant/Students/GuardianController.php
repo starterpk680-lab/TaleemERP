@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Tenant\Students;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\DefaultPassword;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRules;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Tenant\UserController;
 use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\User;
@@ -138,7 +140,8 @@ class GuardianController extends Controller
             return back()->withErrors(['guardian' => 'This CNIC is already used by another account in your institution.']);
         }
 
-        $password = Str::password(8, symbols: false);
+        $picked = app(DefaultPassword::class)->pick($this->tenant->require(), null);
+        $password = $picked['password'];
         // Parents sign in with their mobile number or CNIC (whichever is easier for them).
         $user = new User(['name' => $guardian->name, 'phone' => $guardian->phone, 'username' => $guardian->phone ? null : $guardian->cnic, 'email' => null, 'password' => $password, 'user_type' => User::TYPE_PARENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
         $user->institution_id = $this->tenant->id();
@@ -147,7 +150,7 @@ class GuardianController extends Controller
         $guardian->forceFill(['user_id' => $user->id])->save();
 
         $logins = array_filter([$guardian->phone ? PhoneNumber::display($guardian->phone) : null, $guardian->cnic ? substr($guardian->cnic, 0, 5).'-'.substr($guardian->cnic, 5, 7).'-'.substr($guardian->cnic, 12) : null]);
-        $request->session()->flash('credentials', ['name' => $guardian->name.' (parent)', 'login' => implode(' or CNIC ', $logins), 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $guardian->name.' (parent)', 'login' => implode(' or CNIC ', $logins), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->audit->log('parent_login_created', $user, "Parent portal login created for {$guardian->name}");
         $this->toast('Parent login created. It shows all of their children.');
 
@@ -162,15 +165,45 @@ class GuardianController extends Controller
             throw ValidationException::withMessages(['student' => "The username {$username} is already taken."]);
         }
 
-        $password = Str::password(8, symbols: false);
+        $picked = app(DefaultPassword::class)->pick($this->tenant->require(), null);
+        $password = $picked['password'];
         $user = new User(['name' => $student->name, 'username' => $username, 'password' => $password, 'user_type' => User::TYPE_STUDENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
         $user->institution_id = $this->tenant->id();
         $user->created_by = $request->user()->id;
         $user->save();
         $student->forceFill(['user_id' => $user->id])->save();
 
-        $request->session()->flash('credentials', ['name' => $student->name.' (student)', 'login' => $username, 'password' => $password, 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $student->name.' (student)', 'login' => $username, 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast('Student login created.');
+
+        return back();
+    }
+
+    public function resetParentLogin(Request $request, Student $student, Guardian $guardian): RedirectResponse
+    {
+        $this->ensureLinked($student, $guardian);
+        $user = $guardian->user_id ? User::query()->where('institution_id', $this->tenant->id())->whereKey($guardian->user_id)->first() : null;
+        abort_if($user === null, 422, "{$guardian->name} has no parent login yet.");
+
+        return $this->reset($request, $user, $guardian->name.' (parent)', PhoneNumber::display($user->phone) ?? $user->username);
+    }
+
+    public function resetStudentLogin(Request $request, Student $student): RedirectResponse
+    {
+        $user = $student->user_id ? User::query()->where('institution_id', $this->tenant->id())->whereKey($student->user_id)->first() : null;
+        abort_if($user === null, 422, 'This student has no login yet.');
+
+        return $this->reset($request, $user, $student->name.' (student)', $user->username);
+    }
+
+    private function reset(Request $request, User $user, string $label, ?string $login): RedirectResponse
+    {
+        UserController::guardReset($request->user(), $user);
+        $picked = app(DefaultPassword::class)->pick($this->tenant->require(), null);
+        UserController::applyReset($user, $picked['password']);
+        $this->audit->log('password_reset_by_admin', $user, "Password reset for {$label}".($picked['default'] ? ' (school default password)' : ''));
+        $request->session()->flash('credentials', ['name' => $label, 'login' => $login, 'password' => $picked['password'], 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $this->toast(($picked['default'] ? 'Password reset to the school’s default password.' : 'New temporary password set.').' They choose their own when they sign in.');
 
         return back();
     }

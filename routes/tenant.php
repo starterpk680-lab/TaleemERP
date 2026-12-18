@@ -180,7 +180,8 @@ Route::middleware('tenant')->group(function () {
         Route::get('/users/{user}/edit', [UserController::class, 'edit'])->middleware('permission:users.edit')->whereNumber('user')->name('users.edit');
         Route::put('/users/{user}', [UserController::class, 'update'])->middleware('permission:users.edit')->whereNumber('user')->name('users.update');
         Route::post('/users/{user}/status', [UserController::class, 'toggleStatus'])->middleware('permission:users.edit')->whereNumber('user')->name('users.status');
-        Route::post('/users/{user}/password', [UserController::class, 'resetPassword'])->middleware(['permission:users.edit', 'throttle:10,1'])->whereNumber('user')->name('users.password');
+        Route::post('/users/{user}/password', [UserController::class, 'resetPassword'])->middleware(['permission:users.edit|users.reset_password', 'throttle:10,1'])->whereNumber('user')->name('users.password');
+        Route::put('/users/default-password', [UserController::class, 'defaultPassword'])->middleware(['permission:users.edit|users.reset_password', 'throttle:10,1'])->name('users.default-password');
         Route::get('/users/{user}/permissions', [UserController::class, 'permissions'])->middleware('permission:users.permissions')->whereNumber('user')->name('users.permissions');
         Route::put('/users/{user}/permissions', [UserController::class, 'updatePermissions'])->middleware('permission:users.permissions')->whereNumber('user')->name('users.permissions.update');
 
@@ -228,6 +229,8 @@ Route::middleware('tenant')->group(function () {
                 Route::delete('/{student}/guardians/{guardian}', [GuardianController::class, 'unlink'])->middleware('permission:students.edit')->whereNumber('guardian')->name('guardians.unlink');
                 Route::post('/{student}/guardians/{guardian}/login', [GuardianController::class, 'createParentLogin'])->middleware(['module:portal', 'permission:users.create', 'throttle:10,1'])->whereNumber('guardian')->name('guardians.login');
                 Route::post('/{student}/login', [GuardianController::class, 'createStudentLogin'])->middleware(['module:portal', 'permission:users.create', 'throttle:10,1'])->name('login');
+                Route::post('/{student}/login/reset', [GuardianController::class, 'resetStudentLogin'])->middleware(['module:portal', 'permission:users.edit|users.reset_password', 'throttle:10,1'])->name('login.reset');
+                Route::post('/{student}/guardians/{guardian}/login/reset', [GuardianController::class, 'resetParentLogin'])->middleware(['module:portal', 'permission:users.edit|users.reset_password', 'throttle:10,1'])->whereNumber('guardian')->name('guardians.login.reset');
             });
         });
 

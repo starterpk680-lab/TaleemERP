@@ -37,7 +37,7 @@ class EmailTemplates
         'welcome' => ['name' => 'Welcome — account ready', 'audience' => 'school', 'about' => 'Sent when you approve a school: link to set the password and the school’s sign-in address.'],
         'application_rejected' => ['name' => 'Application not approved', 'audience' => 'school', 'about' => 'Sent when you reject an application, with your reason.'],
         'password_reset' => ['name' => 'Password reset', 'audience' => 'school', 'about' => 'Sent when someone asks for a new password. Always on.', 'required' => true],
-        'verify_email' => ['name' => 'Confirm email address', 'audience' => 'school', 'about' => 'On: people must confirm their email before using the site (same as Settings → Security). Off: no confirmation is needed.'],
+        'verify_email' => ['name' => 'Confirm email address', 'audience' => 'school', 'about' => 'On: school owners must confirm their email before using the site (same as Settings → Security). Accounts a school creates never need it. Off: nobody confirms.'],
         'payment_approved' => ['name' => 'Payment approved', 'audience' => 'school', 'about' => 'Sent to the school owner when you approve a subscription payment.'],
         'payment_rejected' => ['name' => 'Payment not verified', 'audience' => 'school', 'about' => 'Sent to the school owner when a payment could not be verified.'],
         'subscription_ending' => ['name' => 'Subscription ending soon', 'audience' => 'school', 'about' => 'Reminder before the subscription end date.'],

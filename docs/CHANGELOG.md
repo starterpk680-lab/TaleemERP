@@ -1,5 +1,11 @@
 # Changelog
 
+## School default password, principal resets, owner-only email confirmation (18 Dec 2026)
+
+- **Default password** (Users page, for the owner and anyone who may reset passwords): given to every new login and every password reset — staff, parents and students. Everyone must choose their own at first sign-in (the same password is refused). Stored encrypted with APP_KEY, never in plain text, never sent to the Settings page or written to the audit log. Without one, a random password is made as before.
+- **Principals can reset passwords** (new permission "Reset passwords", given to principals): staff on the Users page, parents and students on the student's page. A reset also signs the person out of the phone app. Never the owner's, and never an account that can manage accounts or school settings in ways the principal cannot. Every reset is in the audit log.
+- **Email confirmation (if switched on) only applies to school owners.** Accounts a school creates count as confirmed.
+
 ## Automatic updates retry until they finish (18 Dec 2026)
 
 - `auto-update.sh` now compares GitHub with `REVISION`, which `update.sh` writes only at the very end. An update that stopped half-way (new code, but website files not copied yet) is tried again a minute later instead of being skipped. This is what left the new email pictures missing after the move.

@@ -11,15 +11,16 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { UsageMeter } from '@/components/usage-meter';
 import { CredentialsCard } from '@/components/users/credentials-card';
+import { DefaultPasswordCard } from '@/components/users/default-password-card';
 import { timeAgo } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import type { Paginated } from '@/types/pagination';
 
 type Row = { id: number; name: string; email: string | null; username: string | null; phone: string | null; user_type: string; status: string; is_owner: boolean; must_change_password: boolean; roles: string[]; branches: string[]; last_login_at: string | null };
-type Props = { items: Paginated<Row>; filters: { search: string; status: string; role: string | null }; roles: { id: number; name: string }[]; usage: { used: number; limit: number | null }; can: { create: boolean; edit: boolean; permissions: boolean } };
+type Props = { items: Paginated<Row>; filters: { search: string; status: string; role: string | null }; roles: { id: number; name: string }[]; usage: { used: number; limit: number | null }; can: { create: boolean; edit: boolean; permissions: boolean; reset: boolean }; defaultPassword: { value: string | null } | null };
 
-export default function Users({ items, filters, roles, usage, can }: Props) {
+export default function Users({ items, filters, roles, usage, can, defaultPassword }: Props) {
     useBreadcrumbs([{ title: 'People' }, { title: 'User accounts' }]);
     const { tenant, auth } = usePage().props;
     const t = (p: string) => tenantUrl(tenant?.slug ?? '', p);
@@ -32,7 +33,7 @@ export default function Users({ items, filters, roles, usage, can }: Props) {
             router.post(t(`users/${u.id}/status`), {}, { preserveScroll: true });
     };
     const reset = async (u: Row) => {
-        if (await confirm({ title: `Reset password for ${u.name}?`, description: 'A temporary password is created and shown once. They must choose a new one when they sign in.', confirmText: 'Reset password' }))
+        if (await confirm({ title: `Reset password for ${u.name}?`, description: defaultPassword?.value ? 'Their password becomes the school’s default password. They must choose a new one when they sign in.' : 'A temporary password is created and shown once. They must choose a new one when they sign in.', confirmText: 'Reset password' }))
             router.post(t(`users/${u.id}/password`), {}, { preserveScroll: true });
     };
 
@@ -46,6 +47,7 @@ export default function Users({ items, filters, roles, usage, can }: Props) {
                     actions={can.create && <Button asChild={!atLimit} disabled={atLimit}>{atLimit ? <span><UserPlus /> New user</span> : <Link href={t('users/create')}><UserPlus /> New user</Link>}</Button>}
                 />
                 <CredentialsCard />
+                {defaultPassword && <DefaultPasswordCard value={defaultPassword.value} />}
                 <div className="surface-card p-4"><UsageMeter label="Staff accounts on your plan" used={usage.used} limit={usage.limit} />{atLimit && <p className="mt-2 text-small text-warning">You've reached your plan's limit. Deactivate an account or contact TaleemERP to upgrade.</p>}</div>
                 <FilterBar url={t('users')} filters={filters} searchPlaceholder="Name, email, username or mobile…" tabs={{ key: 'status', items: [{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }] }}>
                     <NativeSelect aria-label="Role" value={filters.role ?? ''} onChange={(e) => router.get(t('users'), { ...filters, role: e.target.value || undefined }, { preserveState: true, replace: true, only: ['items', 'filters'] })} className="sm:w-44">
@@ -69,7 +71,7 @@ export default function Users({ items, filters, roles, usage, can }: Props) {
                             <DropdownMenuContent align="end" className="w-52">
                                 {can.edit && <DropdownMenuItem asChild><Link href={t(`users/${r.id}/edit`)}><Pencil /> Edit</Link></DropdownMenuItem>}
                                 {can.permissions && !r.is_owner && <DropdownMenuItem asChild><Link href={t(`users/${r.id}/permissions`)}><ShieldCheck /> Permissions</Link></DropdownMenuItem>}
-                                {can.edit && <DropdownMenuItem onSelect={() => reset(r)}><KeyRound /> Reset password</DropdownMenuItem>}
+                                {can.reset && (!r.is_owner || r.id === auth.user?.id) && <DropdownMenuItem onSelect={() => reset(r)}><KeyRound /> Reset password</DropdownMenuItem>}
                                 {can.edit && r.id !== auth.user?.id && !r.is_owner && <><DropdownMenuSeparator /><DropdownMenuItem variant={r.status === 'active' ? 'destructive' : 'default'} onSelect={() => toggle(r)}><Power /> {r.status === 'active' ? 'Deactivate' : 'Activate'}</DropdownMenuItem></>}
                             </DropdownMenuContent>
                         </DropdownMenu>

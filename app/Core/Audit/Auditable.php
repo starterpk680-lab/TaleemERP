@@ -52,6 +52,14 @@ trait Auditable
         );
 
         $values = array_diff_key($values, array_flip($exclude));
+        // JSON settings may hold encrypted secrets (e.g. a school's default password): never logged.
+        foreach ($values as $k => $v) {
+            $decoded = is_string($v) && str_starts_with(ltrim($v), '{') ? json_decode($v, true) : $v;
+            if (is_array($decoded) && array_key_exists('secrets', $decoded)) {
+                unset($decoded['secrets']);
+                $values[$k] = is_string($v) ? json_encode($decoded) : $decoded;
+            }
+        }
 
         return array_map(
             fn ($v) => is_string($v) && mb_strlen($v) > 500 ? mb_substr($v, 0, 500).'…' : $v,

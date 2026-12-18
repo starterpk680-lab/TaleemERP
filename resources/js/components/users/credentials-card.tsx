@@ -17,7 +17,7 @@ export function CredentialsCard() {
             <dl className="mt-3 grid gap-1 rounded-lg bg-card p-3 font-mono text-[13px] sm:grid-cols-[auto_1fr] sm:gap-x-4">
                 <dt className="text-muted-foreground">Link</dt><dd className="break-all">{c.url}</dd>
                 <dt className="text-muted-foreground">Login</dt><dd>{c.login}</dd>
-                <dt className="text-muted-foreground">Password</dt><dd className="font-semibold">{c.password}</dd>
+                <dt className="text-muted-foreground">Password</dt><dd className="font-semibold">{c.password}{c.default && <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">(school default)</span>}</dd>
             </dl>
             <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={copy}><Copy /> Copy</Button>

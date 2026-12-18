@@ -33,7 +33,7 @@ export type SharedProps = {
     auth: { user: AuthUser | null; can: string[]; impersonating: boolean };
     theme: { allow_toggle: boolean; default: 'light' | 'dark' | 'system' };
     branding: { on_light: string | null; on_dark: string | null; sidebar_dark: boolean; institution_logo: string | null; preview: boolean };
-    flash: { toast: FlashToast | null; credentials?: { name: string; login: string | null; password: string; url: string } | null };
+    flash: { toast: FlashToast | null; credentials?: { name: string; login: string | null; password: string; default?: boolean; url: string } | null };
     sidebarOpen: boolean;
     /** Shown inside the TaleemERP app: no sidebar or header. */
     embedded?: boolean;
