@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\Cms\CmsPage;
 use App\Modules\Cms\CmsCache;
+use App\Modules\Cms\Seo;
 use App\Modules\Cms\Website;
 use Database\Seeders\WebsiteSeeder;
 use Illuminate\Http\RedirectResponse;
@@ -52,22 +53,36 @@ class PageController extends Controller
         foreach ($pages as $page) {
             $xml .= '<url><loc>'.e($page->url()).'</loc><lastmod>'.$page->updated_at?->toAtomString().'</lastmod><priority>'.($page->slug === 'home' ? '1.0' : '0.8').'</priority></url>';
         }
-        foreach (['register', 'login'] as $route) {
-            $xml .= '<url><loc>'.e(route($route)).'</loc><priority>0.5</priority></url>';
-        }
+        // Sign-in and sign-up pages are not listed: they are app pages marked "noindex",
+        // and listing them makes Google report "Submitted URL marked noindex".
         $xml .= '</urlset>';
 
         return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);
     }
 
+    /** /llms.txt: a plain summary of the site for AI assistants (llmstxt.org). */
+    public function llms(Seo $seo): Response
+    {
+        $text = CmsCache::remember('llms', fn () => $seo->llmsTxt($this->website->site()));
+
+        return response($text, 200, ['Content-Type' => 'text/markdown; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);
+    }
+
     public function robots(): Response
     {
-        $lines = ['User-agent: *'];
-        if (app()->environment('production')) {
-            array_push($lines, 'Disallow: /admin', 'Disallow: /app/', 'Disallow: /account', 'Disallow: /files/', 'Disallow: /welcome/', 'Allow: /');
-        } else {
-            $lines[] = 'Disallow: /'; // keep staging/local copies out of search engines
+        if (! app()->environment('production')) {
+            // keep staging/local copies out of search engines
+            return response("User-agent: *\nDisallow: /\n\nSitemap: ".route('sitemap')."\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
+        // Search engines and AI assistants (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot,
+        // Google-Extended, Bingbot…) are all welcome on the public pages. Private areas and
+        // one-time pages are closed to every crawler.
+        $private = ['/admin', '/app/', '/account', '/files/', '/welcome/', '/register/done', '/register/status', '/request-quote/done', '/forgot-password', '/reset-password', '/sms-pair', '/health/', '/api/', '/*?preview='];
+        $lines = ['# TaleemERP. Summary for AI assistants: '.url('/llms.txt'), '', 'User-agent: *'];
+        foreach ($private as $path) {
+            $lines[] = 'Disallow: '.$path;
+        }
+        $lines[] = 'Allow: /';
         $lines[] = '';
         $lines[] = 'Sitemap: '.route('sitemap');
 

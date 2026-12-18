@@ -14,7 +14,18 @@
     <meta property="og:title" content="{{ $title }}">
     <meta property="og:description" content="{{ $description }}">
     <meta property="og:url" content="{{ url()->current() }}">
-    @if ($image)<meta property="og:image" content="{{ $image }}"><meta name="twitter:card" content="summary_large_image">@else<meta name="twitter:card" content="summary">@endif
+    <meta property="og:locale" content="en_PK">
+    @php $shareImage = $image ?: url(\App\Modules\Cms\Seo::DEFAULT_IMAGE); @endphp
+    <meta property="og:image" content="{{ $shareImage }}">
+    @unless ($image)<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">@endunless
+    <meta property="og:image:alt" content="{{ $title }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $title }}">
+    <meta name="twitter:description" content="{{ $description }}">
+    @php $verify = app(\App\Modules\Cms\Seo::class)->verification(); @endphp
+    @if ($verify['google'])<meta name="google-site-verification" content="{{ $verify['google'] }}">@endif
+    @if ($verify['bing'])<meta name="msvalidate.01" content="{{ $verify['bing'] }}">@endif
+    <link rel="alternate" type="text/markdown" title="TaleemERP summary for AI assistants" href="{{ url('/llms.txt') }}">
     <meta name="theme-color" content="#0b7a5c">
     <script>(function(){var m=@json($appearance ?? 'system');if(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.classList.add('dark')}document.documentElement.classList.add('js')})();</script>
     <style id="taleem-tokens">{!! $tokenCss ?? '' !!}</style>

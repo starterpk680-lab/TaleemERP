@@ -117,6 +117,7 @@ Route::middleware('permission:platform.settings.edit')->group(function () {
 Route::middleware('permission:platform.settings.edit')->group(function () {
     Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::post('/settings/indexnow', [SettingsController::class, 'indexNow'])->middleware('throttle:5,10')->name('settings.indexnow');
     Route::post('/settings/test-mail', [SettingsController::class, 'testMail'])->middleware('throttle:3,1')->name('settings.test-mail');
 });
 
