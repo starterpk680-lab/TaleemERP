@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Core\Settings\PlatformSettings;
 use App\Http\Controllers\Controller;
+use App\Modules\Cms\IndexNow;
+use App\Modules\Cms\Seo;
 use App\Notifications\EmailTemplateTest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -24,6 +27,16 @@ class SettingsController extends Controller
 
     public function __construct(private PlatformSettings $settings) {}
 
+    /** "Tell search engines now" (IndexNow). */
+    public function indexNow(IndexNow $indexNow): RedirectResponse
+    {
+        abort_unless($indexNow->enabled(), 422, 'Only on the live site (production, https).');
+        $r = $indexNow->submit();
+        $this->toast($r['message'], $r['ok'] ? 'success' : 'warning');
+
+        return back();
+    }
+
     public function show(): Response
     {
         $values = [];
@@ -33,6 +46,14 @@ class SettingsController extends Controller
 
         return Inertia::render('admin/settings', [
             'payments' => $values,
+            'seo' => [
+                'google_verification' => (string) ($this->settings->get('seo.google_verification') ?? ''),
+                'bing_verification' => (string) ($this->settings->get('seo.bing_verification') ?? ''),
+                'indexnow' => app(IndexNow::class)->last(),
+                'indexnow_enabled' => app(IndexNow::class)->enabled(),
+                'sitemap' => route('sitemap'),
+                'llms' => route('llms'),
+            ],
             'security' => [
                 'require_email_verification' => (bool) $this->settings->get('auth.require_email_verification'),
                 'alert_email' => (string) ($this->settings->get('security.alert_email') ?? ''),
@@ -47,12 +68,19 @@ class SettingsController extends Controller
         foreach (self::PAYMENT_KEYS as $key) {
             $rules[str_replace('payments.', '', $key)] = ['nullable', 'string', $key === 'payments.instructions' ? 'max:2000' : 'max:120'];
         }
-        $data = $request->validate([...$rules, 'require_email_verification' => ['boolean'], 'alert_email' => ['nullable', 'email:rfc', 'max:190']]);
+        $data = $request->validate([...$rules, 'require_email_verification' => ['boolean'], 'alert_email' => ['nullable', 'email:rfc', 'max:190'], 'google_verification' => ['nullable', 'string', 'max:300'], 'bing_verification' => ['nullable', 'string', 'max:300']]);
+        foreach (['google' => 'google_verification', 'bing' => 'bing_verification'] as $engine => $field) {
+            if (($data[$field] ?? '') !== '' && Seo::verificationCode($data[$field]) === null) {
+                throw ValidationException::withMessages([$field => 'Paste the code (or the whole <meta …> tag) that '.($engine === 'google' ? 'Google Search Console' : 'Bing Webmaster Tools').' shows.']);
+            }
+        }
 
         foreach (self::PAYMENT_KEYS as $key) {
             $this->settings->set($key, $data[str_replace('payments.', '', $key)] ?? null);
         }
         $this->settings->set('auth.require_email_verification', $request->boolean('require_email_verification'));
+        $this->settings->set('seo.google_verification', Seo::verificationCode($data['google_verification'] ?? null));
+        $this->settings->set('seo.bing_verification', Seo::verificationCode($data['bing_verification'] ?? null));
         $this->settings->set('security.alert_email', ($data['alert_email'] ?? '') !== '' ? strtolower((string) $data['alert_email']) : null);
 
         $this->toast('Settings saved.');

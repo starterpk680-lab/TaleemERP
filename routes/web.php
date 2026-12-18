@@ -18,6 +18,7 @@ use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\QuotationController;
 use App\Http\Controllers\Public\RegistrationController;
+use App\Modules\Cms\IndexNow;
 use App\Modules\Platform\Services\AppReleases;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +31,9 @@ Route::get('/sms-pair', fn (Request $r) => response()->view('sms-pair', [
     'appUrl' => app(AppReleases::class)->latest('sms') ? url('/download') : config('taleem.sms_app_url'),
 ])->header('X-Robots-Tag', 'noindex'))->middleware('throttle:30,1')->name('sms-pair');
 Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
+Route::get('/llms.txt', [PageController::class, 'llms'])->name('llms');
+// IndexNow ownership check: search engines read the (public) key here.
+Route::get('/indexnow-key.txt', fn (IndexNow $i) => response($i->key(), 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('indexnow.key');
 Route::get('/health/{token}', HealthController::class)->where('token', '[A-Za-z0-9_-]{16,128}')->middleware('throttle:30,1')->name('health');
 Route::get('/media/{uuid}', [MediaController::class, 'show'])->where('uuid', '[0-9a-z]{26}')->name('media.show');
 Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:public-forms')->name('contact.store');

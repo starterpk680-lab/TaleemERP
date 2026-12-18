@@ -123,6 +123,7 @@ export const SECTIONS: Record<string, SearchSection[]> = {
         { title: 'Mobile wallet accounts', hash: 'wallets', keywords: 'jazzcash easypaisa wallet payment account' },
         { title: 'Bank transfer details', hash: 'bank', keywords: 'bank iban account payment' },
         { title: 'Require email verification', hash: 'security', keywords: 'confirm email verify security' },
+        { title: 'Search engines and AI (Google, Bing)', hash: 'search-engines', keywords: 'seo google search console bing webmaster verify sitemap indexnow chatgpt ai llms' },
         { title: 'Security alert email', hash: 'security', keywords: 'alert gmail wrong password locked notify' },
         { title: 'Email delivery', hash: 'email', keywords: 'smtp mail sender email' },
     ],

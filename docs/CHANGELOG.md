@@ -1,5 +1,19 @@
 # Changelog
 
+## Search engines and AI assistants (18 Dec 2026)
+
+- **Structured data (schema.org JSON-LD) on every public page**, built only from the site's own content:
+  - Organization (contact and social links only if set), WebSite, WebPage, SoftwareApplication (features from the Platform menu);
+  - BreadcrumbList on inner pages;
+  - FAQPage with exactly the FAQs visible on that page.
+  - No ratings, prices or customer counts are invented.
+- **`/llms.txt`** (llmstxt.org): a plain Markdown summary for AI assistants, built from the live pages, plans (limits and trial; prices "on request") and FAQs, plus contact details only when set. Updated with any website edit.
+- **Share picture** `public/images/og-default.png` (1200×630, drawn by `tools/og_image.py`), used when a page has none. Also `og:locale en_PK` and Twitter title/description.
+- **Settings → Search engines and AI:** paste the Google Search Console and Bing Webmaster verification tag (or just its code); it is added to every public page. The section also gives the sitemap address and a "Tell search engines now" button.
+- **IndexNow:** any website edit tells Bing (used by ChatGPT search and Copilot), Yandex and others within about 10 minutes; also once after a domain move. Live site only. The key is published at `/indexnow-key.txt`.
+- **robots.txt (live):** points AI assistants to llms.txt and closes one-time and private pages (register/quote done pages, password reset, preview links, API, health).
+- **Sitemap:** no longer lists the sign-in and sign-up pages, which are `noindex` app pages (Google reported them as "Submitted URL marked noindex").
+
 ## Other websites cannot use the sign-in API (18 Dec 2026)
 
 - **Other websites can no longer use the app's API from a visitor's browser.** `config/cors.php` used Laravel's default (`*`), so a look-alike site could sign visitors in through `/api/v1/auth/login` from its own page and read the answer. Only this site's own address (and `OLD_APP_URLS`) is allowed now. The phone apps are native, so CORS does not apply to them. Checked in a real browser: the call from another address is blocked, and framing the login page is blocked (`frame-ancestors 'self'`).

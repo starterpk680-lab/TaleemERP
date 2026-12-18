@@ -10,6 +10,7 @@ use App\Models\Communication\UserNotification;
 use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Attendance\AutoAbsent;
+use App\Modules\Cms\IndexNow;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsPhoneWaker;
@@ -166,6 +167,15 @@ Schedule::call(function () {
 
 // Closed schools whose 90 days are over: back up, check the backup, then delete permanently.
 Schedule::call(fn () => SchoolClosure::purgeDue())->name('purge-closed-schools')->dailyAt('21:00')->withoutOverlapping(120); // 02:00 Pakistan time
+
+// IndexNow: tell Bing (also behind ChatGPT search and Copilot) when website pages changed.
+// Many edits in a row become one message; live site only.
+Schedule::call(function () {
+    $indexNow = app(IndexNow::class);
+    if ($indexNow->enabled() && $indexNow->due()) {
+        $indexNow->submit();
+    }
+})->name('indexnow')->everyTenMinutes()->withoutOverlapping(10);
 
 // Result SMS to parents, a while after results are published (see Settings → Notifications).
 Schedule::call(fn () => ResultMessages::sendDue())

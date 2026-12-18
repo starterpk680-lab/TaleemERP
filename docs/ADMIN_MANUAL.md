@@ -52,6 +52,20 @@ Rules that protect the business:
 
 **Appearance** (`/admin/appearance`): colours, fonts and logo of the platform. Each school can upload its own logo; schools do not change platform colours.
 
+**Search engines and AI assistants** (Settings → Search engines and AI). Do this once:
+
+1. **Google:** in Google Search Console, add a *URL prefix* property for the site address and choose *HTML tag*. Paste the tag into Settings, save, then press *Verify*. Under *Sitemaps*, submit `sitemap.xml`.
+2. **Bing:** in Bing Webmaster Tools, either import from Google Search Console or add the site with *HTML Meta Tag* the same way, then submit the sitemap. Bing's index is what ChatGPT search and Microsoft Copilot use.
+
+After that, every website edit is sent to Bing automatically (IndexNow). Each page also carries structured data, and `/llms.txt` gives AI assistants a plain summary; both are built from the website content.
+
+What helps most after the setup:
+- **Good page text:** clear and specific, written as answers to the questions schools ask.
+- **Real FAQs.**
+- **Mentions on other sites:** directories, social pages, articles.
+
+Never add made-up reviews, numbers or awards.
+
 ## 6. Communication (SMS / WhatsApp)
 
 Each school connects its **own** SMS gateway in its Settings → Communication (HTTP SMS provider, or an Android phone gateway). TaleemERP never sends SMS on a school's behalf without a configured gateway; if none is set, the school sees a clear "not configured" message. SMS limits per plan are enforced.

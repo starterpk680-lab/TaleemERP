@@ -31,5 +31,6 @@ class CmsCache
     public static function flush(): void
     {
         Cache::forever(self::VERSION_KEY, self::version() + 1);
+        IndexNow::markChanged(); // search engines are told within ~10 minutes
     }
 }
