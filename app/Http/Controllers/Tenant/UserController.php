@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\AccountLock;
 use App\Core\Auth\DefaultPassword;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Subscription\PlanLimits;
@@ -185,6 +186,7 @@ class UserController extends Controller
     {
         $user->forceFill(['password' => $password, 'must_change_password' => true, 'remember_token' => Str::random(60)])->save();
         $user->tokens()->delete(); // signs the phone apps out too
+        AccountLock::unlock($user); // a reset also unlocks an account locked by wrong passwords
     }
 
     public function permissions(Request $request, int $user): Response|RedirectResponse
@@ -345,6 +347,7 @@ class UserController extends Controller
             'roles' => $u->is_owner ? ['Owner / Admin'] : $u->roles->pluck('name'),
             'branches' => $u->is_owner ? ['All branches'] : $u->branches->pluck('name'),
             'last_login_at' => $u->last_login_at?->toIso8601String(),
+            'locked' => $u->isLocked(), // after too many wrong passwords; a reset unlocks
         ];
     }
 }

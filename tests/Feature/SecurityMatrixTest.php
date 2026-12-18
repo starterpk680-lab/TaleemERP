@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Core\Auth\AccountLock;
 use App\Models\User;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as Router;
@@ -82,8 +83,8 @@ class SecurityMatrixTest extends TestCase
         for ($i = 0; $i < 5; $i++) {
             $this->post('/app/al-noor/login', ['login' => 'someone@x.test', 'password' => 'wrong']);
         }
-        $this->post('/app/al-noor/login', ['login' => 'someone@x.test', 'password' => 'wrong'])->assertSessionHasErrors('login');
-        $this->assertStringContainsString('Too many', (string) session('errors')?->first('login'));
+        // An unknown login gets the same "locked" answer as a real one, so nothing is revealed.
+        $this->post('/app/al-noor/login', ['login' => 'someone@x.test', 'password' => 'wrong'])->assertSessionHasErrors(['login' => AccountLock::message()]);
         $this->assertNotNull($school);
     }
 }

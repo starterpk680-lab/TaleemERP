@@ -66,7 +66,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = ['password', 'remember_token'];
 
     /** @var list<string> */
-    protected array $auditExclude = ['password', 'remember_token', 'last_login_at', 'last_login_ip'];
+    protected array $auditExclude = ['password', 'remember_token', 'last_login_at', 'last_login_ip', 'failed_logins', 'failed_login_log'];
 
     /** @var array<string, bool>|null */
     private ?array $permissionCache = null;
@@ -81,6 +81,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_owner' => 'boolean',
             'must_change_password' => 'boolean',
             'preferences' => 'array',
+            'failed_login_log' => 'array',
+            'locked_at' => 'datetime',
         ];
     }
 
@@ -129,6 +131,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isPortalUser(): bool
     {
         return in_array($this->user_type, [self::TYPE_STUDENT, self::TYPE_PARENT], true);
+    }
+
+    /** Locked after too many wrong passwords (App\Core\Auth\AccountLock). */
+    public function isLocked(): bool
+    {
+        return $this->locked_at !== null;
     }
 
     public function isActive(): bool

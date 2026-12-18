@@ -10,9 +10,11 @@ use App\Notifications\ApplicationReceived;
 use App\Notifications\ApplicationRejected;
 use App\Notifications\BackupCopy;
 use App\Notifications\ContactMessageReceived;
+use App\Notifications\LoginAlert;
 use App\Notifications\NewApplicationAlert;
 use App\Notifications\PaymentReviewed;
 use App\Notifications\PaymentSubmitted;
+use App\Notifications\SecurityAlert;
 use App\Notifications\SubscriptionNotice;
 use Illuminate\Notifications\Messages\MailMessage;
 use Throwable;
@@ -47,6 +49,8 @@ class EmailTemplates
         'new_application_alert' => ['name' => 'New application (to you)', 'audience' => 'team', 'about' => 'Tells super admins a school has registered.'],
         'payment_submitted' => ['name' => 'Payment to verify (to you)', 'audience' => 'team', 'about' => 'Tells super admins a school submitted a payment.'],
         'contact_message' => ['name' => 'Website message (to you)', 'audience' => 'team', 'about' => 'Tells super admins someone used the contact form.'],
+        'login_alert' => ['name' => 'Wrong password alert (to the person)', 'audience' => 'school', 'about' => 'After 3 wrong passwords (“Was this you?”) and when the account is locked after 5. Only for accounts with an email.'],
+        'security_alert' => ['name' => 'Security alert (to you)', 'audience' => 'team', 'about' => 'After 3 wrong passwords and when an account is locked, with what the tries look like. Sent to Settings → Security → Alert email.'],
         'backup_copy' => ['name' => 'Nightly backup copy (to you)', 'audience' => 'team', 'about' => 'The encrypted nightly backup, sent to the address set on System status → Off-server copy. Switched on and off there.', 'required' => true],
     ];
 
@@ -56,7 +60,7 @@ class EmailTemplates
         'password_reset' => 'lock', 'verify_email' => 'mail-check',
         'payment_approved' => 'receipt-check', 'payment_rejected' => 'receipt-alert',
         'subscription_ending' => 'calendar-alert', 'subscription_ended' => 'calendar-alert', 'subscription_paused' => 'calendar-pause',
-        'new_application_alert' => 'bell', 'payment_submitted' => 'receipt-check', 'contact_message' => 'bell', 'backup_copy' => 'lock',
+        'new_application_alert' => 'bell', 'payment_submitted' => 'receipt-check', 'contact_message' => 'bell', 'backup_copy' => 'lock', 'login_alert' => 'lock', 'security_alert' => 'bell',
     ];
 
     /** "Confirm email address" is the same switch as Settings → Security → Require email verification. */
@@ -214,6 +218,8 @@ class EmailTemplates
             'new_application_alert' => NewApplicationAlert::content($school, 'Lahore', 'Ahmed Raza', '0300 1234567', 'ahmed@example.com', $url.'/admin/applications/1'),
             'payment_submitted' => PaymentSubmitted::content($school, 12000, 'Bank transfer', 'TX-889201', $url.'/admin/payments/1'),
             'contact_message' => ContactMessageReceived::content('Sara Khan', 'City Grammar School', '0321 7654321', 'sara@example.com', 'Assalam-o-Alaikum, we have 600 students and would like a demo next week.', $url.'/admin/cms/messages'),
+            'login_alert' => LoginAlert::content('warning', 'Ahmed Raza', $school, 'Chrome on Windows', '39.45.12.8', now()->timezone('Asia/Karachi')->format('d M Y, h:i a'), $url.'/forgot-password'),
+            'security_alert' => SecurityAlert::content('locked', 'Ahmed Raza', 'ahmed@example.com', $school, 'Principal', '5 tries in 9 seconds: faster than a person types. Possibly an automated tool.', [now()->timezone('Asia/Karachi')->format('d M, h:i:s a').' · Script or tool · 185.220.101.4 · website'], $url.'/admin/security'),
             'backup_copy' => BackupCopy::content('taleemerp-sample-20261218-210000.sql.gz', 58163, true, now()->format('d M Y, h:i a'), $url.'/admin/system#backups'),
             default => abort(404),
         };

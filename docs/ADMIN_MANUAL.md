@@ -122,6 +122,16 @@ To move to another host or domain, follow [MOVING_HOSTING.md](MOVING_HOSTING.md)
 - `.env` must have `APP_ENV=production`, `APP_DEBUG=false`, and permissions `600`. Never commit it or paste its contents in chat or email.
 - Change the database password if it was ever shared, then update `DB_PASSWORD` in `.env` and run `php artisan optimize`.
 - Do not give a school's data to anyone except that school's owner.
+- **Wrong passwords and locked accounts** (website and app, every kind of account):
+  - **3rd wrong password within 24 hours:** a "Was this you?" email goes to the person (if they have an email) and to **Settings → Security → Security alert email** (your Gmail; empty means every super admin). The alert says what the pattern looks like: forgot password, too fast for a person, many networks, or a script or tool.
+  - **5th wrong password:** the account is **locked**. Even the right password is refused until the password is reset in one of these ways:
+    - by the person with **Forgot password**;
+    - by the school (Users → Reset password, or the student page; the school's principals get a bell notice);
+    - by you on **System → Security** (*Send reset link* or *Unlock*).
+  - **Counting:** a correct sign-in starts the count again, and tries older than 24 hours are forgotten.
+  - **Your inbox:** you get at most 30 alert emails an hour. After that, one "many alerts" email, and the rest are only listed on the Security page.
+  - **Unknown logins:** after 5 tries they get the same lock message, so nobody can find out which usernames exist.
+  - **Server-side:** all of this is decided on the server. Browser developer tools or password-guessing programs cannot skip it, and the per-address speed limits still apply on top.
 - Every sign-in, payment approval, impersonation, backup download and important change is written to the audit log, which cannot be edited.
 - Keep dependencies current: CI runs `composer audit` and `npm audit` on every change (as warnings; read them in the CI log).
 

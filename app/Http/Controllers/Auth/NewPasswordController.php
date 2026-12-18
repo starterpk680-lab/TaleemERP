@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Core\Auth\AccountLock;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
@@ -41,6 +42,7 @@ class NewPasswordController extends Controller
                     'must_change_password' => false,
                     'password_changed_at' => now(),
                 ])->save();
+                AccountLock::unlock($user); // a new password unlocks an account locked by wrong passwords
 
                 event(new PasswordReset($user));
             },

@@ -33,7 +33,10 @@ class SettingsController extends Controller
 
         return Inertia::render('admin/settings', [
             'payments' => $values,
-            'security' => ['require_email_verification' => (bool) $this->settings->get('auth.require_email_verification')],
+            'security' => [
+                'require_email_verification' => (bool) $this->settings->get('auth.require_email_verification'),
+                'alert_email' => (string) ($this->settings->get('security.alert_email') ?? ''),
+            ],
             'mail' => ['mailer' => config('mail.default'), 'from' => config('mail.from.address')],
         ]);
     }
@@ -44,12 +47,13 @@ class SettingsController extends Controller
         foreach (self::PAYMENT_KEYS as $key) {
             $rules[str_replace('payments.', '', $key)] = ['nullable', 'string', $key === 'payments.instructions' ? 'max:2000' : 'max:120'];
         }
-        $data = $request->validate([...$rules, 'require_email_verification' => ['boolean']]);
+        $data = $request->validate([...$rules, 'require_email_verification' => ['boolean'], 'alert_email' => ['nullable', 'email:rfc', 'max:190']]);
 
         foreach (self::PAYMENT_KEYS as $key) {
             $this->settings->set($key, $data[str_replace('payments.', '', $key)] ?? null);
         }
         $this->settings->set('auth.require_email_verification', $request->boolean('require_email_verification'));
+        $this->settings->set('security.alert_email', ($data['alert_email'] ?? '') !== '' ? strtolower((string) $data['alert_email']) : null);
 
         $this->toast('Settings saved.');
 

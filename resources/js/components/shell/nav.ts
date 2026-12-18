@@ -1,4 +1,4 @@
-import { Activity, ArchiveRestore, ArrowUpCircle, Award, Banknote, BarChart3, BookCopy, BookMarked, BookOpen, BookOpenCheck, Boxes, Building2, Calculator, CalendarDays, CalendarHeart, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, FilePlus2, FileQuestion, FileSpreadsheet, FileText, Globe, GraduationCap, HandCoins, House, IdCard, Inbox, Landmark, Layers, LayoutDashboard, Library, Mail, Megaphone, Menu, MessageSquareQuote, MessageSquareText, MessagesSquare, NotebookPen, NotebookText, Paintbrush, Palette, PieChart, Receipt, ReceiptText, School, Send, Settings, Settings2, ShieldCheck, Timer, UserCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, ArchiveRestore, ArrowUpCircle, Award, Banknote, BarChart3, BookCopy, BookMarked, BookOpen, BookOpenCheck, Boxes, Building2, Calculator, CalendarDays, CalendarHeart, CalendarOff, CalendarRange, ClipboardCheck, ClipboardList, Clock, Coins, CreditCard, FilePlus2, FileQuestion, FileSpreadsheet, FileText, Globe, GraduationCap, HandCoins, House, IdCard, Inbox, Landmark, Layers, LayoutDashboard, Library, Mail, Megaphone, Menu, MessageSquareQuote, MessageSquareText, MessagesSquare, NotebookPen, NotebookText, Paintbrush, Palette, PieChart, Receipt, ReceiptText, School, Send, Settings, Settings2, ShieldAlert, ShieldCheck, Timer, UserCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { adminUrl, tenantUrl } from '@/lib/urls';
 
 export type NavItem = {
@@ -58,6 +58,7 @@ export function adminNav(): NavGroup[] {
                 { title: 'Appearance', href: adminUrl('appearance'), icon: Paintbrush, can: ['platform.appearance.edit'] },
                 { title: 'Settings', href: adminUrl('settings'), icon: Settings, can: ['platform.settings.edit'] },
                 { title: 'Emails', href: adminUrl('emails'), icon: Mail, can: ['platform.settings.edit'] },
+                { title: 'Security', href: adminUrl('security'), icon: ShieldAlert, can: ['platform.settings.edit'] },
                 { title: 'System status', href: adminUrl('system'), icon: Activity, can: ['platform.settings.edit'] },
                 { title: 'UI kit', href: adminUrl('ui-kit'), icon: Palette },
                 { title: 'My account', href: '/account', icon: UserCog },
