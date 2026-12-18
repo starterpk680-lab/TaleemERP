@@ -1,5 +1,12 @@
 # Changelog
 
+## Search pages and settings (18 Dec 2026)
+
+- **Search box in the top bar** (Ctrl+K, ⌘K or `/`): finds every menu page and the sections inside pages — each Settings tab (e.g. "Record locking", "Fee rules and late fee"), Default password, My account → Change password, and on Super Admin the Settings and System status sections. Arrow keys and Enter, or tap on phones.
+- Understands everyday words, including Roman Urdu ("hazri", "tankhwah", "challan", "natija", "chutti"). Extra words and in-page sections live in `resources/js/components/shell/search-index.ts`.
+- Shows only what the person may open (same rules as the sidebar, now shared in `use-visible-nav.ts`); locked plan features point to Subscription. The server still checks every page.
+- School Settings and My account tabs now follow the address (`settings#attendance`), so links, search and refresh open the right tab.
+
 ## School default password, principal resets, owner-only email confirmation (18 Dec 2026)
 
 - **Default password** (Users page, for the owner and anyone who may reset passwords): given to every new login and every password reset — staff, parents and students. Everyone must choose their own at first sign-in (the same password is refused). Stored encrypted with APP_KEY, never in plain text, never sent to the Settings page or written to the audit log. Without one, a random password is made as before.

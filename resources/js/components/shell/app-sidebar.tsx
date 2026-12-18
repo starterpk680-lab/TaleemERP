@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
 import { Logo, LogoMark } from '@/components/brand/logo';
 import type { NavGroup } from '@/components/shell/nav';
+import { useVisibleNav } from '@/components/shell/use-visible-nav';
 import { UserMenu } from '@/components/shell/user-menu';
 import {
     Sidebar,
@@ -16,29 +17,14 @@ import {
     SidebarRail,
     useSidebar,
 } from '@/components/ui/sidebar';
-import { useCan } from '@/hooks/use-can';
 import type { SharedProps } from '@/types';
 
 export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?: string }) {
     const { url, props } = usePage<SharedProps>();
     const branding = props.branding;
-    const can = useCan();
     const { setOpenMobile } = useSidebar();
     const path = url.split('?')[0];
-
-    const modules = props.tenant?.modules ?? [];
-    // The school owner also sees features their plan does not include (locked),
-    // so they know they exist; clicking one opens the Subscription page.
-    const showLocked = Boolean(props.tenant && props.auth.user?.is_owner);
-    const billingUrl = props.tenant ? `/app/${props.tenant.slug}/billing` : '';
-    const visible = groups
-        .map((g) => ({
-            ...g,
-            items: g.items
-                .map((i) => ({ ...i, locked: Boolean(i.module && props.tenant && !modules.includes(i.module)) }))
-                .filter((i) => (i.locked ? showLocked : (!i.can || can(i.can))) && (!i.periodMode || (props.tenant?.attendance_mode ?? 'daily') !== 'daily') && (!i.chat || Boolean(props.tenant?.chat)) && (!i.parentOnly || props.auth.user?.user_type === 'parent')),
-        }))
-        .filter((g) => g.items.length > 0);
+    const { visible, hrefOf } = useVisibleNav(groups);
     // A more specific item (e.g. “New admission”) wins over a prefix match (“All students”).
     const exact = visible.some((g) => g.items.some((i) => i.href === path));
 
@@ -81,7 +67,7 @@ export function AppSidebar({ groups, subtitle }: { groups: NavGroup[]; subtitle?
                                             className={`h-10 gap-3 rounded-lg text-[0.9rem] transition-colors duration-150 data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm ${item.locked ? 'opacity-55 hover:opacity-90' : ''}`}
                                         >
                                             {/* Loads the page while the pointer rests on it, so the click feels instant. */}
-                                            <Link href={item.locked ? `${billingUrl}?feature=${item.module}` : item.href} prefetch={!item.locked} onClick={() => setOpenMobile(false)}>
+                                            <Link href={hrefOf(item)} prefetch={!item.locked} onClick={() => setOpenMobile(false)}>
                                                 <item.icon />
                                                 <span>{item.title}</span>
                                                 {item.locked && <Lock className="ml-auto size-3.5! opacity-80" aria-label="Upgrade to unlock" />}

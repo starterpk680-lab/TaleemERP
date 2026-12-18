@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatDate } from '@/lib/format';
 import { Switch } from '@/components/ui/switch';
+import { useHashTab } from '@/hooks/use-hash-tab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useBreadcrumbs } from '@/lib/page-meta';
@@ -58,6 +59,8 @@ function Toggle({ label, hint, checked, onChange, disabled }: { label: string; h
     );
 }
 
+const SETTINGS_TABS = ['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'locking', 'notifications', 'chat'] as const satisfies readonly string[];
+
 function Save({ processing, canEdit }: { processing: boolean; canEdit: boolean }): ReactNode {
     return canEdit ? <div className="flex justify-end pt-2"><Button type="submit" loading={processing}>Save</Button></div> : null;
 }
@@ -80,15 +83,16 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
     const reminders = useGroup(slug, 'reminders', settings.reminders);
     const chat = useGroup(slug, 'chat', settings.chat);
     const err = (f: { errors: Record<string, string> }, k: string) => f.errors[k];
+    const [tab, setTab] = useHashTab(SETTINGS_TABS, 'profile');
 
     return (
         <>
             <Head title="Settings" />
             <div className="space-y-6">
                 <PageHeader title="Institution settings" description={canEdit ? 'These settings apply to your whole institution.' : 'You can view these settings. Ask an administrator to change them.'} />
-                <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'profile'}>
+                <Tabs value={tab} onValueChange={setTab}>
                     <TabsList className="h-auto flex-wrap justify-start">
-                        {['profile', 'academic', 'students', 'receipts', 'fees', 'payroll', 'grading', 'attendance', 'locking', 'notifications', 'chat'].map((t) => (
+                        {SETTINGS_TABS.map((t) => (
                             <TabsTrigger key={t} value={t} className="capitalize">{t === 'academic' ? 'School day' : t === 'locking' ? 'Record locking' : t}</TabsTrigger>
                         ))}
                     </TabsList>

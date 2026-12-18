@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { useHashTab } from '@/hooks/use-hash-tab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
@@ -18,8 +19,11 @@ type Props = {
     preferences?: { reminders_evening: boolean; reminders_morning: boolean } | null;
 };
 
+const ACCOUNT_TABS = ['profile', 'password', 'devices', 'reminders'];
+
 export default function AccountSettings({ profile, devices = [], preferences = null }: Props) {
     useBreadcrumbs([{ title: 'My account' }]);
+    const [tab, setTab] = useHashTab(ACCOUNT_TABS, 'profile');
 
     const profileForm = useForm({ name: profile.name, email: profile.email ?? '', phone: profile.phone ?? '' });
     const passwordForm = useForm({ current_password: '', password: '', password_confirmation: '' });
@@ -46,7 +50,7 @@ export default function AccountSettings({ profile, devices = [], preferences = n
             <div className="mx-auto max-w-3xl space-y-6">
                 <PageHeader title="My account" description={`Last sign-in: ${formatDate(profile.last_login_at, true)}`} />
 
-                <Tabs defaultValue="profile">
+                <Tabs value={tab} onValueChange={setTab}>
                     <TabsList>
                         <TabsTrigger value="profile">
                             <UserRound /> Profile

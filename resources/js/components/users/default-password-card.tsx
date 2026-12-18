@@ -26,7 +26,7 @@ export function DefaultPasswordCard({ value }: { value: string | null }) {
     };
 
     return (
-        <div className="surface-card p-4">
+        <div id="default-password" className="surface-card scroll-mt-24 p-4">
             <div className="flex flex-wrap items-start gap-3">
                 <KeyRound className="mt-0.5 size-5 shrink-0 text-primary" />
                 <div className="min-w-0 flex-1">

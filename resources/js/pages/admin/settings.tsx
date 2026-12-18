@@ -34,7 +34,7 @@ export default function PlatformSettings({ payments, security, mail }: { payment
             <form onSubmit={save} className="space-y-6" noValidate>
                 <PageHeader title="Platform settings" description="Payment accounts shown to institutions on their Subscription page, and sign-in security." actions={<Button type="submit" loading={form.processing}>Save settings</Button>} />
 
-                <SectionCard title={<span className="flex items-center gap-2"><Smartphone className="size-4 text-primary" /> Mobile wallets</span>} description="Leave a method empty to hide it from institutions.">
+                <SectionCard id="wallets" title={<span className="flex items-center gap-2"><Smartphone className="size-4 text-primary" /> Mobile wallets</span>} description="Leave a method empty to hide it from institutions.">
                     <div className="grid gap-4 sm:grid-cols-2">
                         {field('jazzcash_number', 'JazzCash number', '03XX XXXXXXX')}
                         {field('jazzcash_title', 'JazzCash account title')}
@@ -43,7 +43,7 @@ export default function PlatformSettings({ payments, security, mail }: { payment
                     </div>
                 </SectionCard>
 
-                <SectionCard title={<span className="flex items-center gap-2"><Building className="size-4 text-primary" /> Bank transfer</span>}>
+                <SectionCard id="bank" title={<span className="flex items-center gap-2"><Building className="size-4 text-primary" /> Bank transfer</span>}>
                     <div className="grid gap-4 sm:grid-cols-2">
                         {field('bank_name', 'Bank name', 'e.g. Meezan Bank')}
                         {field('bank_title', 'Account title')}
@@ -55,7 +55,7 @@ export default function PlatformSettings({ payments, security, mail }: { payment
                     </FormField>
                 </SectionCard>
 
-                <SectionCard title={<span className="flex items-center gap-2"><ShieldCheck className="size-4 text-primary" /> Security</span>}>
+                <SectionCard id="security" title={<span className="flex items-center gap-2"><ShieldCheck className="size-4 text-primary" /> Security</span>}>
                     <label className="flex items-center justify-between gap-4">
                         <span>
                             <span className="font-medium">Require email verification</span>
@@ -65,7 +65,7 @@ export default function PlatformSettings({ payments, security, mail }: { payment
                     </label>
                 </SectionCard>
 
-                <SectionCard title={<span className="flex items-center gap-2"><Mail className="size-4 text-primary" /> Email delivery</span>}>
+                <SectionCard id="email" title={<span className="flex items-center gap-2"><Mail className="size-4 text-primary" /> Email delivery</span>}>
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-small">
                             Mailer: <code className="font-mono">{mail.mailer}</code>
