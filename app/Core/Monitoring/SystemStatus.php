@@ -28,7 +28,7 @@ class SystemStatus
             $failed = DB::connection(config('queue.failed.database'))->table(config('queue.failed.table', 'failed_jobs'))->count();
         } catch (Throwable) {
         }
-        $backups = $this->backups->list();
+        $backups = $this->backups->list(BackupService::REGULAR); // nightly health; pre-update copies don't count
         $last = $backups[0] ?? null;
         $lastAge = $last ? (int) CarbonImmutable::parse($last['at'])->diffInHours(now(), true) : null;
 

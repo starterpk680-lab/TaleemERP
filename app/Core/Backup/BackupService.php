@@ -17,6 +17,14 @@ class BackupService
 {
     public const DIR = 'backups';
 
+    /** Nightly and "Back up now" copies. */
+    public const REGULAR = 'regular';
+
+    /** Safety copies made by deploy/update.sh just before an update (kept separately, fewer). */
+    public const UPDATE = 'update';
+
+    private const UPDATE_PREFIX = 'taleemerp-before-update-';
+
     private const BATCH = 500;
 
     public function directory(): string
@@ -30,11 +38,12 @@ class BackupService
     }
 
     /** @return array{file: string, path: string, tables: int, rows: int, bytes: int} */
-    public function create(?string $connection = null): array
+    public function create(?string $connection = null, string $kind = self::REGULAR): array
     {
         $db = DB::connection($connection);
         $pdo = $db->getPdo();
-        $name = 'taleemerp-'.$db->getDatabaseName().'-'.now()->format('Ymd-His').'.sql.gz';
+        $prefix = $kind === self::UPDATE ? self::UPDATE_PREFIX : 'taleemerp-';
+        $name = $prefix.$db->getDatabaseName().'-'.now()->format('Ymd-His').'.sql.gz';
         $path = $this->directory().'/'.$name;
         $tmp = $path.'.part';
         $gz = gzopen($tmp, 'wb6');
@@ -121,20 +130,30 @@ class BackupService
         return $statements;
     }
 
-    /** @return list<array{file: string, bytes: int, at: string}> */
-    public function list(): array
+    /**
+     * Newest first. $kind = null lists both kinds.
+     *
+     * @return list<array{file: string, bytes: int, at: string, kind: string}>
+     */
+    public function list(?string $kind = null): array
     {
         $files = glob($this->directory().'/taleemerp-*.sql.gz') ?: [];
-        rsort($files);
+        $items = array_map(fn ($f) => [
+            'file' => basename($f),
+            'bytes' => (int) filesize($f),
+            'at' => date('c', (int) filemtime($f)),
+            'kind' => str_starts_with(basename($f), self::UPDATE_PREFIX) ? self::UPDATE : self::REGULAR,
+        ], $files);
+        usort($items, fn ($a, $b) => [$b['at'], $b['file']] <=> [$a['at'], $a['file']]);
 
-        return array_map(fn ($f) => ['file' => basename($f), 'bytes' => (int) filesize($f), 'at' => date('c', (int) filemtime($f))], $files);
+        return array_values(array_filter($items, fn ($i) => $kind === null || $i['kind'] === $kind));
     }
 
-    /** Deletes the oldest backups beyond the newest $keep. */
-    public function prune(int $keep): int
+    /** Deletes the oldest backups of this kind beyond the newest $keep (the other kind is left alone). */
+    public function prune(int $keep, string $kind = self::REGULAR): int
     {
         $removed = 0;
-        foreach (array_slice($this->list(), max(1, $keep)) as $old) {
+        foreach (array_slice($this->list($kind), max(1, $keep)) as $old) {
             @unlink($this->path($old['file']));
             $removed++;
         }

@@ -74,9 +74,17 @@ The page also shows the running release, PHP/Laravel versions, whether **debug m
 
 ## 8. Backups and restore
 
-**Automatic:** every night at 02:00 Pakistan time, `taleem:backup` writes a compressed SQL file to `~/taleemerp/storage/app/backups/` and keeps the newest 14 (`BACKUP_KEEP`). `deploy/update.sh` also takes a backup before every update. The backup is written in PHP because Hostinger blocks `mysqldump`.
+**Automatic:** every night at 02:00 Pakistan time, `taleem:backup` writes a compressed SQL file to `~/taleemerp/storage/app/backups/` and keeps the newest 14 (`BACKUP_KEEP`). `deploy/update.sh` also takes a safety copy before every update (`taleemerp-before-update-…`, marked "Before update" on System status). The last 5 of those are kept **separately**, so a day with many updates never pushes out nightly backups. The backup is written in PHP because Hostinger blocks `mysqldump`.
 
-**Off-site copy (important):** a backup on the same server does not protect against losing the server. At least weekly, download the newest file from **System status → Database backups**, and keep it somewhere safe (encrypted drive or private cloud folder). Hostinger's own daily/weekly backups are an extra layer, not a replacement.
+**Off-server copy (important):** a backup on the same server does not protect against losing the server or the hosting account. Set up **System status → Off-server copy** once:
+
+- **Address:** use a personal Gmail, not a mailbox on this hosting.
+- **Backup password:** at least 10 characters, stored encrypted and never shown again. Write it down somewhere safe.
+- **Then:** click **Send a copy now** and check that the email arrives.
+
+After that, every nightly backup is emailed as an AES-256 encrypted `.zip`. The tile at the top of System status turns to *Attention* if the copy is not set up, or if the last one failed or is more than two days old. Copies over 15 MB (`BACKUP_EMAIL_MAX_MB`) are not attached: you get an email asking you to download that night's file instead. When that starts happening, download weekly by hand. Hostinger's own backups are an extra layer, not a replacement.
+
+**Opening an emailed copy:** save the `.zip`, open it with **7-Zip** or **WinRAR** (the built-in Windows zip opener cannot read AES), and enter the backup password. Inside is the normal `taleemerp-….sql.gz` backup, used as below.
 
 **What is covered:** all school and platform data in the main database. **Not covered:** uploaded files (`storage/app/private`, photos, attachments) — include `~/taleemerp/storage/app` in Hostinger's file backups or download it occasionally; and the optional logs database (audit history).
 

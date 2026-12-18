@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Activity, BellRing, Database, Download, HardDrive, ListChecks, ServerCog, TimerReset } from 'lucide-react';
+import { Activity, BellRing, CloudUpload, Database, Download, HardDrive, ListChecks, ServerCog, TimerReset } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { OffsiteCard, offsiteOk, type Offsite } from '@/components/admin/offsite-card';
 import { PageHeader } from '@/components/page-header';
 import { SectionCard } from '@/components/section-card';
 import { StatusBadge } from '@/components/status-badge';
@@ -8,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useBreadcrumbs } from '@/lib/page-meta';
 
-type Backup = { file: string; bytes: number; at: string };
+type Backup = { file: string; bytes: number; at: string; kind?: 'regular' | 'update' };
 type Checks = {
     database: { ok: boolean; latency_ms: number | null; error: string | null };
     scheduler: { ok: boolean; last_run: string | null; age_seconds: number | null };
@@ -37,7 +38,7 @@ function Check({ icon, title, ok, children }: { icon: ReactNode; title: string; 
 
 type Slow = { at: string; method: string; path: string; status: number; ms: number; db_ms: number; queries: number; slowest?: { ms: number; connection: string; sql: string } | null };
 
-export default function SystemStatus({ checks, backups, errors, slow, app }: { checks: Checks; backups: Backup[]; errors: { at: string; level: string; message: string; type: string | null; where: string | null }[]; slow: Slow[]; app: AppInfo }) {
+export default function SystemStatus({ checks, backups, logErrors: errors, slow, app, offsite }: { checks: Checks; backups: Backup[]; offsite: Offsite; logErrors: { at: string; level: string; message: string; type: string | null; where: string | null }[]; slow: Slow[]; app: AppInfo }) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'System status' }]);
     const [busy, setBusy] = useState(false);
     const s = checks.scheduler.age_seconds;
@@ -52,7 +53,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                     actions={<Button loading={busy} onClick={() => router.post('/admin/system/backup', {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}><Database className="size-4" /> Back up now</Button>}
                 />
 
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <Check icon={<Database className="size-4 text-primary" />} title="Database" ok={checks.database.ok}>
                         {checks.database.ok ? `Responding in ${checks.database.latency_ms} ms` : checks.database.error}
                     </Check>
@@ -73,13 +74,16 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                         {checks.audit_db.ok === false && !checks.audit_db.error && ' Slow: check LOG_DB_HOST in .env (use the same host as DB_HOST, or remove the LOG_DB_* lines).'}
                         {checks.audit_db.last_failure && <span className="block text-destructive">Last failed write {when(checks.audit_db.last_failure.at)}: {checks.audit_db.last_failure.error}</span>}
                     </Check>
+                    <Check icon={<CloudUpload className="size-4 text-primary" />} title="Off-server copy" ok={offsiteOk(offsite)}>
+                        {!offsite.configured ? 'Not set up. Backups are only on this server.' : offsite.last ? `${offsite.last.ok ? 'Last sent' : 'Last try failed'} ${when(offsite.last.at)}` : 'Set up. First copy tonight after the backup.'}
+                    </Check>
                     <Check icon={<BellRing className="size-4 text-primary" />} title="Phone notifications" ok={checks.push.ok}>
                         {checks.push.configured ? `${checks.push.phones} phones · ${checks.push.sent_today} sent today · ${checks.push.waiting} waiting` : 'Not configured. Add FCM_PROJECT_ID and FCM_CREDENTIALS to .env (see Deployment guide). The bell still works.'}
                     </Check>
                 </div>
 
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
-                    <SectionCard id="backups" title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time). Download a copy regularly and keep it off the server.">
+                    <SectionCard id="backups" title={<span className="flex items-center gap-2"><Download className="size-4 text-primary" /> Database backups</span>} description="Nightly at 02:00 (Pakistan time), plus a safety copy before every update (the last 5 are kept separately). Set up the off-server copy so one also leaves the server.">
                         {backups.length === 0 ? (
                             <p className="text-sm text-muted-foreground">No backups yet. Use “Back up now” or wait for the nightly run.</p>
                         ) : (
@@ -88,7 +92,10 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                                     <li key={b.file} className="flex items-center justify-between gap-3 py-2">
                                         <span className="min-w-0">
                                             <span className="block truncate font-medium">{b.file}</span>
-                                            <span className="text-xs text-muted-foreground">{when(b.at)} · {kb(b.bytes)}</span>
+                                            <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                                {when(b.at)} · {kb(b.bytes)}
+                                                {b.kind === 'update' && <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">Before update</Badge>}
+                                            </span>
                                         </span>
                                         <Button variant="outline" size="sm" asChild><a href={`/admin/system/backups/${b.file}`}><Download className="size-4" /> Download</a></Button>
                                     </li>
@@ -97,6 +104,8 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                         )}
                     </SectionCard>
 
+                    <div className="space-y-6">
+                    <OffsiteCard offsite={offsite} />
                     <SectionCard id="application" title={<span className="flex items-center gap-2"><ServerCog className="size-4 text-primary" /> Application</span>}>
                         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                             <dt className="text-muted-foreground">Release</dt><dd className="font-mono text-xs">{app.release ?? 'Not recorded'}</dd>
@@ -108,6 +117,7 @@ export default function SystemStatus({ checks, backups, errors, slow, app }: { c
                             <dt className="text-muted-foreground">Uptime check</dt><dd>{app.health_configured ? 'Configured (/health/…)' : 'Not configured (set HEALTH_TOKEN)'}</dd>
                         </dl>
                     </SectionCard>
+                    </div>
                 </div>
 
                 <SectionCard id="slow" title={<span className="flex items-center gap-2"><TimerReset className="size-4 text-primary" /> Slow pages</span>} description="Requests that took longer than 1.5 seconds on this server. “Database” is the part spent in queries; the rest is PHP and the hosting itself.">

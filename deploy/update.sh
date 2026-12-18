@@ -18,7 +18,7 @@ cd "$APP"
 php artisan down --retry=15 || true
 
 # Safety copy of the database before anything changes (skipped on a fresh install).
-php artisan taleem:backup --keep=14 || echo "! Pre-update backup skipped"
+php artisan taleem:backup --kind=update --keep=5 || echo "! Pre-update backup skipped"
 
 git fetch origin release
 git reset --hard origin/release
