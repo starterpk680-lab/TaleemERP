@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Core\Auth\AccountLock;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -96,9 +97,9 @@ class AuthenticationTest extends TestCase
             $this->post('/login', ['login' => $owner->email, 'password' => 'wrong']);
         }
 
+        // Five wrong passwords lock the account: even the right one is refused (AccountLockTest).
         $response = $this->post('/login', ['login' => $owner->email, 'password' => 'password']);
-        $response->assertSessionHasErrors('login');
-        $this->assertStringContainsString('Too many', session('errors')->first('login'));
+        $response->assertSessionHasErrors(['login' => AccountLock::message()]);
         $this->assertGuest();
     }
 

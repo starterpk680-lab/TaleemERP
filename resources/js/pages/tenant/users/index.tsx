@@ -17,7 +17,7 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import type { Paginated } from '@/types/pagination';
 
-type Row = { id: number; name: string; email: string | null; username: string | null; phone: string | null; user_type: string; status: string; is_owner: boolean; must_change_password: boolean; roles: string[]; branches: string[]; last_login_at: string | null };
+type Row = { id: number; name: string; email: string | null; username: string | null; phone: string | null; user_type: string; status: string; is_owner: boolean; must_change_password: boolean; roles: string[]; branches: string[]; last_login_at: string | null; locked?: boolean };
 type Props = { items: Paginated<Row>; filters: { search: string; status: string; role: string | null }; roles: { id: number; name: string }[]; usage: { used: number; limit: number | null }; can: { create: boolean; edit: boolean; permissions: boolean; reset: boolean }; defaultPassword: { value: string | null } | null };
 
 export default function Users({ items, filters, roles, usage, can, defaultPassword }: Props) {
@@ -63,7 +63,7 @@ export default function Users({ items, filters, roles, usage, can, defaultPasswo
                         { key: 'roles', header: 'Role', cell: (r) => <span className="text-small">{r.roles.join(', ') || <span className="text-warning">No role</span>}</span> },
                         { key: 'branches', header: 'Branches', cell: (r) => <span className="text-small text-muted-foreground">{r.branches.join(', ')}</span> },
                         { key: 'last', header: 'Last sign-in', cell: (r) => <span className="text-small">{r.last_login_at ? timeAgo(r.last_login_at) : r.must_change_password ? 'Not yet' : 'Never'}</span> },
-                        { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status === 'active' ? 'active' : 'inactive'} label={r.status === 'active' ? 'Active' : 'Inactive'} /> },
+                        { key: 'status', header: 'Status', cell: (r) => (r.locked ? <StatusBadge status="locked" label="Locked — reset password" /> : <StatusBadge status={r.status === 'active' ? 'active' : 'inactive'} label={r.status === 'active' ? 'Active' : 'Inactive'} />) },
                     ]}
                     actions={(r) => r.is_owner && r.id !== auth.user?.id ? <span className="text-[12px] text-muted-foreground">Owner</span> : (
                         <DropdownMenu>

@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\QuestionBankController;
 use App\Http\Controllers\Admin\QuotationController;
 use App\Http\Controllers\Admin\SchoolArchiveController;
+use App\Http\Controllers\Admin\SecurityController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\Admin\UiKitController;
@@ -125,6 +126,9 @@ Route::middleware('permission:platform.settings.edit')->group(function () {
     Route::put('/system/offsite', [SystemController::class, 'saveOffsite'])->name('system.offsite');
     Route::post('/system/offsite/send', [SystemController::class, 'sendOffsite'])->middleware('throttle:3,10')->name('system.offsite.send');
     Route::delete('/system/offsite', [SystemController::class, 'disableOffsite'])->name('system.offsite.disable');
+    Route::get('/security', [SecurityController::class, 'index'])->name('security');
+    Route::post('/security/{user}/reset-link', [SecurityController::class, 'sendResetLink'])->middleware('throttle:10,1')->name('security.reset-link');
+    Route::post('/security/{user}/unlock', [SecurityController::class, 'unlock'])->name('security.unlock');
     Route::get('/system/backups/{file}', [SystemController::class, 'download'])->where('file', '[A-Za-z0-9_.-]+')->name('system.backups.download');
 });
 

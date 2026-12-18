@@ -12,9 +12,9 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 
 type Payments = Record<'jazzcash_number' | 'jazzcash_title' | 'easypaisa_number' | 'easypaisa_title' | 'bank_name' | 'bank_title' | 'bank_account' | 'bank_iban' | 'instructions', string>;
 
-export default function PlatformSettings({ payments, security, mail }: { payments: Payments; security: { require_email_verification: boolean }; mail: { mailer: string; from: string | null } }) {
+export default function PlatformSettings({ payments, security, mail }: { payments: Payments; security: { require_email_verification: boolean; alert_email: string }; mail: { mailer: string; from: string | null } }) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'Settings' }]);
-    const form = useForm({ ...payments, require_email_verification: security.require_email_verification });
+    const form = useForm({ ...payments, require_email_verification: security.require_email_verification, alert_email: security.alert_email });
     const [testing, setTesting] = useState(false);
     const mailReady = !['log', 'array'].includes(mail.mailer);
 
@@ -63,6 +63,10 @@ export default function PlatformSettings({ payments, security, mail }: { payment
                         </span>
                         <Switch checked={form.data.require_email_verification} onCheckedChange={(c) => form.setData('require_email_verification', c)} />
                     </label>
+                    <FormField label="Security alert email" htmlFor="alert_email" error={form.errors.alert_email} className="mt-5" hint="Where wrong-password and locked-account alerts go. Use your personal Gmail. Empty: every super admin’s own email.">
+                        <Input id="alert_email" type="email" value={form.data.alert_email} onChange={(e) => form.setData('alert_email', e.target.value)} placeholder="you@gmail.com" />
+                    </FormField>
+                    <p className="mt-2 text-small text-muted-foreground">Rules: after 3 wrong passwords the person and you get an email; after 5 the account is locked until the password is reset. See <a href="/admin/security" className="font-medium text-primary underline-offset-2 hover:underline">Security</a>.</p>
                 </SectionCard>
 
                 <SectionCard id="email" title={<span className="flex items-center gap-2"><Mail className="size-4 text-primary" /> Email delivery</span>}>

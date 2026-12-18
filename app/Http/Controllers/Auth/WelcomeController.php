@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\AccountLock;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,7 @@ class WelcomeController extends Controller
                     'password_changed_at' => now(),
                     'email_verified_at' => $user->email_verified_at ?? now(), // the link proves the email
                 ])->save();
+                AccountLock::unlock($user);
                 $signedIn = $user;
             },
         );

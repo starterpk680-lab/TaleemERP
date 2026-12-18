@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Core\Auth\AccountLock;
 use App\Http\Controllers\Api\V1\WebLinkController;
 use App\Models\Institution;
 use App\Models\User;
@@ -53,7 +54,7 @@ class MobileApiAuthTest extends TestCase
             $this->login('al-noor', $owner->email, 'wrong');
         }
         $this->login('al-noor', $owner->email)->assertStatus(422);
-        $this->assertStringContainsString('Too many', (string) $this->login('al-noor', $owner->email)->json('errors.login.0'));
+        $this->assertSame(AccountLock::message(), $this->login('al-noor', $owner->email)->json('errors.login.0')); // locked after 5
     }
 
     public function test_an_account_of_one_school_cannot_sign_in_through_another(): void

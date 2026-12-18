@@ -96,6 +96,7 @@ export const KEYWORDS: Record<string, string> = {
     'a:settings': 'settings platform',
     'a:emails': 'email template mail welcome',
     'a:system': 'status health server version backup',
+    'a:security': 'locked account blocked unlock wrong password attack hacking login alert',
     account: 'profile my account',
 };
 
@@ -122,6 +123,7 @@ export const SECTIONS: Record<string, SearchSection[]> = {
         { title: 'Mobile wallet accounts', hash: 'wallets', keywords: 'jazzcash easypaisa wallet payment account' },
         { title: 'Bank transfer details', hash: 'bank', keywords: 'bank iban account payment' },
         { title: 'Require email verification', hash: 'security', keywords: 'confirm email verify security' },
+        { title: 'Security alert email', hash: 'security', keywords: 'alert gmail wrong password locked notify' },
         { title: 'Email delivery', hash: 'email', keywords: 'smtp mail sender email' },
     ],
     'a:system': [

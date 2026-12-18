@@ -1,5 +1,18 @@
 # Changelog
 
+## Account lock after wrong passwords, with alerts (18 Dec 2026)
+
+- **3rd wrong password within 24 hours:** email to the person ("Was this you?", only if they have an email) and to the new **Settings → Security → Security alert email** (else every super admin).
+- **5th:** the account is locked, on the website and in the app.
+  - Even the right password is refused until a reset: Forgot password, the school's Reset password (which also unlocks), or Super Admin → **Security** (*Send reset link* / *Unlock*).
+  - The school's owner and those who may reset passwords get a bell notice. The Users list shows "Locked — reset password".
+- Each try records time, network, device and website/app. Alerts and the Security page say what the pattern looks like: script or hacking tool, several networks, faster than a person, or forgot password.
+- **Counting:** a correct sign-in resets the count, and tries older than 24 hours are forgotten. Counts are kept in the database, so clearing the cache or changing network does not reset them.
+- **Unknown logins** get the same lock message after 5 tries, so the lock never reveals which accounts exist. The lock message comes before the 1-minute speed limit.
+- **Super Admin alert emails** are capped at 30 an hour, then one "many alerts" email. Emails are queued, so they never slow the sign-in answer. Every lock, unlock and reset link is in the audit log.
+- New email templates "Wrong password alert (to the person)" and "Security alert (to you)", switchable under Emails.
+- Migration `2027_01_07_000001_add_account_lock_to_users` adds `failed_logins`, `failed_login_log` and `locked_at`.
+
 ## Off-server backup copy, separate pre-update backups (18 Dec 2026)
 
 - **System status → Off-server copy:** every nightly backup is also emailed as an AES-256 encrypted `.zip` (open with 7-Zip or WinRAR) to an address the super admin chooses.

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Auth\AccountLock;
 use App\Core\Auth\LoginGuard;
 use App\Core\Auth\TenantLoginResolver;
 use App\Http\Controllers\Controller;
@@ -55,16 +56,17 @@ class AuthController extends Controller
         }
 
         $key = Str::transliterate('api:'.$school->id.'|'.Str::lower(trim($data['login'])).'|'.$request->ip());
+        $user = $resolver->find($school, $data['login']);
+        AccountLock::ensureNotLocked($user, $data['login']); // before the speed limits: a locked person sees why
         $this->guardAttempts($request, $key);
         LoginGuard::check($data['login'], $request->ip());
-
-        $user = $resolver->find($school, $data['login']);
         if ($user === null) {
             LoginGuard::fakeCheck($data['password']); // same time as a wrong password
         }
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
             LoginGuard::failed($data['login'], $request->ip());
+            AccountLock::failed($user, $data['login'], $request->ip(), $request->userAgent(), 'app');
             event(new Failed('sanctum', $user, ['login' => $data['login']]));
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
@@ -74,6 +76,7 @@ class AuthController extends Controller
         }
         RateLimiter::clear($key);
         LoginGuard::succeeded($data['login']);
+        AccountLock::succeeded($user);
 
         return $this->signedIn($request, $user, $school, $data);
     }
@@ -85,14 +88,26 @@ class AuthController extends Controller
         $this->guardAttempts($request, $key);
         LoginGuard::check($data['login'], $request->ip());
 
-        $found = $resolver->findEverywhere($data['login']);
-        if ($found === []) {
+        $all = $resolver->findEverywhere($data['login']);
+        // The same phone/email can be in several schools: locked ones are skipped; all locked → locked message.
+        $found = array_values(array_filter($all, fn (User $u) => ! $u->isLocked()));
+        if ($all !== [] && $found === []) {
+            AccountLock::ensureNotLocked($all[0], $data['login']);
+        }
+        if ($all === []) {
+            AccountLock::ensureNotLocked(null, $data['login']);
             LoginGuard::fakeCheck($data['password']); // same time as a wrong password
         }
         $matches = array_values(array_filter($found, fn (User $u) => Hash::check($data['password'], $u->password)));
         if ($matches === []) {
             RateLimiter::hit($key, 60);
             LoginGuard::failed($data['login'], $request->ip());
+            if ($found === []) {
+                AccountLock::failed(null, $data['login'], $request->ip(), $request->userAgent(), 'app');
+            }
+            foreach ($found as $u) {
+                AccountLock::failed($u, $data['login'], $request->ip(), $request->userAgent(), 'app');
+            }
             event(new Failed('sanctum', null, ['login' => $data['login']]));
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
@@ -103,6 +118,9 @@ class AuthController extends Controller
         }
         RateLimiter::clear($key);
         LoginGuard::succeeded($data['login']);
+        foreach ($matches as $u) {
+            AccountLock::succeeded($u);
+        }
         if (count($active) > 1) {
             $schools = Institution::query()->whereIn('id', array_map(fn (User $u) => $u->institution_id, $active))->get()->keyBy('id');
 

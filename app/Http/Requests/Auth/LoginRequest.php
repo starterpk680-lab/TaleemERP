@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Core\Auth\AccountLock;
 use App\Core\Auth\LoginGuard;
 use App\Models\User;
 use Closure;
@@ -47,11 +48,13 @@ class LoginRequest extends FormRequest
     public function authenticateWith(Closure $finder, string $scope = 'global'): User
     {
         $key = $this->throttleKey($scope);
-        $this->ensureIsNotRateLimited($key);
-
         $login = trim((string) $this->input('login'));
-        LoginGuard::check($login, $this->ip());
         $user = $finder($login);
+        // Locked after too many wrong passwords: refused even with the right one, until a reset.
+        // Checked first so a locked person sees this, not "wait 60 seconds".
+        AccountLock::ensureNotLocked($user, $login);
+        $this->ensureIsNotRateLimited($key);
+        LoginGuard::check($login, $this->ip());
         if ($user === null) {
             LoginGuard::fakeCheck((string) $this->input('password')); // same time as a wrong password
         }
@@ -59,6 +62,7 @@ class LoginRequest extends FormRequest
         if ($user === null || ! Hash::check((string) $this->input('password'), $user->password)) {
             RateLimiter::hit($key, 60);
             LoginGuard::failed($login, $this->ip());
+            AccountLock::failed($user, $login, $this->ip(), $this->userAgent(), 'website');
             event(new Failed('web', $user, ['login' => $login]));
 
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
@@ -85,6 +89,7 @@ class LoginRequest extends FormRequest
         Auth::guard('web')->login($user, $this->boolean('remember'));
         RateLimiter::clear($key);
         LoginGuard::succeeded($login);
+        AccountLock::succeeded($user);
 
         return $user;
     }
