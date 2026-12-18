@@ -11,6 +11,7 @@
 - **Unknown logins** get the same lock message after 5 tries, so the lock never reveals which accounts exist. The lock message comes before the 1-minute speed limit.
 - **Super Admin alert emails** are capped at 30 an hour, then one "many alerts" email. Emails are queued, so they never slow the sign-in answer. Every lock, unlock and reset link is in the audit log.
 - New email templates "Wrong password alert (to the person)" and "Security alert (to you)", switchable under Emails.
+- **Other websites can no longer use the app's API from a visitor's browser.** `config/cors.php` used Laravel's default (`*`), so a look-alike site could sign visitors in through `/api/v1/auth/login` from its own page and read the answer. Only this site's own address (and `OLD_APP_URLS`) is allowed now. The phone apps are native, so CORS does not apply to them. Checked in a real browser: the call from another address is blocked, and framing the login page is blocked (`frame-ancestors 'self'`).
 - Migration `2027_01_07_000001_add_account_lock_to_users` adds `failed_logins`, `failed_login_log` and `locked_at`.
 
 ## Off-server backup copy, separate pre-update backups (18 Dec 2026)
