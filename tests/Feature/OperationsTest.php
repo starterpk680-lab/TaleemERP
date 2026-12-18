@@ -59,7 +59,7 @@ class OperationsTest extends TestCase
         $this->actingAs($owner)->get('/admin/system')->assertNotFound();
 
         $admin = $this->superAdmin();
-        $this->actingAs($admin)->post('/admin/system/backup')->assertRedirect()->assertSessionHas('success');
+        $this->actingAs($admin)->post('/admin/system/backup')->assertRedirect()->assertSessionHas('toast.type', 'success');
         $file = app(BackupService::class)->list()[0]['file'];
         $this->actingAs($admin)->get('/admin/system')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('admin/system')->where('checks.database.ok', true)->where('backups.0.file', $file)->has('app.php'));

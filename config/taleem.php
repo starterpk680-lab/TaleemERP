@@ -88,6 +88,9 @@ return [
     | health check (GET /health/{token}). Leave HEALTH_TOKEN empty to disable.
     */
     'backup_keep' => (int) env('BACKUP_KEEP', 14),
+    // Largest encrypted backup sent by email (MB). Email adds about a third, and most
+    // mailboxes refuse messages over 25 MB, so 15 MB is the safe limit.
+    'backup_email_max_mb' => (int) env('BACKUP_EMAIL_MAX_MB', 15),
     'health_token' => env('HEALTH_TOKEN'),
 
 ];

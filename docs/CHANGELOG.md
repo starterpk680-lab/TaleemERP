@@ -1,5 +1,17 @@
 # Changelog
 
+## Off-server backup copy, separate pre-update backups (18 Dec 2026)
+
+- **System status → Off-server copy:** every nightly backup is also emailed as an AES-256 encrypted `.zip` (open with 7-Zip or WinRAR) to an address the super admin chooses.
+  - The backup password is stored encrypted with APP_KEY. It is never shown again, never sent to the browser, never in the email, the logs or the audit log.
+  - "Send a copy now" makes a fresh backup and sends it.
+  - Copies over 15 MB (`BACKUP_EMAIL_MAX_MB`) are not attached; an email asks you to download that night's file instead.
+  - Failures are recorded and shown; a new "Off-server copy" status tile turns to Attention when the copy is not set up, failed, or is over two days old.
+  - New email template "Nightly backup copy (to you)" in the same branded design.
+- **Pre-update backups are kept separately.** `update.sh` now writes `taleemerp-before-update-…` (marked "Before update"), keeping the last 5. Nightly backups keep their own 14, so many updates in one day no longer push out nightly copies. The Backups health check looks at nightly backups only.
+- Fixed: "Back up now" showed no confirmation message.
+- Fixed: form error messages could not show on System status, because the page's log list was also called `errors`. It is now `logErrors`.
+
 ## Search pages and settings (18 Dec 2026)
 
 - **Search box in the top bar** (Ctrl+K, ⌘K or `/`): finds every menu page and the sections inside pages — each Settings tab (e.g. "Record locking", "Fee rules and late fee"), Default password, My account → Change password, and on Super Admin the Settings and System status sections. Arrow keys and Enter, or tap on phones.

@@ -126,6 +126,7 @@ export const SECTIONS: Record<string, SearchSection[]> = {
     ],
     'a:system': [
         { title: 'Database backups', hash: 'backups', keywords: 'backup download database' },
+        { title: 'Off-server backup copy', hash: 'offsite', keywords: 'backup email offsite off site copy gmail encrypted zip' },
         { title: 'Release and version', hash: 'application', keywords: 'version release php laravel debug' },
         { title: 'Slow pages', hash: 'slow', keywords: 'slow speed performance' },
         { title: 'Recent errors', hash: 'errors', keywords: 'error log bug crash' },

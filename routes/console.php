@@ -123,8 +123,9 @@ Schedule::call(fn () => Cache::forever('scheduler:heartbeat', now()->toIso8601St
     ->name('scheduler-heartbeat')
     ->everyMinute();
 
-// Nightly database backup (no mysqldump on shared hosting; see BackupService).
-Schedule::call(fn () => Artisan::call('taleem:backup', ['--keep' => (int) config('taleem.backup_keep', 14)]))
+// Nightly database backup (no mysqldump on shared hosting; see BackupService),
+// then the encrypted copy emailed off the server when set up (System status → Off-server copy).
+Schedule::call(fn () => Artisan::call('taleem:backup', ['--keep' => (int) config('taleem.backup_keep', 14), '--offsite' => true]))
     ->name('nightly-backup')
     ->dailyAt('21:00') // 02:00 Pakistan time
     ->withoutOverlapping(60);

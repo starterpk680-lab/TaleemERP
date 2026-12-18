@@ -122,6 +122,9 @@ Route::middleware('permission:platform.settings.edit')->group(function () {
 Route::middleware('permission:platform.settings.edit')->group(function () {
     Route::get('/system', [SystemController::class, 'index'])->name('system');
     Route::post('/system/backup', [SystemController::class, 'backup'])->middleware('throttle:3,10')->name('system.backup');
+    Route::put('/system/offsite', [SystemController::class, 'saveOffsite'])->name('system.offsite');
+    Route::post('/system/offsite/send', [SystemController::class, 'sendOffsite'])->middleware('throttle:3,10')->name('system.offsite.send');
+    Route::delete('/system/offsite', [SystemController::class, 'disableOffsite'])->name('system.offsite.disable');
     Route::get('/system/backups/{file}', [SystemController::class, 'download'])->where('file', '[A-Za-z0-9_.-]+')->name('system.backups.download');
 });
 
