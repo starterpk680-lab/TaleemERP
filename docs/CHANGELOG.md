@@ -1,5 +1,9 @@
 # Changelog
 
+## Security updates for Symfony and Guzzle (19 Dec 2026)
+
+- `composer audit` listed known security problems in `symfony/http-foundation`, `http-kernel`, `error-handler`, `routing`, `mime`, `mailer` and `guzzlehttp/guzzle`. Updated to the fixed patch releases (Symfony 7.4.27, Guzzle 8.8.1) within the same major versions; only `composer.lock` changed. `composer audit` now reports none. Full test suite passes.
+
 ## Marketing: email schools from Super Admin (19 Dec 2026)
 
 - **New Super Admin tab "Marketing"** (permission `platform.marketing.manage`): a list of schools to introduce TaleemERP to, short email templates, and the conversation with each school.
