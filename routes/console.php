@@ -8,6 +8,7 @@ use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Models\Communication\Notice;
 use App\Models\Communication\UserNotification;
 use App\Models\Institution;
+use App\Models\Marketing\MarketingProspect;
 use App\Models\User;
 use App\Modules\Attendance\AutoAbsent;
 use App\Modules\Cms\IndexNow;
@@ -16,6 +17,8 @@ use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
+use App\Modules\Marketing\MarketingInbox;
+use App\Modules\Marketing\Outreach;
 use App\Modules\Platform\Archive\SchoolClosure;
 use App\Modules\Reminders\ReminderService;
 use App\Support\LocalDate;
@@ -167,6 +170,21 @@ Schedule::call(function () {
 
 // Closed schools whose 90 days are over: back up, check the backup, then delete permanently.
 Schedule::call(fn () => SchoolClosure::purgeDue())->name('purge-closed-schools')->dailyAt('21:00')->withoutOverlapping(120); // 02:00 Pakistan time
+
+// Marketing (Super Admin): one follow-up for schools that did not reply, spaced sending inside
+// working hours and the daily limit, and reading replies from the info@ inbox (read-only).
+// Nothing runs until schools have been added.
+Schedule::call(function () {
+    if (! MarketingProspect::query()->exists()) {
+        return;
+    }
+    $outreach = app(Outreach::class);
+    $outreach->queueFollowUps();
+    $outreach->sendDue();
+    if (MarketingProspect::query()->whereNotIn('status', ['new', 'queued'])->exists() && app(MarketingInbox::class)->configured()) {
+        app(MarketingInbox::class)->check();
+    }
+})->name('marketing')->everyFiveMinutes()->withoutOverlapping(15);
 
 // IndexNow: tell Bing (also behind ChatGPT search and Copilot) when website pages changed.
 // Many edits in a row become one message; live site only.

@@ -86,6 +86,7 @@ export const KEYWORDS: Record<string, string> = {
     'a:school-backups': 'deleted school restore backup',
     'a:payments': 'payment subscription verify',
     'a:quotations': 'quotation quote price offer',
+    'a:marketing': 'marketing email outreach prospects schools leads campaign advertise introduce templates follow up replies',
     'a:plans': 'plan package price',
     'a:website/pages': 'website page content cms',
     'a:website/faqs': 'faq question',
@@ -135,6 +136,10 @@ export const SECTIONS: Record<string, SearchSection[]> = {
         { title: 'Recent errors', hash: 'errors', keywords: 'error log bug crash' },
     ],
     'a:emails': [{ title: 'Preview or send a test email', keywords: 'test email preview template' }],
+    'a:marketing': [
+        { title: 'Marketing templates', hash: 'templates', keywords: 'email template intro follow up message' },
+        { title: 'Marketing settings', hash: 'settings', keywords: 'daily limit working hours follow up days imap inbox replies sender name' },
+    ],
     account: [
         { title: 'Change my password', hash: 'password', keywords: 'password change mera password' },
         { title: 'Signed-in devices', hash: 'devices', keywords: 'device phone logout sign out session' },

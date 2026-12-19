@@ -35,7 +35,7 @@ class SchoolArchiver
     /** Platform tables: never exported or deleted with a school. */
     public const PLATFORM = ['institutions', 'institution_archives', 'migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
         'sessions', 'password_reset_tokens', 'personal_access_tokens', 'api_idempotency_keys', 'permissions', 'plans', 'plan_modules',
-        'platform_settings', 'appearance_settings', 'contact_messages', 'quotation_requests', 'cms_pages', 'cms_sections', 'cms_menu_items',
+        'platform_settings', 'appearance_settings', 'contact_messages', 'quotation_requests', 'marketing_templates', 'marketing_prospects', 'marketing_messages', 'cms_pages', 'cms_sections', 'cms_menu_items',
         'cms_faqs', 'cms_testimonials', 'qb_subjects', 'push_outbox'];
 
     /** Tables kept in the separate logs database (handled through the logs connection, never the main one). */

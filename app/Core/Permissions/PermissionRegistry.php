@@ -168,6 +168,7 @@ class PermissionRegistry
             'platform.plans.manage' => 'Manage plans',
             'platform.payments.manage' => 'Verify subscription payments',
             'platform.quotations.manage' => 'Manage quotation requests',
+            'platform.marketing.manage' => 'Email schools to introduce TaleemERP (Marketing)',
             'platform.cms.manage' => 'Manage website content',
             'platform.appearance.edit' => 'Edit appearance & branding',
             'platform.reports.view' => 'View platform reports',

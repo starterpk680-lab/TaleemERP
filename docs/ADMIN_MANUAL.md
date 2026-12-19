@@ -77,6 +77,20 @@ Never add made-up reviews, numbers or awards.
 
 Each school connects its **own** SMS gateway in its Settings → Communication (HTTP SMS provider, or an Android phone gateway). TaleemERP never sends SMS on a school's behalf without a configured gateway; if none is set, the school sees a clear "not configured" message. SMS limits per plan are enforced.
 
+### Marketing emails to schools (Super Admin → Marketing)
+
+Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep talking to the ones who reply, all inside Super Admin.
+
+1. **Add schools:** one by one (**Add school**) or **Import list** (Excel .xlsx or CSV; first row: `school, name, email, phone, city`; school and email are needed; emails already on the list are skipped). Only add addresses the school published or gave you.
+2. **Send:** tick schools that show *Not contacted*, press **Send intro email**, pick a template, check the preview, **Send**. Emails go out one by one about 7–10 minutes apart, Monday–Saturday in working hours (default 09:00–18:00 Pakistan time), at most **40 a day** (change it in Settings). Slow sending keeps them out of spam folders.
+3. **Follow-up:** if a school has not replied after **4 days**, one short follow-up goes in the same email thread. Never more than one. A reply, an unsubscribe or a bounce stops it.
+4. **Replies:** every 5 minutes the info@ inbox is read (read-only: nothing is marked read, moved or deleted). Replies to these emails appear on the school with a **new** badge. Open the school to read the thread and write back; your reply goes out at once, in the same thread, and does not count toward the daily limit. Use **Edit** to set the stage (Interested, Signed up, Not interested) and keep notes.
+5. **Stopping:** every email has an unsubscribe link (and Gmail's one-click unsubscribe). A school that clicks it, replies "stop", or whose address bounces is never emailed again automatically.
+
+**First time:** open Marketing → Settings, type your name (used as {sender}), press **Save settings**, then **Check now** under Replies. It should say "No new replies." If it shows an error, check that `MAIL_USERNAME` / `MAIL_PASSWORD` in `.env` are the info@ mailbox login and that IMAP is on for that mailbox in hPanel (server `imap.hostinger.com`, port 993).
+
+**Good practice:** keep templates short and personal; send to a few schools first and read the replies before sending to many; don't raise the daily limit much above 40–50 on a shared mailbox.
+
 ## 7. Monitoring — System status
 
 `/admin/system` checks:

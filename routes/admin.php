@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\Cms\TestimonialController as CmsTestimonialContro
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EmailTemplateController;
 use App\Http\Controllers\Admin\InstitutionController;
+use App\Http\Controllers\Admin\MarketingController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\QuestionBankController;
@@ -79,6 +80,23 @@ Route::middleware('permission:platform.payments.manage')->group(function () {
     Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
     Route::post('/payments/{payment}/approve', [PaymentController::class, 'approve'])->name('payments.approve');
     Route::post('/payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
+});
+
+Route::middleware('permission:platform.marketing.manage')->prefix('marketing')->name('marketing.')->group(function () {
+    Route::get('/', [MarketingController::class, 'index'])->name('index');
+    Route::post('/prospects', [MarketingController::class, 'store'])->name('store');
+    Route::post('/prospects/import', [MarketingController::class, 'import'])->middleware('throttle:10,1')->name('import');
+    Route::get('/prospects/{prospect}', [MarketingController::class, 'show'])->name('show');
+    Route::put('/prospects/{prospect}', [MarketingController::class, 'update'])->name('update');
+    Route::delete('/prospects/{prospect}', [MarketingController::class, 'destroy'])->name('destroy');
+    Route::post('/prospects/{prospect}/reply', [MarketingController::class, 'reply'])->middleware('throttle:30,1')->name('reply');
+    Route::post('/send', [MarketingController::class, 'send'])->middleware('throttle:20,1')->name('send');
+    Route::post('/messages/{message}/cancel', [MarketingController::class, 'cancel'])->name('cancel');
+    Route::post('/templates', [MarketingController::class, 'saveTemplate'])->name('templates.store');
+    Route::put('/templates/{template}', [MarketingController::class, 'saveTemplate'])->name('templates.update');
+    Route::delete('/templates/{template}', [MarketingController::class, 'deleteTemplate'])->name('templates.destroy');
+    Route::put('/settings', [MarketingController::class, 'saveSettings'])->name('settings');
+    Route::post('/inbox/check', [MarketingController::class, 'checkInbox'])->middleware('throttle:6,1')->name('inbox');
 });
 
 Route::middleware('permission:platform.quotations.manage')->group(function () {

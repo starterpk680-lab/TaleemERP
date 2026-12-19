@@ -1,5 +1,15 @@
 # Changelog
 
+## Marketing: email schools from Super Admin (19 Dec 2026)
+
+- **New Super Admin tab "Marketing"** (permission `platform.marketing.manage`): a list of schools to introduce TaleemERP to, short email templates, and the conversation with each school.
+- **Adding schools:** one by one, or import Excel/CSV (columns found by name: school, name, email, phone, city; duplicates and bad emails skipped; first sheet, up to 5,000 rows).
+- **Sending (`App\Modules\Marketing\Outreach`):** the scheduler (every 5 minutes) sends waiting emails about 7–10 minutes apart, Monday–Saturday in working hours (Pakistan time), up to the daily limit (default 40). From `MAIL_FROM_ADDRESS` (info@). Each email has its own `Message-ID`, `List-Unsubscribe` + `List-Unsubscribe-Post` (Gmail/Yahoo one-click), and an unsubscribe line. One follow-up after 4 days (setting) in the same thread (`In-Reply-To`/`References`), cancelled when the school replies.
+- **Replies (`MarketingInbox` + `ImapMailbox`, new package `webklex/php-imap`, MIT):** reads the info@ inbox over IMAP with the existing mail login, read-only (peek; nothing marked read, moved or deleted). Only replies to our emails (our `mkt-` ids) or mail from a school already emailed are taken; bounces mark the school *Bounced*; "stop/unsubscribe" as the answer unsubscribes. Remembers the last mail seen (UID + UIDVALIDITY), first run looks back 14 days. **Check now** button in Settings.
+- **Unsubscribe page** `/unsubscribe/{token}` (48-character random token; opening it changes nothing, the button or one-click POST does; CSRF-exempt for one-click, rate limited, noindex).
+- **New tables:** `marketing_prospects`, `marketing_messages`, `marketing_templates` (3 starter templates), added to the site-wide list in `SchoolArchiver`.
+- **Tests:** `MarketingTest` (16): access, add/import, spacing, working hours, daily limit, headers, follow-up, reply/bounce/stop matching with a fake mailbox, manual reply, unsubscribe, templates and settings. The real IMAP connection could not be tested here; use **Check now** on the live site.
+
 ## One official address for search engines (19 Dec 2026)
 
 - **On the live site, every link the site writes uses `APP_URL`:** canonical, sitemap, structured data, share links and llms.txt (`AppServiceProvider::pinRootUrl()`). It never uses the address a visitor typed (http://, www., the old domain).
