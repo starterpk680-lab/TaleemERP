@@ -1,5 +1,12 @@
 # Changelog
 
+## SMS phone: why a woken phone did not send (19 Dec 2026)
+
+- **The SMS app reports two new facts in its check-in**, shown on the phone card under SMS settings:
+  - `bg_data`: whether Data Saver or the phone's settings block its background internet. When blocked, the card explains the fix on the phone.
+  - `last_wake`: the last wake-up and its result.
+- **An unanswered wake-up is retried every 2 minutes** (was 5) while SMS are waiting, and the phone counts as quiet after 1 minute (was 2).
+
 ## Search engines and AI assistants (18 Dec 2026)
 
 - **Structured data (schema.org JSON-LD) on every public page**, built only from the site's own content:

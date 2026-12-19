@@ -58,6 +58,7 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                     </p>
                     <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
                     {!ph.paused && (
+                        <>
                         <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
                         {ph.last_wake && <p className="mt-1 text-xs text-muted-foreground">Last wake-up: {ph.last_wake}</p>}
                         {ph.bg_data === false && (
@@ -65,6 +66,7 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                                 The phone is blocking the SMS app’s internet in the background (Data Saver or data settings), so it wakes up but cannot collect SMS until the app is opened. On the phone: open TaleemERP SMS → <span className="font-medium">Keep this phone ready</span> → <span className="font-medium">Background internet</span> → Allow.
                             </p>
                         )}
+                        </>
                     )}
                     {test && <p role="status" className={cn('mt-1.5 rounded-md px-2.5 py-1.5 text-xs', test.state === 'ok' ? 'bg-emerald-50 text-emerald-800' : test.state === 'waiting' ? 'bg-muted text-muted-foreground' : 'bg-amber-50 text-amber-900')}>{test.state === 'waiting' && <Loader2 className="mr-1 inline size-3 animate-spin" />}{test.text}</p>}
                     {ph.sms_allowed === false && <p className="mt-1 text-xs font-medium text-destructive">SMS permission is off on this phone, so nothing can be sent. Open the TaleemERP SMS app on the phone — it shows how to allow it.</p>}
