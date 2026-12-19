@@ -19,7 +19,7 @@ import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null };
 type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; can_wake?: boolean };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
@@ -59,6 +59,12 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                     <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
                     {!ph.paused && (
                         <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
+                        {ph.last_wake && <p className="mt-1 text-xs text-muted-foreground">Last wake-up: {ph.last_wake}</p>}
+                        {ph.bg_data === false && (
+                            <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                                The phone is blocking the SMS app’s internet in the background (Data Saver or data settings), so it wakes up but cannot collect SMS until the app is opened. On the phone: open TaleemERP SMS → <span className="font-medium">Keep this phone ready</span> → <span className="font-medium">Background internet</span> → Allow.
+                            </p>
+                        )}
                     )}
                     {test && <p role="status" className={cn('mt-1.5 rounded-md px-2.5 py-1.5 text-xs', test.state === 'ok' ? 'bg-emerald-50 text-emerald-800' : test.state === 'waiting' ? 'bg-muted text-muted-foreground' : 'bg-amber-50 text-amber-900')}>{test.state === 'waiting' && <Loader2 className="mr-1 inline size-3 animate-spin" />}{test.text}</p>}
                     {ph.sms_allowed === false && <p className="mt-1 text-xs font-medium text-destructive">SMS permission is off on this phone, so nothing can be sent. Open the TaleemERP SMS app on the phone — it shows how to allow it.</p>}

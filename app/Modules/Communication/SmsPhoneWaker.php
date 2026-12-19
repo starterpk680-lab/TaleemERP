@@ -53,15 +53,15 @@ class SmsPhoneWaker
         return $phones->count();
     }
 
-    /** Every minute: wake phones that still have SMS waiting (a missed push is retried every 5 minutes). */
+    /** Every minute: wake phones that still have SMS waiting (a missed or unanswered wake-up is retried every 2 minutes). */
     public function sweep(): int
     {
         if (! $this->available()) {
             return 0;
         }
         $ids = SmsPhone::query()->withoutGlobalScopes()->whereNotNull('push_token')->where('paused', false)
-            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinutes(5)))
-            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinutes(2)))
+            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinutes(2)))
+            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute()))
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued'))
             ->get(['id', 'provider_id', 'push_token']);
         if ($ids->isEmpty()) {

@@ -76,6 +76,9 @@ class GatewayController extends Controller
             'sms_allowed' => ['nullable', 'boolean'],
             'push_token' => ['nullable', 'string', 'max:255'],
             'wake_mode' => ['nullable', 'in:always,push'],
+            // Phone-side diagnostics shown on the website's phone card.
+            'bg_data' => ['nullable', 'boolean'], // false = Data Saver / phone settings block its background internet
+            'last_wake' => ['nullable', 'string', 'max:160'], // e.g. "19 Dec, 9:20 AM · Answered in 3 s, nothing waiting."
         ]);
         if (array_key_exists('push_token', $data) || isset($data['wake_mode'])) {
             $phone->forceFill(array_filter(['push_token' => $data['push_token'] ?? null, 'wake_mode' => $data['wake_mode'] ?? null], fn ($v) => $v !== null));
@@ -83,8 +86,11 @@ class GatewayController extends Controller
         $phone->forceFill(array_filter([
             'battery' => $data['battery'] ?? null, 'charging' => $data['charging'] ?? null, 'network' => $data['network'] ?? null,
             'sims' => $data['sims'] ?? null, 'last_seen_at' => now(),
-            'device' => isset($data['app_version']) || isset($data['sms_allowed'])
-                ? array_filter([...($phone->device ?? []), 'app_version' => $data['app_version'] ?? ($phone->device['app_version'] ?? null), 'sms_allowed' => $data['sms_allowed'] ?? ($phone->device['sms_allowed'] ?? null)], fn ($v) => $v !== null)
+            'device' => isset($data['app_version']) || isset($data['sms_allowed']) || isset($data['bg_data']) || isset($data['last_wake'])
+                ? array_filter([
+                    ...($phone->device ?? []),
+                    ...array_filter(['app_version' => $data['app_version'] ?? null, 'sms_allowed' => $data['sms_allowed'] ?? null, 'bg_data' => $data['bg_data'] ?? null, 'last_wake' => $data['last_wake'] ?? null], fn ($v) => $v !== null),
+                ], fn ($v) => $v !== null)
                 : null,
         ], fn ($v) => $v !== null))->save();
 

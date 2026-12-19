@@ -283,6 +283,8 @@ class SmsSettingsController extends Controller
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
                 'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
                 'wake_ready' => filled($ph->push_token),
+                'bg_data' => $ph->device['bg_data'] ?? null,
+                'last_wake' => $ph->device['last_wake'] ?? null,
             ])->values() : [],
             'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
