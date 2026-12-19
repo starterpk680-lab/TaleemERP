@@ -320,6 +320,98 @@ class MarketingTest extends TestCase
         $this->put('/admin/marketing/settings', [...$s, 'send_from' => '18:00', 'send_to' => '09:00'])->assertSessionHasErrors('send_to');
     }
 
+    public function test_email_has_html_copy_with_open_pixel_and_tracked_link(): void
+    {
+        $p = $this->prospect();
+        $this->outreach()->queueIntro([$p], $this->intro(), null);
+        $this->outreach()->sendDue();
+        $m = MarketingMessage::query()->firstOrFail();
+        $this->assertSame(40, strlen((string) $m->track_token));
+
+        [$mail] = $this->sentMails();
+        $this->assertStringContainsString($p->school_name, $mail->getTextBody());
+        $html = (string) $mail->getHtmlBody();
+        $this->assertStringContainsString('/m/o/'.$m->track_token.'.gif', $html);
+        $this->assertStringContainsString('/m/c/'.$m->track_token.'"', $html);
+        $this->assertStringContainsString('/unsubscribe/'.$p->unsubscribe_token, $html);
+        $this->assertStringContainsString(e($p->school_name), $html);
+    }
+
+    public function test_tracking_off_sends_plain_text_only(): void
+    {
+        $this->outreach()->saveSettings(['track' => false]);
+        $p = $this->prospect();
+        $this->outreach()->queueIntro([$p], $this->intro(), null);
+        $this->outreach()->sendDue();
+
+        [$mail] = $this->sentMails();
+        $this->assertNull($mail->getHtmlBody());
+        $this->assertNull(MarketingMessage::query()->value('track_token'));
+    }
+
+    public function test_open_pixel_counts_opens_without_cookies(): void
+    {
+        $p = $this->prospect();
+        $this->outreach()->queueIntro([$p], $this->intro(), null);
+        $this->outreach()->sendDue();
+        $m = MarketingMessage::query()->firstOrFail();
+
+        // Straight after sending: a mail scanner, not a person.
+        $r = $this->get("/m/o/{$m->track_token}.gif")->assertOk()->assertHeader('Content-Type', 'image/gif');
+        $this->assertSame([], $r->headers->getCookies());
+        $this->assertNull($m->fresh()->opened_at);
+
+        $this->travel(10)->minutes();
+        $this->get("/m/o/{$m->track_token}.gif")->assertOk();
+        $this->travel(1)->hours();
+        $this->get("/m/o/{$m->track_token}.gif")->assertOk();
+
+        $m->refresh();
+        $this->assertSame(2, $m->open_count);
+        $this->assertTrue($m->last_opened_at->gt($m->opened_at));
+        $this->assertNotNull($p->fresh()->opened_at);
+
+        // Unknown token: same image, nothing recorded, nothing revealed.
+        $this->get('/m/o/'.str_repeat('a', 40).'.gif')->assertOk()->assertHeader('Content-Type', 'image/gif');
+    }
+
+    public function test_click_records_and_goes_to_website(): void
+    {
+        $p = $this->prospect();
+        $this->outreach()->queueIntro([$p], $this->intro(), null);
+        $this->outreach()->sendDue();
+        $m = MarketingMessage::query()->firstOrFail();
+
+        $this->get("/m/c/{$m->track_token}")->assertRedirect('https://taleemerp.net/');
+        $m->refresh();
+        $this->assertSame(1, $m->click_count);
+        $this->assertNotNull($m->opened_at); // a click means it was opened
+        $this->assertNotNull($p->fresh()->clicked_at);
+
+        $this->get('/m/c/nope')->assertRedirect('https://taleemerp.net/');
+
+        $stats = $this->outreach()->stats();
+        $this->assertSame([1, 1, 1, 1, 0], [$stats['sent'], $stats['delivered'], $stats['opened'], $stats['clicked'], $stats['replied']]);
+    }
+
+    public function test_conversation_shows_delivered_after_two_hours_and_bounce(): void
+    {
+        $p = $this->prospect();
+        $this->outreach()->queueIntro([$p], $this->intro(), null);
+        $this->outreach()->sendDue();
+        $admin = $this->superAdmin();
+
+        $this->actingAs($admin)->get("/admin/marketing/prospects/{$p->id}")
+            ->assertInertia(fn ($page) => $page->where('messages.0.delivered', false)->where('messages.0.tracked', true)->missing('messages.0.track_token'));
+        $this->travel(3)->hours();
+        $this->get("/admin/marketing/prospects/{$p->id}")->assertInertia(fn ($page) => $page->where('messages.0.delivered', true));
+
+        $sent = MarketingMessage::query()->firstOrFail();
+        $this->inbox(new FakeMailbox([]))->take($this->mail(3, ['from' => 'mailer-daemon@x.test', 'text' => "Failed <{$sent->message_id}>"]));
+        $this->get("/admin/marketing/prospects/{$p->id}")->assertInertia(fn ($page) => $page->where('messages.0.bounced', true)->where('messages.0.delivered', false));
+        $this->assertSame(1, $this->outreach()->stats()['bounced']);
+    }
+
     private function inbox(MarketingMailbox $box): MarketingInbox
     {
         return new MarketingInbox(app(PlatformSettings::class), $this->outreach(), $box);

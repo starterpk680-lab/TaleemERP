@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Ban, Clock, CornerDownLeft, Mail, MailWarning, Pencil, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, Ban, Check, CheckCheck, Clock, Eye, MousePointerClick, CornerDownLeft, Mail, MailWarning, Pencil, Send, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
@@ -11,7 +11,9 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import { cn } from '@/lib/utils';
 import { ProspectDialog, STAGE, type Prospect } from './index';
 
-type Message = { id: number; direction: 'out' | 'in'; kind: string; subject: string; body: string; new_text: string | null; status: string; error: string | null; at: string | null };
+type Message = { id: number; direction: 'out' | 'in'; kind: string; subject: string; body: string; new_text: string | null; status: string; error: string | null; at: string | null;
+    opened_at: string | null; last_opened_at: string | null; open_count: number; clicked_at: string | null; click_count: number; bounced: boolean; delivered: boolean; tracked: boolean;
+};
 type Props = {
     prospect: Prospect & { can_email: boolean; unsubscribe_url: string };
     messages: Message[];
@@ -115,5 +117,19 @@ function OutStatus({ m }: { m: Message }) {
     }
     if (m.status === 'failed') return <span className="ml-auto text-destructive">Failed: {m.error}</span>;
     if (m.status === 'cancelled') return <span className="ml-auto">Cancelled</span>;
-    return <span className="ml-auto">Sent</span>;
+    if (m.bounced) return <span className="ml-auto inline-flex items-center gap-1 text-destructive"><MailWarning className="size-3" /> Not delivered</span>;
+    return (
+        <span className="ml-auto inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="inline-flex items-center gap-1" title={m.delivered ? 'The mail server accepted it and no bounce came back.' : 'Accepted by our mail server. Marked delivered if no bounce comes back within 2 hours.'}>
+                {m.delivered ? <CheckCheck className="size-3.5 text-success" /> : <Check className="size-3.5" />} {m.delivered ? 'Delivered' : 'Sent'}
+            </span>
+            {m.opened_at && (
+                <span className="inline-flex items-center gap-1 text-primary" title={`First opened ${formatDate(m.opened_at, true)}${m.last_opened_at ? `, last ${formatDate(m.last_opened_at, true)}` : ''}. Approximate.`}>
+                    <Eye className="size-3.5" /> Opened{m.open_count > 1 ? ` ${m.open_count}×` : ''}
+                </span>
+            )}
+            {m.clicked_at && <span className="inline-flex items-center gap-1 text-primary" title={`Clicked ${formatDate(m.clicked_at, true)}`}><MousePointerClick className="size-3.5" /> Clicked</span>}
+            {!m.opened_at && m.tracked && m.delivered && <span>Not opened yet</span>}
+        </span>
+    );
 }

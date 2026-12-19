@@ -1,5 +1,16 @@
 # Changelog
 
+## Marketing: delivered, opened and clicked (19 Dec 2026)
+
+- **Delivered:** our mail server accepted the email and no bounce came back within 2 hours (`Outreach::DELIVERED_AFTER_MINUTES`). A bounce marks that email *Not delivered* (`marketing_messages.bounced_at`).
+- **Opened (approximate):** marketing emails now also carry an HTML copy (same words) with a 1×1 image `/m/o/{token}.gif`. Loads in the first 20 seconds after sending are ignored (mail scanners). First/last open and count are kept.
+- **Clicked:** the website address in the email links through `/m/c/{token}`, which counts the click (also counts as opened) and redirects to the home page.
+- Tracking routes are registered outside the web group: no session, no cookies, rate limited, and the same answer for unknown tokens. Tokens are 40 random characters per email, never sent to the browser.
+- **Screens:** totals at the top of Marketing (emailed, delivered, opened, clicked, replied), *Opened* / *Clicked* badges on the list, and per email "Delivered · Opened 2× · Clicked" in the conversation.
+- **Setting:** Marketing → Settings → "See who opened and clicked" (on by default). Off sends plain text only, as before.
+- **Limits, honestly:** opens are approximate. Outlook and some apps block images (missed opens); Apple Mail loads images automatically (opens that may not be real). Clicks and replies are the reliable signals.
+- Tests: 5 new (21 in `MarketingTest`).
+
 ## Marketing: email schools from Super Admin (19 Dec 2026)
 
 - **New Super Admin tab "Marketing"** (permission `platform.marketing.manage`): a list of schools to introduce TaleemERP to, short email templates, and the conversation with each school.

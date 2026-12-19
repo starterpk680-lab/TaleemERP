@@ -30,7 +30,7 @@ class MarketingProspect extends Model
 
     protected function casts(): array
     {
-        return ['last_contacted_at' => 'datetime', 'replied_at' => 'datetime', 'follow_up_at' => 'datetime', 'followed_up' => 'boolean'];
+        return ['last_contacted_at' => 'datetime', 'replied_at' => 'datetime', 'follow_up_at' => 'datetime', 'opened_at' => 'datetime', 'clicked_at' => 'datetime', 'followed_up' => 'boolean'];
     }
 
     protected static function booted(): void
