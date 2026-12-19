@@ -218,7 +218,7 @@ class SmsPhoneGatewayTest extends TestCase
         $phone = $phone->fresh();
         $this->assertFalse($phone->online());
         $this->assertTrue($phone->sleeping());
-        $this->get($this->url('communication/sms-settings'))->assertOk()->assertInertia(fn ($p) => $p->where('providers.0.phones.0.sleeping', true));
+        $this->flushHeaders()->actingAs($this->owner)->get($this->url('communication/sms-settings'))->assertOk()->assertInertia(fn ($p) => $p->where('providers.0.phones.0.sleeping', true));
 
         // "Check connection" says it is asleep and wakes it.
         $this->post($this->url("communication/providers/{$provider->id}/test"))->assertRedirect();
@@ -233,8 +233,10 @@ class SmsPhoneGatewayTest extends TestCase
         $this->assertStringContainsString('accepted', $provider->fresh()->last_test_result);
         Http::assertSentCount(2);
 
-        // The minute sweep re-wakes a phone that still has SMS waiting (at most every 5 minutes).
-        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinutes(6)]));
+        // The minute sweep re-wakes a phone that still has SMS waiting (at most every 2 minutes).
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinute()]));
+        $this->assertSame(0, app(SmsPhoneWaker::class)->sweep(), 'not again within 2 minutes');
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinutes(3)]));
         $this->assertSame(1, app(SmsPhoneWaker::class)->sweep());
         $this->assertSame(0, app(SmsPhoneWaker::class)->sweep());
 
@@ -276,5 +278,23 @@ class SmsPhoneGatewayTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 80])->assertOk();
         $this->assertGreaterThanOrEqual(strtotime($sentAt), strtotime($this->getJson("{$base}/seen")->json('last_seen_at')));
         @unlink($credentials);
+    }
+
+    public function test_phone_reports_blocked_background_internet_and_last_wake_up_to_the_website(): void
+    {
+        $token = $this->pairPhone();
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['bg_data' => false, 'last_wake' => '19 Dec, 9:20 AM · Could not reach the school: No internet.', 'app_version' => '1.0.120'])->assertOk();
+        $device = $this->inTenant(fn () => SmsPhone::query()->first()->device);
+        $this->assertFalse($device['bg_data']);
+        $this->assertSame('1.0.120', $device['app_version']);
+        $this->assertStringContainsString('Could not reach', $device['last_wake']);
+
+        // A later heartbeat without these fields keeps them; a fixed phone reports true.
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 60])->assertOk();
+        $this->assertFalse($this->inTenant(fn () => SmsPhone::query()->first()->device['bg_data']));
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['bg_data' => true])->assertOk();
+        $this->assertTrue($this->inTenant(fn () => SmsPhone::query()->first()->device['bg_data']));
+
+        $this->flushHeaders()->actingAs($this->owner)->get($this->url('communication/sms-settings'))->assertOk()->assertInertia(fn ($p) => $p->where('providers.0.phones.0.bg_data', true)->where('providers.0.phones.0.last_wake', '19 Dec, 9:20 AM · Could not reach the school: No internet.'));
     }
 }
