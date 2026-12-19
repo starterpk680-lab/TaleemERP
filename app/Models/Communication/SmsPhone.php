@@ -13,11 +13,11 @@ class SmsPhone extends Model
 
     protected $fillable = ['provider_id', 'name', 'device', 'sims', 'sim_slot', 'daily_limit', 'paused'];
 
-    protected $hidden = ['token_hash', 'push_token'];
+    protected $hidden = ['token_hash', 'push_token', 'push_key'];
 
     protected function casts(): array
     {
-        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sent_day' => 'date'];
+        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
     }
 
     public function provider(): BelongsTo

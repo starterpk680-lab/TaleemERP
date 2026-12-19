@@ -1,5 +1,16 @@
 # Changelog
 
+## SMS phone: SMS inside the wake-up (19 Dec 2026)
+
+- **What it does:** waiting SMS now travel inside the Firebase wake-up push, so the school phone sends them even when the phone blocks the app's background internet (Data Saver, TECNO/Infinix data control). Nobody needs to open the app.
+- **Encryption:** AES-256-GCM with a key the phone made for itself (`sms_phones.push_key`, sent in the check-in over HTTPS, stored with Laravel's `encrypted` cast, hidden). Google only sees ciphertext. `App\Modules\Communication\SmsPushJobs`.
+- **What goes in:** up to 10 SMS, as many as fit in about 3 KB of ciphertext. They are claimed for that phone (like `/gateway/jobs`) and the push lives 20 minutes.
+- **Safety nets:**
+  - If Google rejects the push, the SMS go back to the queue and a plain wake-up is sent.
+  - If the push is lost or cannot be read, `/gateway/jobs` hands those SMS to the same phone again after 2 minutes; the app's sent ledger prevents a second SMS.
+- **Who gets it:** the most recently seen phone with a key, per school. Other phones, older app versions and phones with SMS permission off get plain wake-ups as before.
+- Migration `2027_01_08_000001_add_push_key_to_sms_phones`.
+
 ## SMS phone: every SMS exactly once, sending hours (19 Dec 2026)
 
 - **No more double SMS:**

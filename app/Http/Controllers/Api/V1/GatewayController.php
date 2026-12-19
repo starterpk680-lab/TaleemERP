@@ -11,6 +11,7 @@ use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 use App\Models\Institution;
 use App\Modules\Communication\SmsPhoneWaker;
+use App\Modules\Communication\SmsPushJobs;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -79,7 +80,12 @@ class GatewayController extends Controller
             // Phone-side diagnostics shown on the website's phone card.
             'bg_data' => ['nullable', 'boolean'], // false = Data Saver / phone settings block its background internet
             'last_wake' => ['nullable', 'string', 'max:160'], // e.g. "19 Dec, 9:20 AM · Answered in 3 s, nothing waiting."
+            // Key the phone made for itself: waiting SMS can then travel inside the wake-up, encrypted (SmsPushJobs).
+            'push_key' => ['nullable', 'string', 'size:44'],
         ]);
+        if (isset($data['push_key']) && SmsPushJobs::validKey($data['push_key']) && $phone->push_key !== $data['push_key']) {
+            $phone->forceFill(['push_key' => $data['push_key']]);
+        }
         if (array_key_exists('push_token', $data) || isset($data['wake_mode'])) {
             $phone->forceFill(array_filter(['push_token' => $data['push_token'] ?? null, 'wake_mode' => $data['wake_mode'] ?? null], fn ($v) => $v !== null));
         }
@@ -110,7 +116,12 @@ class GatewayController extends Controller
         }
 
         $claimed = DB::transaction(function () use ($phone, $limit, $left) {
-            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->where('channel', 'sms')
+            // Also SMS this phone was given inside a wake-up more than 2 minutes ago and has not
+            // reported (the push was lost or could not be read): handed out again; the app's sent
+            // ledger reports any it already sent instead of texting twice.
+            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')
+                ->where(fn ($q) => $q->where('status', 'queued')
+                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<', now()->subMinutes(2))))
                 ->orderBy('id')->limit(min($limit, $left))->lockForUpdate()->get();
             if ($rows->isNotEmpty()) {
                 Message::query()->whereIn('id', $rows->pluck('id'))->update(['status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'attempts' => DB::raw('attempts + 1'), 'updated_at' => now()]);

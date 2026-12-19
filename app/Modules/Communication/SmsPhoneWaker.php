@@ -5,6 +5,7 @@ namespace App\Modules\Communication;
 use App\Core\Push\PushService;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
+use Illuminate\Support\Collection;
 
 use function Illuminate\Support\defer;
 
@@ -21,7 +22,7 @@ class SmsPhoneWaker
     /** Providers already scheduled for a wake-up in this request. */
     private array $scheduled = [];
 
-    public function __construct(private PushService $push) {}
+    public function __construct(private PushService $push, private SmsPushJobs $jobs) {}
 
     public function available(): bool
     {
@@ -44,13 +45,9 @@ class SmsPhoneWaker
         }
         $this->scheduled[$providerId] = true;
         SmsPhone::query()->whereKey($phones->modelKeys())->update(['woken_at' => now()]);
-        $tokens = $phones->pluck('push_token')->all();
-        $send = function () use ($tokens, $providerId) {
+        $send = function () use ($phones, $providerId) {
             unset($this->scheduled[$providerId]);
-            $r = $this->push->sendData($tokens, ['type' => 'sms_wake']);
-            if ($r['gone']) {
-                SmsPhone::query()->withoutGlobalScopes()->whereIn('push_token', $r['gone'])->update(['push_token' => null]);
-            }
+            $this->deliver($phones);
         };
         $now ? $send() : defer($send);
 
@@ -67,7 +64,7 @@ class SmsPhoneWaker
             ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinutes(2)))
             ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute()))
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued'))
-            ->get(['id', 'provider_id', 'push_token']);
+            ->get();
         $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
             ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();
         $ids = $ids->reject(fn ($ph) => in_array($ph->provider_id, $quiet, true));
@@ -75,11 +72,50 @@ class SmsPhoneWaker
             return 0;
         }
         SmsPhone::query()->withoutGlobalScopes()->whereKey($ids->pluck('id'))->update(['woken_at' => now()]);
-        $r = $this->push->sendData($ids->pluck('push_token')->all(), ['type' => 'sms_wake']);
-        if ($r['gone']) {
-            SmsPhone::query()->withoutGlobalScopes()->whereIn('push_token', $r['gone'])->update(['push_token' => null]);
+
+        return $this->deliver($ids);
+    }
+
+    /**
+     * Per school: the most recently seen phone with a push key gets the waiting SMS inside its
+     * wake-up (encrypted, see SmsPushJobs), so it can send even when the phone blocks its
+     * internet. Every other phone, or when that is not possible, gets a plain wake-up and
+     * collects SMS over the internet. Returns how many pushes Google accepted.
+     *
+     * @param  Collection<int, SmsPhone>  $phones
+     */
+    private function deliver(Collection $phones): int
+    {
+        $sent = 0;
+        $gone = [];
+        $plain = [];
+        foreach ($phones->groupBy('provider_id') as $group) {
+            $carrier = $group->filter(fn (SmsPhone $p) => SmsPushJobs::validKey($p->push_key))->sortByDesc(fn (SmsPhone $p) => $p->last_seen_at?->getTimestamp() ?? 0)->first();
+            $handed = $carrier ? $this->jobs->handOut($carrier) : null;
+            if ($handed) {
+                $r = $this->push->sendData([$carrier->push_token], $handed['data'], SmsPushJobs::LIFETIME_SECONDS);
+                $sent += $r['sent'];
+                $gone = [...$gone, ...$r['gone']];
+                if ($r['sent'] < 1) {
+                    $this->jobs->giveBack($carrier, $handed['ids']); // not stuck: collected the normal way
+                    $plain[] = $carrier->push_token;
+                }
+            }
+            foreach ($group as $phone) {
+                if (! $handed || $phone->id !== $carrier->id) {
+                    $plain[] = $phone->push_token;
+                }
+            }
+        }
+        if ($plain !== []) {
+            $r = $this->push->sendData(array_values(array_diff(array_unique($plain), $gone)), ['type' => 'sms_wake']);
+            $sent += $r['sent'];
+            $gone = [...$gone, ...$r['gone']];
+        }
+        if ($gone) {
+            SmsPhone::query()->withoutGlobalScopes()->whereIn('push_token', $gone)->update(['push_token' => null]);
         }
 
-        return $r['sent'];
+        return $sent;
     }
 }
