@@ -104,7 +104,8 @@ class GatewayController extends Controller
         $limit = max(1, min(20, $request->integer('limit', 10)));
         $phone->forceFill(['last_seen_at' => now()])->save();
         $left = $phone->daily_limit - $phone->sentTodayCount();
-        if ($phone->paused || $left <= 0) {
+        $quiet = MessageProvider::query()->find($phone->provider_id)?->quietUntil();
+        if ($phone->paused || $left <= 0 || $quiet) { // outside sending hours: SMS wait until they start
             return response()->json(['jobs' => [], ...$this->state($phone)]);
         }
 
@@ -134,13 +135,23 @@ class GatewayController extends Controller
             'results.*.status' => ['required', 'in:sent,delivered,failed,retry'],
             'results.*.error' => ['nullable', 'string', 'max:150'],
         ]);
-        $mine = Message::query()->where('sms_phone_id', $phone->id)->whereIn('id', collect($data['results'])->pluck('id'))->get()->keyBy('id');
+        $ids = collect($data['results'])->pluck('id');
+        $mine = Message::query()->where('sms_phone_id', $phone->id)->whereIn('id', $ids)->get()->keyBy('id');
+        // A late report for an SMS this phone sent but that was put back in the queue (its report
+        // was delayed): count it as sent so nobody sends it again. Only this school's own SMS
+        // (same provider) that no other phone has taken.
+        $late = Message::query()->where('provider_id', $phone->provider_id)->whereNull('sms_phone_id')
+            ->whereIn('status', ['queued', 'failed'])->whereIn('id', $ids->diff($mine->keys()))->get()->keyBy('id');
         $sent = 0;
         $batches = [];
         foreach ($data['results'] as $r) {
             $m = $mine->get($r['id']);
             if (! $m) {
-                continue;
+                $m = $late->get($r['id']);
+                if (! $m || ! in_array($r['status'], ['sent', 'delivered'], true)) {
+                    continue;
+                }
+                $m->forceFill(['status' => 'sending', 'sms_phone_id' => $phone->id]); // then handled as a normal report below
             }
             $batches[$m->batch_id] = true;
             switch ($r['status']) {
@@ -197,7 +208,9 @@ class GatewayController extends Controller
     private function state(SmsPhone $phone): array
     {
         $waiting = Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->count();
-        $active = (bool) MessageProvider::query()->whereKey($phone->provider_id)->value('is_active');
+        $provider = MessageProvider::query()->find($phone->provider_id);
+        $active = (bool) $provider?->is_active;
+        $quiet = $provider?->quietUntil();
 
         return [
             'school' => $this->tenant->require()->name,
@@ -208,7 +221,10 @@ class GatewayController extends Controller
             'sent_today' => $phone->sentTodayCount(),
             'waiting' => $waiting,
             'sim_slot' => $phone->sim_slot,
-            'poll_seconds' => $waiting > 0 && ! $phone->paused ? self::POLL_BUSY : self::POLL_IDLE,
+            'poll_seconds' => $waiting > 0 && ! $phone->paused && ! $quiet ? self::POLL_BUSY : self::POLL_IDLE,
+            // Outside the school's sending hours: when they start again (the app shows it).
+            'quiet_until' => $quiet?->toIso8601String(),
+            'quiet_until_label' => $quiet?->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->format('g:i A'),
             // The website can wake a sleeping phone (Firebase is set up), so the app may sleep.
             'can_wake' => app(SmsPhoneWaker::class)->available(),
         ];

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Modules\Communication\MessagingService;
 use App\Modules\Communication\SmsPhoneWaker;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -117,10 +118,22 @@ class SmsPhoneGatewayTest extends TestCase
         $this->inTenant(fn () => SmsPhone::query()->whereKey($phone->id)->update(['sent_day' => now()->toDateString(), 'sent_today' => 9]));
         $jobs = $this->phone($token)->postJson('/api/v1/gateway/jobs', ['limit' => 10])->assertJsonCount(1, 'jobs')->json('jobs');
 
-        // The phone switched off before confirming: after 10 minutes the SMS goes back to the queue.
+        // The phone switched off before confirming: not after 10 minutes (its report may still come)...
         $this->travel(11)->minutes();
         $this->artisan('schedule:test', ['--name' => 'sms-phone-requeue'])->assertSuccessful();
+        $this->assertSame('sending', $this->inTenant(fn () => Message::query()->find($jobs[0]['id'])->status));
+        // ...but after 30 minutes the SMS goes back to the queue.
+        $this->travel(20)->minutes();
+        $this->artisan('schedule:test', ['--name' => 'sms-phone-requeue'])->assertSuccessful();
         $this->assertSame('queued', $this->inTenant(fn () => Message::query()->find($jobs[0]['id'])->status));
+
+        // Its late report arrives: counted as sent, so it is not handed out (and texted) again.
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $jobs[0]['id'], 'status' => 'sent']]])->assertOk();
+        $late = $this->inTenant(fn () => Message::query()->find($jobs[0]['id']));
+        $this->assertSame('sent', $late->status);
+        $this->assertSame($phone->id, $late->sms_phone_id);
+        $this->put($this->url("communication/sms-phones/{$phone->id}"), ['daily_limit' => 50])->assertSessionHasNoErrors();
+        $this->assertNotContains($jobs[0]['id'], array_column($this->phone($token)->postJson('/api/v1/gateway/jobs', ['limit' => 20])->json('jobs'), 'id'));
 
         // Removed from the website: its key stops working.
         $this->actingAs($this->owner)->delete($this->url("communication/sms-phones/{$phone->id}"))->assertSessionHasNoErrors();
@@ -140,6 +153,11 @@ class SmsPhoneGatewayTest extends TestCase
         $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(0, 'jobs')->assertJsonPath('waiting', 0);
         $this->phone('gw_'.str_repeat('x', 48))->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
         $this->phone('not-a-gateway-key')->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
+
+        // A "late report" naming the other school's SMS changes nothing there.
+        $theirs = app(TenantContext::class)->runAs($other, fn () => Message::query()->where('body', 'Other school message')->firstOrFail());
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $theirs->id, 'status' => 'sent']]])->assertOk();
+        $this->assertSame('queued', app(TenantContext::class)->runAs($other, fn () => $theirs->fresh()->status));
     }
 
     public function test_a_code_from_one_school_never_connects_to_another_and_old_style_school_check_still_works(): void
@@ -296,5 +314,39 @@ class SmsPhoneGatewayTest extends TestCase
         $this->assertTrue($this->inTenant(fn () => SmsPhone::query()->first()->device['bg_data']));
 
         $this->flushHeaders()->actingAs($this->owner)->get($this->url('communication/sms-settings'))->assertOk()->assertInertia(fn ($p) => $p->where('providers.0.phones.0.bg_data', true)->where('providers.0.phones.0.last_wake', '19 Dec, 9:20 AM · Could not reach the school: No internet.'));
+    }
+
+    public function test_sending_hours_keep_sms_waiting_at_night_and_send_them_in_the_morning(): void
+    {
+        $token = $this->pairPhone();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+
+        // Both times or neither; not the same time.
+        $this->actingAs($this->owner)->put($this->url("communication/providers/{$provider->id}"), ['name' => 'School phone', 'quiet_from' => '21:00'])->assertSessionHasErrors('quiet_to');
+        $this->put($this->url("communication/providers/{$provider->id}"), ['name' => 'School phone', 'quiet_from' => '21:00', 'quiet_to' => '21:00'])->assertSessionHasErrors('quiet_from');
+        $this->put($this->url("communication/providers/{$provider->id}"), ['name' => 'School phone', 'quiet_from' => '21:00', 'quiet_to' => '07:00'])->assertSessionHasNoErrors();
+        $provider = $provider->fresh();
+
+        // Pakistan time: 22:30 and 02:00 are quiet (until 07:00); 07:00 and 15:00 are not.
+        $pk = fn (string $t) => Carbon::parse("2026-12-19 {$t}", 'Asia/Karachi');
+        $this->assertSame('2026-12-20 07:00', $provider->quietUntil($pk('22:30'))->setTimezone('Asia/Karachi')->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-19 07:00', $provider->quietUntil($pk('02:00'))->setTimezone('Asia/Karachi')->format('Y-m-d H:i'));
+        $this->assertNull($provider->quietUntil($pk('07:00')));
+        $this->assertNull($provider->quietUntil($pk('15:00')));
+        // A same-day window, e.g. a lunch break.
+        $provider->config = ['quiet_from' => '13:00', 'quiet_to' => '14:00'];
+        $this->assertNotNull($provider->quietUntil($pk('13:30')));
+        $this->assertNull($provider->quietUntil($pk('12:59')));
+
+        // At night: an SMS waits; the phone is handed nothing and told when sending starts.
+        $this->travelTo($pk('23:00'));
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Late', 'sms', [['to' => '0300 1110001', 'body' => 'Reminder']], $this->owner));
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(0, 'jobs')
+            ->assertJsonPath('quiet_until', $pk('07:00')->addDay()->utc()->toIso8601String())->assertJsonPath('quiet_until_label', '7:00 AM');
+        $this->assertSame(0, $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true)), 'no wake-up at night');
+
+        // Morning: it goes out.
+        $this->travelTo($pk('07:01')->addDay());
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(1, 'jobs')->assertJsonPath('quiet_until', null);
     }
 }

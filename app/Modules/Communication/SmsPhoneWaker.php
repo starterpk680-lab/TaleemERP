@@ -3,6 +3,7 @@
 namespace App\Modules\Communication;
 
 use App\Core\Push\PushService;
+use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 
 use function Illuminate\Support\defer;
@@ -32,6 +33,9 @@ class SmsPhoneWaker
     {
         if (! $this->available() || isset($this->scheduled[$providerId])) {
             return 0;
+        }
+        if (MessageProvider::query()->find($providerId)?->quietUntil()) {
+            return 0; // outside sending hours: the minute sweep wakes the phone when they start
         }
         $phones = SmsPhone::query()->where('provider_id', $providerId)->where('paused', false)->whereNotNull('push_token')
             ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(20)))->get();
@@ -64,6 +68,9 @@ class SmsPhoneWaker
             ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute()))
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued'))
             ->get(['id', 'provider_id', 'push_token']);
+        $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
+            ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();
+        $ids = $ids->reject(fn ($ph) => in_array($ph->provider_id, $quiet, true));
         if ($ids->isEmpty()) {
             return 0;
         }

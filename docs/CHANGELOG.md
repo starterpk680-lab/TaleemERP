@@ -1,5 +1,16 @@
 # Changelog
 
+## SMS phone: every SMS exactly once, sending hours (19 Dec 2026)
+
+- **No more double SMS:**
+  - Unconfirmed SMS now go back to the queue after **30 minutes** (was 10). The SMS app keeps unconfirmed results and sends them on its next contact.
+  - A late "sent"/"delivered" report for an SMS that was already put back in the queue now counts it as sent. This applies only to the same school's messages that no other phone has taken.
+  - Before, a phone with a bad connection could make the website hand the same SMS out again.
+- **Sending hours:** SMS settings → edit the school phone → "Do not send at night" (e.g. 21:00–07:00, Pakistan time).
+  - In those hours SMS wait; the phone is not woken and gets no jobs. It is woken when sending hours start.
+  - The phone app shows "Night hours: N SMS wait until 7:00 AM" (`quiet_until`, `quiet_until_label` in the phone's state).
+- Companion app change in taleem-mob (outbox and sent ledger). The comparison with other open-source gateways is in `taleem-mob/docs/SMS_GATEWAY_COMPARISON.md`.
+
 ## SMS phone: why a woken phone did not send (19 Dec 2026)
 
 - **The SMS app reports two new facts in its check-in**, shown on the phone card under SMS settings:

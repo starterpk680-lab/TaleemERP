@@ -234,6 +234,9 @@ class SmsSettingsController extends Controller
                 'phone_format' => ['required', 'in:plus,intl,local'], 'success_contains' => ['nullable', 'string', 'max:60'], 'id_path' => ['nullable', 'string', 'max:60'],
                 'id_field' => ['nullable', 'string', 'max:40'], 'status_field' => ['nullable', 'string', 'max:40'],
             ];
+        } elseif ($driver === 'taleem_phone') {
+            // Optional sending hours: both times or neither.
+            $rules += ['quiet_from' => ['nullable', 'date_format:H:i', 'required_with:quiet_to', 'different:quiet_to'], 'quiet_to' => ['nullable', 'date_format:H:i', 'required_with:quiet_from']];
         } elseif ($driver === 'android_gateway') {
             $rules += [
                 'base_url' => ['nullable', 'url:https,http', 'max:300'], 'username' => ['required', 'string', 'max:100'], 'password' => [$p ? 'nullable' : 'required', 'string', 'max:200'],
@@ -254,7 +257,7 @@ class SmsSettingsController extends Controller
         $keys = match ($data['driver']) {
             'http' => ['url', 'method', 'body_format', 'params', 'headers', 'sender', 'phone_format', 'success_contains', 'id_path', 'id_field', 'status_field'],
             'android_gateway' => ['base_url', 'username', 'password', 'sim_number', 'signing_key'],
-            default => [], // the school's phone needs no settings: it pairs with a code
+            'taleem_phone' => ['quiet_from', 'quiet_to'], // it pairs with a code; only optional sending hours
         };
         $out = [];
         foreach ($keys as $k) {
