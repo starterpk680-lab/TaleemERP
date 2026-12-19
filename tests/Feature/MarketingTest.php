@@ -126,6 +126,7 @@ class MarketingTest extends TestCase
 
     public function test_send_due_sends_with_threading_and_unsubscribe_headers(): void
     {
+        $this->outreach()->saveSettings(['style' => 'tracked']);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
 
@@ -311,17 +312,19 @@ class MarketingTest extends TestCase
 
         $this->put('/admin/marketing/settings', [
             'sender_name' => 'Usman', 'daily_limit' => 25, 'follow_up' => false, 'follow_up_days' => 5,
-            'send_from' => '10:00', 'send_to' => '17:00', 'read_replies' => true, 'imap_host' => 'imap.hostinger.com', 'imap_port' => 993,
+            'send_from' => '10:00', 'send_to' => '17:00', 'read_replies' => true, 'style' => 'tracked', 'imap_host' => 'imap.hostinger.com', 'imap_port' => 993,
         ])->assertSessionHasNoErrors();
         $s = $this->outreach()->settings();
         $this->assertSame([25, false, '10:00'], [(int) $s['daily_limit'], (bool) $s['follow_up'], $s['send_from']]);
         $this->assertSame('Usman', $this->outreach()->senderName());
+        $this->assertSame('tracked', $s['style']);
 
         $this->put('/admin/marketing/settings', [...$s, 'send_from' => '18:00', 'send_to' => '09:00'])->assertSessionHasErrors('send_to');
     }
 
     public function test_email_has_html_copy_with_open_pixel_and_tracked_link(): void
     {
+        $this->outreach()->saveSettings(['style' => 'tracked']);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
         $this->outreach()->sendDue();
@@ -337,20 +340,28 @@ class MarketingTest extends TestCase
         $this->assertStringContainsString(e($p->school_name), $html);
     }
 
-    public function test_tracking_off_sends_plain_text_only(): void
+    public function test_personal_style_is_default_plain_text_without_bulk_headers(): void
     {
-        $this->outreach()->saveSettings(['track' => false]);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
         $this->outreach()->sendDue();
 
         [$mail] = $this->sentMails();
+        $this->assertSame('personal', $this->outreach()->settings()['style']);
         $this->assertNull($mail->getHtmlBody());
+        $this->assertNull($mail->getHeaders()->get('List-Unsubscribe'));
+        $this->assertNull($mail->getHeaders()->get('List-Unsubscribe-Post'));
+        $this->assertStringNotContainsString('http', $mail->getTextBody());
+        $this->assertStringContainsString('reply "stop"', $mail->getTextBody());
         $this->assertNull(MarketingMessage::query()->value('track_token'));
+        // Old saved settings (before "style" existed) fall back to personal.
+        app(PlatformSettings::class)->set('marketing.settings', ['track' => true, 'daily_limit' => 30]);
+        $this->assertSame(['personal', 30], [$this->outreach()->settings()['style'], (int) $this->outreach()->settings()['daily_limit']]);
     }
 
     public function test_open_pixel_counts_opens_without_cookies(): void
     {
+        $this->outreach()->saveSettings(['style' => 'tracked']);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
         $this->outreach()->sendDue();
@@ -377,6 +388,7 @@ class MarketingTest extends TestCase
 
     public function test_click_records_and_goes_to_website(): void
     {
+        $this->outreach()->saveSettings(['style' => 'tracked']);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
         $this->outreach()->sendDue();
@@ -396,6 +408,7 @@ class MarketingTest extends TestCase
 
     public function test_conversation_shows_delivered_after_two_hours_and_bounce(): void
     {
+        $this->outreach()->saveSettings(['style' => 'tracked']);
         $p = $this->prospect();
         $this->outreach()->queueIntro([$p], $this->intro(), null);
         $this->outreach()->sendDue();

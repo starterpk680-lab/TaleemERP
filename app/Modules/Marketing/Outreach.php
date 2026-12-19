@@ -38,8 +38,13 @@ class Outreach
         'read_replies' => true,
         'imap_host' => 'imap.hostinger.com',
         'imap_port' => 993,
-        'track' => true,
+        // personal: plain text like a normal email from one person (more often in Gmail's Primary tab).
+        // tracked: adds an HTML copy with open image, tracked link and bulk-mail unsubscribe headers
+        //          (shows opens/clicks, but Gmail more often files it under Promotions).
+        'style' => 'personal',
     ];
+
+    public const STYLES = ['personal', 'tracked'];
 
     /** A sent email counts as delivered when no bounce came back within this time. */
     public const DELIVERED_AFTER_MINUTES = 120;
@@ -89,8 +94,18 @@ class Outreach
         ];
     }
 
+    public function tracking(): bool
+    {
+        return $this->settings()['style'] === 'tracked';
+    }
+
     public function footer(MarketingProspect $p): string
     {
+        if (! $this->tracking()) {
+            // A personal email: a sentence, no link. Replies with "stop" are picked up by the inbox reader.
+            return "\n\nIf you'd rather I didn't email again, just reply \"stop\".";
+        }
+
         return "\n\n—\nIf you would prefer not to receive emails from ".config('app.name').', reply "stop" or open: '.$this->unsubscribeUrl($p);
     }
 
@@ -107,6 +122,10 @@ class Outreach
             fn (string $para) => '<p style="margin:0 0 14px">'.str_replace($e($site), $link, nl2br($e(trim($para)), false)).'</p>',
             array_filter(preg_split('/\R{2,}/', trim($body)), fn ($x) => trim($x) !== ''),
         );
+        if (! str_contains($body, $site)) {
+            // Tracked style needs the website link to count clicks; add it under the message.
+            $paragraphs[] = '<p style="margin:0 0 14px">'.$link.'</p>';
+        }
         $footer = '<p style="margin:22px 0 0;font-size:12px;color:#6b7280">If you would prefer not to receive emails from '.$e((string) config('app.name'))
             .', reply "stop" or <a href="'.$e($this->unsubscribeUrl($p)).'" style="color:#6b7280">unsubscribe</a>.</p>';
         $pixel = '<img src="'.$e(url('/m/o/'.$token.'.gif')).'" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">';
@@ -286,7 +305,7 @@ class Outreach
         $id = 'mkt-'.$m->id.'-'.Str::lower(Str::random(12)).'@'.$host;
         $from = (string) config('mail.from.address');
         $fromName = trim((string) $this->settings()['sender_name']) !== '' ? $this->senderName().' from '.config('app.name') : config('app.name');
-        $track = (bool) $this->settings()['track'];
+        $track = $this->tracking();
         if ($track && ! $m->track_token) {
             $m->forceFill(['track_token' => Str::random(40)])->save();
         }
@@ -296,7 +315,7 @@ class Outreach
         ])));
 
         try {
-            Mail::raw($m->body.$this->footer($p), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references, $html) {
+            Mail::raw($m->body.$this->footer($p), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references, $html, $track) {
                 if ($html !== null) {
                     // Same words as the plain text, plus the open pixel and the tracked site link.
                     $mail->getSymfonyMessage()->html($html);
@@ -310,9 +329,12 @@ class Outreach
                 if ($references) {
                     $headers->addIdHeader('References', $references);
                 }
-                // Gmail / Yahoo one-click unsubscribe (required for senders who email many people).
-                $headers->addTextHeader('List-Unsubscribe', '<'.$this->unsubscribeUrl($p).'>, <mailto:'.$from.'?subject=unsubscribe>');
-                $headers->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+                if ($track) {
+                    // Gmail / Yahoo one-click unsubscribe. Marks the email as bulk mail (Promotions), so only in
+                    // tracked style; Gmail requires it only from senders of 5,000+ emails a day.
+                    $headers->addTextHeader('List-Unsubscribe', '<'.$this->unsubscribeUrl($p).'>, <mailto:'.$from.'?subject=unsubscribe>');
+                    $headers->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+                }
             });
         } catch (Throwable $e) {
             Log::warning('Marketing email failed: '.$e->getMessage());

@@ -28,7 +28,7 @@ export type Prospect = {
     opened_at?: string | null; clicked_at?: string | null;
 };
 type Template = { id: number; name: string; kind: string; subject: string; body: string; is_default: boolean };
-type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; track: boolean; imap_host: string; imap_port: number };
+type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number };
 type Sending = { sent_today: number; waiting: number; from: string; sender: string; inbox: { at: string; ok: boolean; found: number; message: string } | null; inbox_ready: boolean; mail_password_set: boolean };
 type Props = {
     items: Paginated<Prospect>; filters: { status: string; search: string }; statuses: Record<string, string>; counts: Record<string, number>;
@@ -67,7 +67,7 @@ export default function Marketing(props: Props) {
                     title="Marketing"
                     description={`Introduce ${'TaleemERP'} to schools by email from ${sending.from}. Replies come back here. ${sending.sent_today} sent today · ${sending.waiting} waiting.`}
                 />
-                <Funnel stats={props.stats} tracking={props.settings.track} />
+                <Funnel stats={props.stats} tracking={props.settings.style === 'tracked'} />
                 <Tabs value={tab} onValueChange={setTab}>
                     <TabsList>
                         <TabsTrigger value="schools">Schools{counts.unread ? <span className="ml-1.5 rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{counts.unread}</span> : null}</TabsTrigger>
@@ -90,7 +90,7 @@ function Funnel({ stats, tracking }: { stats: Props['stats']; tracking: boolean 
     const items = [
         { label: 'Schools emailed', value: String(stats.sent), sub: stats.bounced ? `${stats.bounced} bounced` : 'all time' },
         { label: 'Delivered', value: pct(stats.delivered), sub: schools(stats.delivered) },
-        { label: 'Opened', value: tracking || stats.opened ? pct(stats.opened) : '—', sub: tracking ? `${schools(stats.opened)} · approximate` : 'tracking is off' },
+        { label: 'Opened', value: tracking || stats.opened ? pct(stats.opened) : '—', sub: tracking ? `${schools(stats.opened)} · approximate` : 'personal style: not tracked' },
         { label: 'Clicked the link', value: tracking || stats.clicked ? pct(stats.clicked) : '—', sub: schools(stats.clicked) },
         { label: 'Replied', value: pct(stats.replied), sub: schools(stats.replied) },
     ];
@@ -315,7 +315,7 @@ function SendDialog({ open, onClose, ids, intros, first, sender, onSent }: { ope
                         <p className="text-xs text-muted-foreground">Preview{first ? ` for ${first.school_name}` : ''}</p>
                         <p className="mt-1 font-medium">{fill(t.subject, first, sender)}</p>
                         <p className="mt-3 whitespace-pre-line">{fill(t.body, first, sender)}</p>
-                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">+ an unsubscribe line is added at the bottom automatically.</p>
+                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">+ one line at the bottom saying they can reply “stop” to get no more emails.</p>
                     </div>
                 )}
                 <DialogFooter>
@@ -439,10 +439,19 @@ function SettingsTab({ settings, sending }: Props) {
                         <span><span className="font-medium">One follow-up if no reply</span><br /><span className="text-muted-foreground">Stops as soon as they reply or unsubscribe.</span></span>
                         <Switch checked={form.data.follow_up} onCheckedChange={(c) => form.setData('follow_up', c)} />
                     </label>
-                    <label className="flex items-center justify-between gap-4 text-sm">
-                        <span><span className="font-medium">See who opened and clicked</span><br /><span className="text-muted-foreground">Adds a normal-looking HTML copy with an invisible image and a tracked link to the website. Opens are approximate: some apps block images, some (Apple Mail) load them automatically.</span></span>
-                        <Switch checked={form.data.track} onCheckedChange={(c) => form.setData('track', c)} />
-                    </label>
+                    <fieldset className="grid gap-2">
+                        <legend className="mb-1 text-sm font-medium">Email style</legend>
+                        {([
+                            ['personal', 'Personal (recommended)', 'Plain text, like an email you typed yourself. Lands in Gmail’s main inbox more often. Shows delivered and replies, not opens or clicks.'],
+                            ['tracked', 'Tracked', 'Adds an invisible image, a tracked website link and an unsubscribe button. Shows opens and clicks, but Gmail more often puts it under Promotions.'],
+                        ] as const).map(([value, label, help]) => (
+                            <label key={value} className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${form.data.style === value ? 'border-primary bg-primary/5' : ''}`}>
+                                <input type="radio" name="style" value={value} checked={form.data.style === value} onChange={() => form.setData('style', value)} className="mt-1 accent-[var(--color-primary)]" />
+                                <span><span className="font-medium">{label}</span><br /><span className="text-muted-foreground">{help}</span></span>
+                            </label>
+                        ))}
+                        {form.errors.style && <p className="text-sm text-destructive">{form.errors.style}</p>}
+                    </fieldset>
                     {form.data.follow_up && (
                         <FormField label="After how many days" htmlFor="ms_days" error={form.errors.follow_up_days}><Input id="ms_days" type="number" min={1} max={30} value={form.data.follow_up_days} onChange={(e) => form.setData('follow_up_days', Number(e.target.value))} className="max-w-28" /></FormField>
                     )}
