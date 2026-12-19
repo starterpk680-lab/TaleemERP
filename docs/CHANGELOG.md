@@ -1,5 +1,15 @@
 # Changelog
 
+## Marketing: personal email style for Gmail's main inbox (19 Dec 2026)
+
+- Emails were landing in Gmail's **Promotions** tab. Bulk-mail signals were removed from the default style:
+  - **New setting "Email style"** (`marketing.settings.style`): **Personal** (default) sends plain text only, with no HTML copy, open image, tracked link or `List-Unsubscribe` headers. It ends with one line: reply "stop" to get no more emails (the inbox reader already handles "stop"). **Tracked** is the previous behaviour, with opens and clicks shown.
+  - Gmail requires `List-Unsubscribe` only from senders of 5,000+ emails a day; we send at most a few dozen.
+  - The old `track` setting is dropped. Saved settings without `style` fall back to Personal.
+- **Starter templates rewritten** to read like a personal note: subject "Question about {school}", no website link, fewer advert words, ending with a question. Templates already edited in Super Admin are not touched (migration `2027_01_11_000001`).
+- In tracked style, the website link is added under the message when a template doesn't mention it, so clicks can still be counted.
+- No setting can guarantee the main inbox: Gmail decides for each person. Replies help most.
+
 ## Marketing: delivered, opened and clicked (19 Dec 2026)
 
 - **Delivered:** our mail server accepted the email and no bounce came back within 2 hours (`Outreach::DELIVERED_AFTER_MINUTES`). A bounce marks that email *Not delivered* (`marketing_messages.bounced_at`).

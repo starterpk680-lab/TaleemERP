@@ -276,11 +276,11 @@ class MarketingController extends Controller
             'send_from' => ['required', 'date_format:H:i'],
             'send_to' => ['required', 'date_format:H:i', 'after:send_from'],
             'read_replies' => ['boolean'],
-            'track' => ['boolean'],
+            'style' => ['required', Rule::in(Outreach::STYLES)],
             'imap_host' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9.-]+$/i'],
             'imap_port' => ['required', 'integer', 'min:1', 'max:65535'],
         ]);
-        $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies'), 'track' => $request->boolean('track')]);
+        $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies')]);
         $this->toast('Marketing settings saved.');
 
         return back();
