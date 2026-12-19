@@ -10,9 +10,11 @@ use App\Models\Institution;
 use App\Models\User;
 use App\Modules\Communication\MessagingService;
 use App\Modules\Communication\SmsPhoneWaker;
+use App\Modules\Communication\SmsPushJobs;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -348,5 +350,93 @@ class SmsPhoneGatewayTest extends TestCase
         // Morning: it goes out.
         $this->travelTo($pk('07:01')->addDay());
         $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertOk()->assertJsonCount(1, 'jobs')->assertJsonPath('quiet_until', null);
+    }
+
+    public function test_waiting_sms_travel_inside_the_wake_up_encrypted_so_a_phone_without_internet_can_send(): void
+    {
+        $token = $this->pairPhone();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+        $credentials = tempnam(sys_get_temp_dir(), 'fcm');
+        file_put_contents($credentials, '{}');
+        config(['services.fcm.project_id' => 'taleem-test', 'services.fcm.credentials' => $credentials]);
+        Cache::put('fcm:access-token', 'test-access', 60);
+        $googleUp = true;
+        $pushes = [];
+        Http::swap(new Factory);
+        Http::fake([
+            'fcm.googleapis.com/*' => function ($request) use (&$googleUp, &$pushes) {
+                $pushes[] = $request['message'];
+
+                return $googleUp ? Http::response(['name' => 'projects/taleem-test/messages/1']) : Http::response('', 503);
+            },
+            '*' => Http::response('', 500),
+        ]);
+
+        // The phone sends its push address and its own key (once, over HTTPS).
+        $key = base64_encode(random_bytes(32));
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['push_token' => 'tok-1', 'wake_mode' => 'push', 'push_key' => 'too-short'])->assertUnprocessable();
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['push_token' => 'tok-1', 'wake_mode' => 'push', 'push_key' => $key])->assertOk();
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $this->assertSame($key, $phone->push_key);
+        $this->assertStringNotContainsString($key, (string) DB::table('sms_phones')->value('push_key'), 'stored encrypted');
+        $this->assertArrayNotHasKey('push_key', $phone->toArray());
+
+        // Two SMS are made: the wake-up carries them, encrypted, and they are claimed for this phone.
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subMinutes(10)]));
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Fees', 'sms', [['to' => '0300 1110001', 'body' => 'فیس یاد دہانی'], ['to' => '0321 2220002', 'body' => 'Fee reminder']], $this->owner));
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true));
+        $this->assertCount(1, $pushes);
+        $data = $pushes[0]['data'];
+        $this->assertSame('sms_jobs', $data['type']);
+        $this->assertSame('1200s', $pushes[0]['android']['ttl']);
+        $this->assertStringNotContainsString('0300', json_encode($data), 'Google sees no numbers');
+        $this->assertStringNotContainsString('Fee reminder', json_encode($data), 'or text');
+        $plain = app(SmsPushJobs::class)->decrypt($key, $data['n'], $data['c']);
+        $this->assertSame(['فیس یاد دہانی', 'Fee reminder'], array_column($plain['jobs'], 'body'));
+        $this->assertGreaterThan(now()->getTimestamp(), $plain['exp']);
+        $this->assertNull(app(SmsPushJobs::class)->decrypt(base64_encode(random_bytes(32)), $data['n'], $data['c']), 'another key cannot read it');
+        $ids = array_column($plain['jobs'], 'id');
+        $this->assertSame(['sending', 'sending'], $this->inTenant(fn () => Message::query()->whereIn('id', $ids)->orderBy('id')->pluck('status')->all()));
+
+        // Not handed to the normal collection at the same time...
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertJsonCount(0, 'jobs');
+        // ...but if the wake-up was lost, collected normally after 2 minutes.
+        $this->travel(3)->minutes();
+        $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertJsonCount(2, 'jobs');
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $ids[0], 'status' => 'sent'], ['id' => $ids[1], 'status' => 'sent']]])->assertOk();
+
+        // Google down: the SMS are given back, not stuck, and a plain wake-up is tried.
+        Cache::put('fcm:access-token', 'test-access', 600); // the fake sign-in expired during travel()
+        $googleUp = false;
+        $pushes = [];
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => null]));
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Notice', 'sms', [['to' => '0300 3330003', 'body' => 'Holiday']], $this->owner));
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true));
+        $this->assertSame('sms_jobs', $pushes[0]['data']['type']);
+        $this->assertSame('sms_wake', $pushes[1]['data']['type']);
+        $this->assertSame('queued', $this->inTenant(fn () => Message::query()->where('body', 'Holiday')->value('status')));
+
+        // A phone with SMS switched off gets only a plain wake-up (nothing claimed for it).
+        $googleUp = true;
+        $pushes = [];
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['sms_allowed' => false])->assertOk();
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => null]));
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true));
+        $this->assertSame('sms_wake', $pushes[0]['data']['type']);
+        @unlink($credentials);
+    }
+
+    public function test_long_batches_only_put_what_fits_into_one_wake_up(): void
+    {
+        $token = $this->pairPhone();
+        $key = base64_encode(random_bytes(32));
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['push_token' => 'tok-1', 'push_key' => $key])->assertOk();
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Long', 'sms', array_map(fn ($i) => ['to' => '0300 111'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'body' => str_repeat('طویل پیغام ', 40)], range(1, 8)), $this->owner));
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $handed = $this->inTenant(fn () => app(SmsPushJobs::class)->handOut($phone));
+        $this->assertNotNull($handed);
+        $this->assertLessThanOrEqual(SmsPushJobs::MAX_CIPHERTEXT, strlen($handed['data']['c']));
+        $this->assertLessThan(8, count($handed['ids']));
+        $this->assertSame(8 - count($handed['ids']), $this->inTenant(fn () => Message::query()->where('status', 'queued')->count()), 'the rest wait for normal collection');
     }
 }
