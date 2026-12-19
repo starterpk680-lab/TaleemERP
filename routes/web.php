@@ -18,6 +18,7 @@ use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\QuotationController;
 use App\Http\Controllers\Public\RegistrationController;
+use App\Http\Controllers\Public\UnsubscribeController;
 use App\Modules\Cms\IndexNow;
 use App\Modules\Platform\Services\AppReleases;
 use Illuminate\Http\Request;
@@ -32,6 +33,9 @@ Route::get('/sms-pair', fn (Request $r) => response()->view('sms-pair', [
 ])->header('X-Robots-Tag', 'noindex'))->middleware('throttle:30,1')->name('sms-pair');
 Route::get('/robots.txt', [PageController::class, 'robots'])->name('robots');
 Route::get('/llms.txt', [PageController::class, 'llms'])->name('llms');
+// Marketing emails: unsubscribe page, and Gmail's one-click unsubscribe (POST, no session).
+Route::get('/unsubscribe/{token}', [UnsubscribeController::class, 'show'])->middleware('throttle:30,1')->name('marketing.unsubscribe');
+Route::post('/unsubscribe/{token}', [UnsubscribeController::class, 'store'])->middleware('throttle:30,1')->name('marketing.unsubscribe.store');
 // IndexNow ownership check: search engines read the (public) key here.
 Route::get('/indexnow-key.txt', fn (IndexNow $i) => response($i->key(), 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('indexnow.key');
 Route::get('/health/{token}', HealthController::class)->where('token', '[A-Za-z0-9_-]{16,128}')->middleware('throttle:30,1')->name('health');

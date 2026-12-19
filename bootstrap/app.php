@@ -79,6 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(MovedDomain::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        // Gmail/Yahoo one-click unsubscribe posts without a session; the long random token is the proof.
+        $middleware->validateCsrfTokens(except: ['unsubscribe/*']);
 
         $middleware->web(append: [
             RecordSlowRequests::class,

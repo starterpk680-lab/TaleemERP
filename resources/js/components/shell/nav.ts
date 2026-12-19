@@ -38,6 +38,7 @@ export function adminNav(): NavGroup[] {
             items: [
                 { title: 'Payments', href: adminUrl('payments'), icon: Wallet, prefix: true, can: ['platform.payments.manage'] },
                 { title: 'Quotations', href: adminUrl('quotations'), icon: FileText, prefix: true, can: ['platform.quotations.manage'] },
+                { title: 'Marketing', href: adminUrl('marketing'), icon: Megaphone, prefix: true, can: ['platform.marketing.manage'] },
                 { title: 'Question bank', href: adminUrl('question-bank'), icon: Library, prefix: true, can: ['platform.question_bank.manage'] },
                 { title: 'Plans', href: adminUrl('plans'), icon: Layers, can: ['platform.plans.manage'] },
             ],
