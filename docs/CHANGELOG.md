@@ -1,5 +1,11 @@
 # Changelog
 
+## One official address for search engines (19 Dec 2026)
+
+- **On the live site, every link the site writes uses `APP_URL`:** canonical, sitemap, structured data, share links and llms.txt (`AppServiceProvider::pinRootUrl()`). It never uses the address a visitor typed (http://, www., the old domain).
+- **`www.` of the official address now 301-redirects** to the same page on the official address, like the old domain already does.
+- **Why:** Search Console showed "Duplicate, Google chose different canonical than user" with Google picking taleemerp.store. One clean address helps Google move to taleemerp.net, together with Search Console's Change of Address tool (see the admin manual).
+
 ## SMS phone: SMS inside the wake-up (19 Dec 2026)
 
 - **What it does:** waiting SMS now travel inside the Firebase wake-up push, so the school phone sends them even when the phone blocks the app's background internet (Data Saver, TECNO/Infinix data control). Nobody needs to open the app.

@@ -57,6 +57,13 @@ Rules that protect the business:
 1. **Google:** in Google Search Console, add a *URL prefix* property for the site address and choose *HTML tag*. Paste the tag into Settings, save, then press *Verify*. Under *Sitemaps*, submit `sitemap.xml`.
 2. **Bing:** in Bing Webmaster Tools, either import from Google Search Console or add the site with *HTML Meta Tag* the same way, then submit the sitemap. Bing's index is what ChatGPT search and Microsoft Copilot use.
 
+**After moving to a new domain** (Search Console says "Duplicate, Google chose different canonical than user" and names the old domain):
+1. In Search Console, add the **old** domain as a *Domain* property and verify it with a DNS TXT record in hPanel (the old domain redirects every page, so the HTML tag cannot be used there).
+2. Open the old property → Settings → **Change of address** → choose the new domain. Keep the old domain and its redirect for at least a year.
+3. On the new property, submit `sitemap.xml` again and use *URL inspection → Request indexing* for the home page.
+
+Google usually switches within a few days to a few weeks.
+
 After that, every website edit is sent to Bing automatically (IndexNow). Each page also carries structured data, and `/llms.txt` gives AI assistants a plain summary; both are built from the website content.
 
 What helps most after the setup:

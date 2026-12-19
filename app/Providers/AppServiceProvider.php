@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -44,12 +45,32 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(DataVersion::class);
     }
 
+    /**
+     * One official address for search engines: every link the site makes (canonical, sitemap,
+     * structured data, share links) uses APP_URL, never the address a visitor happened to type
+     * (www., http://, the old domain). Otherwise Google sees "copies" and may pick the wrong one.
+     */
+    public static function pinRootUrl(): void
+    {
+        $base = rtrim((string) config('app.url'), '/');
+        if (! str_starts_with($base, 'http')) {
+            return;
+        }
+        URL::forceRootUrl($base);
+        if (str_starts_with($base, 'https://')) {
+            URL::forceScheme('https');
+        }
+    }
+
     public function boot(): void
     {
         DB::listen(fn (QueryExecuted $e) => app(DataVersion::class)->observe($e));
         Date::use(CarbonImmutable::class);
 
         DB::prohibitDestructiveCommands($this->app->isProduction());
+        if ($this->app->isProduction()) {
+            self::pinRootUrl();
+        }
 
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
