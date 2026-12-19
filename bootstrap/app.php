@@ -6,6 +6,7 @@ use App\Core\Tenancy\Middleware\ResetTenantContext;
 use App\Core\Tenancy\Middleware\ResolveBranch;
 use App\Core\Tenancy\Middleware\ResolveTenant;
 use App\Core\Tenancy\TenantContext;
+use App\Http\Controllers\Public\MailTrackController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Tenant\Extras\EventController;
 use App\Http\Middleware\Api\ApiSubscription;
@@ -46,6 +47,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('admin')
                 ->name('admin.')
                 ->group(base_path('routes/admin.php'));
+
+            // Marketing emails: open pixel and tracked website link. Outside the web group:
+            // no session, no cookies, nothing learned from an unknown token.
+            Route::middleware('throttle:120,1')->group(function (): void {
+                Route::get('/m/o/{token}.gif', [MailTrackController::class, 'open'])->where('token', '[A-Za-z0-9]{1,64}')->name('marketing.open');
+                Route::get('/m/c/{token}', [MailTrackController::class, 'click'])->where('token', '[A-Za-z0-9]{1,64}')->name('marketing.click');
+            });
 
             // Keeps the site quick after quiet periods (no session, no login): scheduler + open pages call it.
             Route::get('warm', WarmUp::class)->middleware('throttle:120,1')->name('warm');

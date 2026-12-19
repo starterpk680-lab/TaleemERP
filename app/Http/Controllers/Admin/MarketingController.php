@@ -47,6 +47,8 @@ class MarketingController extends Controller
             ->through(fn (MarketingProspect $p) => [
                 ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up']),
                 'last_contacted_at' => $p->last_contacted_at?->toIso8601String(),
+                'opened_at' => $p->opened_at?->toIso8601String(),
+                'clicked_at' => $p->clicked_at?->toIso8601String(),
                 'replied_at' => $p->replied_at?->toIso8601String(),
                 'follow_up_at' => $p->follow_up_at?->toIso8601String(),
             ]);
@@ -73,6 +75,7 @@ class MarketingController extends Controller
                 'inbox_ready' => $this->inbox->configured(),
                 'mail_password_set' => filled(config('mail.mailers.smtp.password')),
             ],
+            'stats' => $this->outreach->stats(),
         ]);
     }
 
@@ -197,6 +200,14 @@ class MarketingController extends Controller
             'messages' => $prospect->messages()->orderBy('id')->get()->map(fn (MarketingMessage $m) => [
                 ...$m->only(['id', 'direction', 'kind', 'subject', 'body', 'status', 'error']),
                 'new_text' => $m->direction === 'in' ? MarketingInbox::newText($m->body) : null,
+                'opened_at' => $m->opened_at?->toIso8601String(),
+                'last_opened_at' => $m->last_opened_at?->toIso8601String(),
+                'open_count' => $m->open_count,
+                'clicked_at' => $m->clicked_at?->toIso8601String(),
+                'click_count' => $m->click_count,
+                'bounced' => $m->bounced_at !== null,
+                'delivered' => $m->status === 'sent' && $m->bounced_at === null && ($m->sent_at?->lte(now()->subMinutes(Outreach::DELIVERED_AFTER_MINUTES)) || $m->opened_at || $prospect->replied_at),
+                'tracked' => $m->track_token !== null,
                 'at' => ($m->received_at ?? $m->sent_at ?? $m->send_after ?? $m->created_at)?->toIso8601String(),
             ]),
             'statuses' => MarketingProspect::STATUSES,
@@ -265,10 +276,11 @@ class MarketingController extends Controller
             'send_from' => ['required', 'date_format:H:i'],
             'send_to' => ['required', 'date_format:H:i', 'after:send_from'],
             'read_replies' => ['boolean'],
+            'track' => ['boolean'],
             'imap_host' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9.-]+$/i'],
             'imap_port' => ['required', 'integer', 'min:1', 'max:65535'],
         ]);
-        $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies')]);
+        $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies'), 'track' => $request->boolean('track')]);
         $this->toast('Marketing settings saved.');
 
         return back();

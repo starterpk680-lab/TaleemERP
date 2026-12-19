@@ -38,7 +38,11 @@ class Outreach
         'read_replies' => true,
         'imap_host' => 'imap.hostinger.com',
         'imap_port' => 993,
+        'track' => true,
     ];
+
+    /** A sent email counts as delivered when no bounce came back within this time. */
+    public const DELIVERED_AFTER_MINUTES = 120;
 
     /** Minutes between automatic emails (plus a little randomness), so they never go out in a burst. */
     public const GAP_MINUTES = 7;
@@ -88,6 +92,79 @@ class Outreach
     public function footer(MarketingProspect $p): string
     {
         return "\n\n—\nIf you would prefer not to receive emails from ".config('app.name').', reply "stop" or open: '.$this->unsubscribeUrl($p);
+    }
+
+    /**
+     * The HTML copy of a plain-text email: the same words, a link to the website that goes
+     * through /m/c/{token} (counts the click), and a 1×1 image /m/o/{token}.gif (counts the open).
+     */
+    public function html(string $body, MarketingProspect $p, string $token): string
+    {
+        $site = preg_replace('#^https?://#', '', rtrim((string) config('app.url'), '/'));
+        $e = fn (string $t) => htmlspecialchars($t, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $link = '<a href="'.$e(url('/m/c/'.$token)).'" style="color:#0f766e">'.$e($site).'</a>';
+        $paragraphs = array_map(
+            fn (string $para) => '<p style="margin:0 0 14px">'.str_replace($e($site), $link, nl2br($e(trim($para)), false)).'</p>',
+            array_filter(preg_split('/\R{2,}/', trim($body)), fn ($x) => trim($x) !== ''),
+        );
+        $footer = '<p style="margin:22px 0 0;font-size:12px;color:#6b7280">If you would prefer not to receive emails from '.$e((string) config('app.name'))
+            .', reply "stop" or <a href="'.$e($this->unsubscribeUrl($p)).'" style="color:#6b7280">unsubscribe</a>.</p>';
+        $pixel = '<img src="'.$e(url('/m/o/'.$token.'.gif')).'" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">';
+
+        return '<!DOCTYPE html><html><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111827">'
+            .'<div style="max-width:600px">'.implode('', $paragraphs).$footer.'</div>'.$pixel.'</body></html>';
+    }
+
+    /* ------------------------------------------------------------------ Tracking */
+
+    /** The 1×1 image was loaded. Loads in the first seconds after sending are mail scanners, not people. */
+    public function recordOpen(string $token): void
+    {
+        $m = $this->tracked($token);
+        if (! $m || $m->sent_at->gt(now()->subSeconds(20))) {
+            return;
+        }
+        $m->forceFill(['opened_at' => $m->opened_at ?? now(), 'last_opened_at' => now(), 'open_count' => $m->open_count + 1])->save();
+        $p = $m->prospect;
+        if ($p && ! $p->opened_at) {
+            $p->forceFill(['opened_at' => now()])->save();
+        }
+    }
+
+    /** The website link was clicked (a click also means the email was opened). */
+    public function recordClick(string $token): void
+    {
+        $m = $this->tracked($token);
+        if (! $m) {
+            return;
+        }
+        $m->forceFill(['clicked_at' => $m->clicked_at ?? now(), 'click_count' => $m->click_count + 1, 'opened_at' => $m->opened_at ?? now(), 'last_opened_at' => $m->last_opened_at ?? now(), 'open_count' => max(1, $m->open_count)])->save();
+        $p = $m->prospect;
+        $p?->forceFill(['clicked_at' => $p->clicked_at ?? now(), 'opened_at' => $p->opened_at ?? now()])->save();
+    }
+
+    /** @return array{sent: int, delivered: int, opened: int, clicked: int, replied: int, bounced: int} schools, all time */
+    public function stats(): array
+    {
+        $q = fn () => MarketingProspect::query()->whereNotNull('last_contacted_at');
+
+        return [
+            'sent' => $q()->count(),
+            'delivered' => $q()->where('status', '!=', 'bounced')->count(),
+            'opened' => $q()->whereNotNull('opened_at')->count(),
+            'clicked' => $q()->whereNotNull('clicked_at')->count(),
+            'replied' => $q()->whereNotNull('replied_at')->count(),
+            'bounced' => $q()->where('status', 'bounced')->count(),
+        ];
+    }
+
+    private function tracked(string $token): ?MarketingMessage
+    {
+        if (! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
+            return null;
+        }
+
+        return MarketingMessage::query()->with('prospect')->where('track_token', $token)->where('direction', 'out')->where('status', 'sent')->first();
     }
 
     public function unsubscribeUrl(MarketingProspect $p): string
@@ -209,12 +286,21 @@ class Outreach
         $id = 'mkt-'.$m->id.'-'.Str::lower(Str::random(12)).'@'.$host;
         $from = (string) config('mail.from.address');
         $fromName = trim((string) $this->settings()['sender_name']) !== '' ? $this->senderName().' from '.config('app.name') : config('app.name');
+        $track = (bool) $this->settings()['track'];
+        if ($track && ! $m->track_token) {
+            $m->forceFill(['track_token' => Str::random(40)])->save();
+        }
+        $html = $track ? $this->html($m->body, $p, (string) $m->track_token) : null;
         $references = array_values(array_filter(array_unique([
             ...$p->messages()->whereNotNull('message_id')->where('id', '<', $m->id)->orderBy('id')->limit(10)->pluck('message_id')->all(),
         ])));
 
         try {
-            Mail::raw($m->body.$this->footer($p), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references) {
+            Mail::raw($m->body.$this->footer($p), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references, $html) {
+                if ($html !== null) {
+                    // Same words as the plain text, plus the open pixel and the tracked site link.
+                    $mail->getSymfonyMessage()->html($html);
+                }
                 $mail->from($from, $fromName)->replyTo($from, $fromName)->to($p->email, $p->contact_name ?: null)->subject((string) $m->subject);
                 $headers = $mail->getSymfonyMessage()->getHeaders();
                 $headers->addIdHeader('Message-ID', $id);

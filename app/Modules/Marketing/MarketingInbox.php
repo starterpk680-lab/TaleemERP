@@ -91,6 +91,7 @@ class MarketingInbox
             if (! $prospect) {
                 return false;
             }
+            ($sent ?? $prospect->messages()->where('direction', 'out')->where('status', 'sent')->latest('id')->first())?->forceFill(['bounced_at' => now()])->save();
             $prospect->messages()->create(['direction' => 'in', 'kind' => 'bounce', 'subject' => Str::limit($mail['subject'], 250), 'body' => Str::limit($mail['text'], 5000), 'message_id' => $msgId, 'status' => 'received', 'received_at' => $mail['date'] ?? now()]);
             $this->outreach->stop($prospect, 'bounced');
 
