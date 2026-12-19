@@ -209,6 +209,8 @@ Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()
 
 // SMS the school's phone picked up but never confirmed (phone switched off mid-way) go back to the queue.
 Schedule::call(function () {
-    DB::table('messages')->where('status', 'sending')->whereNotNull('sms_phone_id')->where('claimed_at', '<', now()->subMinutes(10))
+    // 30 minutes: the SMS app keeps unconfirmed results and sends them on its next contact,
+    // so a slow report is not mistaken for a lost SMS (which would text the parent twice).
+    DB::table('messages')->where('status', 'sending')->whereNotNull('sms_phone_id')->where('claimed_at', '<', now()->subMinutes(30))
         ->update(['status' => DB::raw("CASE WHEN attempts >= 3 THEN 'failed' ELSE 'queued' END"), 'error' => DB::raw("CASE WHEN attempts >= 3 THEN 'The phone did not confirm sending.' ELSE error END"), 'sms_phone_id' => null, 'claimed_at' => null]);
 })->name('sms-phone-requeue')->everyFiveMinutes();

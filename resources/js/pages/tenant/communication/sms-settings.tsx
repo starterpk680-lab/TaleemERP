@@ -100,6 +100,7 @@ function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | nul
         url: s('url'), method: s('method', 'GET'), body_format: s('body_format', 'form'), params: '', headers: '', sender: s('sender'), phone_format: s('phone_format', 'intl'),
         success_contains: s('success_contains'), id_path: s('id_path'), id_field: s('id_field'), status_field: s('status_field'),
         base_url: s('base_url'), username: s('username'), password: '', sim_number: s('sim_number'), signing_key: '',
+        quiet_from: s('quiet_from'), quiet_to: s('quiet_to'),
     });
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -118,7 +119,16 @@ function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | nul
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Name" htmlFor="pv_n" error={err.name} required><Input id="pv_n" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
                         <FormField label="Price per SMS (Rs)" htmlFor="pv_c" error={err.cost_per_sms} hint="For cost estimates only"><Input id="pv_c" type="number" step="0.01" min={0} value={form.data.cost_per_sms} onChange={(e) => form.setData('cost_per_sms', e.target.value)} /></FormField>
-                        {driver === 'taleem_phone' ? null : driver === 'http' ? <>
+                        {driver === 'taleem_phone' ? (
+                            <div className="space-y-1.5">
+                                <p className="text-sm font-medium">Do not send at night (optional)</p>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <FormField label="From" htmlFor="pv_qf" error={err.quiet_from}><Input id="pv_qf" type="time" value={form.data.quiet_from} onChange={(e) => form.setData('quiet_from', e.target.value)} /></FormField>
+                                    <FormField label="Until" htmlFor="pv_qt" error={err.quiet_to}><Input id="pv_qt" type="time" value={form.data.quiet_to} onChange={(e) => form.setData('quiet_to', e.target.value)} /></FormField>
+                                </div>
+                                <p className="text-xs text-muted-foreground">For example 21:00 until 07:00 (Pakistan time). SMS made in these hours wait and go out when sending hours start. Leave empty to send any time.</p>
+                            </div>
+                        ) : driver === 'http' ? <>
                             <FormField label="API URL" htmlFor="pv_u" error={err.url} required className="sm:col-span-2"><Input id="pv_u" value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} placeholder="https://api.yourprovider.pk/sendsms" /></FormField>
                             <FormField label="Method" htmlFor="pv_m"><NativeSelect id="pv_m" value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}><option>GET</option><option>POST</option></NativeSelect></FormField>
                             {form.data.method === 'POST' ? <FormField label="POST body" htmlFor="pv_bf"><NativeSelect id="pv_bf" value={form.data.body_format} onChange={(e) => form.setData('body_format', e.target.value)}><option value="form">Form fields</option><option value="json">JSON</option></NativeSelect></FormField> : <div />}
@@ -170,7 +180,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <h2 className="flex items-center gap-2 font-semibold">{p.name} {p.is_active ? <StatusBadge status="active" label="In use" /> : <StatusBadge status="inactive" label="Not in use" />}</h2>
-                                <p className="text-small text-muted-foreground">{p.driver_label}{p.cost_per_sms ? ` · Rs ${p.cost_per_sms} per SMS` : ''}{p.driver === 'http' && p.config.url ? ` · ${String(p.config.url).replace(/^https?:\/\//, '').split('/')[0]}` : ''}{p.driver === 'android_gateway' ? ` · ${p.config.base_url || 'Cloud server'}` : ''}</p>
+                                <p className="text-small text-muted-foreground">{p.driver_label}{p.cost_per_sms ? ` · Rs ${p.cost_per_sms} per SMS` : ''}{p.driver === 'http' && p.config.url ? ` · ${String(p.config.url).replace(/^https?:\/\//, '').split('/')[0]}` : ''}{p.driver === 'android_gateway' ? ` · ${p.config.base_url || 'Cloud server'}` : ''}{p.driver === 'taleem_phone' && p.config.quiet_from && p.config.quiet_to ? ` · no SMS ${p.config.quiet_from}–${p.config.quiet_to}` : ''}</p>
                                 {p.last_test_result && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5" /> {p.last_test_result} ({formatDate(p.last_tested_at, true)})</p>}
                             </div>
                             <div className="flex flex-wrap gap-1.5">
