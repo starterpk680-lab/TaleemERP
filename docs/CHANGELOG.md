@@ -10,6 +10,9 @@
 - **Setting:** Marketing → Settings → "See who opened and clicked" (on by default). Off sends plain text only, as before.
 - **Limits, honestly:** opens are approximate. Outlook and some apps block images (missed opens); Apple Mail loads images automatically (opens that may not be real). Clicks and replies are the reliable signals.
 - Tests: 5 new (21 in `MarketingTest`).
+## Security updates for Symfony and Guzzle (19 Dec 2026)
+
+- `composer audit` listed known security problems in `symfony/http-foundation`, `http-kernel`, `error-handler`, `routing`, `mime`, `mailer` and `guzzlehttp/guzzle`. Updated to the fixed patch releases (Symfony 7.4.27, Guzzle 8.8.1) within the same major versions; only `composer.lock` changed. `composer audit` now reports none. Full test suite passes.
 
 ## Marketing: email schools from Super Admin (19 Dec 2026)
 
