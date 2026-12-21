@@ -1,5 +1,15 @@
 # Changelog
 
+## SMS phone: honest test results and wake-up status (21 Dec 2026)
+
+Seen on a TECNO CN5 (Android 16) after 3 days unused: the test SMS arrived at once, but the website said "Test failed: no phone is connected" and "Not seen", and "Test wake-up" stayed on "Connecting to the school…".
+
+- **Test SMS:** the wake-up now goes during the request (`SmsPhoneWaker::wake(now, force)`, which skips the 20-second gap for a test). If the SMS travelled inside the wake-up (Google accepted it), the result says "Test SMS sent to <phone> inside the wake-up…" instead of "failed". `SendResult` gained an optional `note`. Outside sending hours it says when the SMS will go.
+- **Reports count as contact:** `/api/v1/gateway/report` updates `last_seen_at`, so a phone that only sends from wake-ups is not "Not seen".
+- **Status:** `SmsPhone::reachable()` covers any phone with a push token, in any mode ("always on" phones get stopped by Android too), that was seen in the last 7 days and while wake-ups are set up. Before it was "battery saver" mode seen in the last 20 minutes. These phones show "Asleep · wakes for SMS". The unused `wakesOnPush()` is removed.
+- **Test wake-up page:** waits 60 s by the clock, not by tries, so it always finishes, even after the browser tab was in the background. It shows elapsed seconds, and the final message explains blocked background internet.
+- **Phone app** (taleem-mob PR #37): every wake-up gets a final answer, including one that arrives while the app is already running, and it reaches the website within seconds.
+
 ## Marketing: personal email style for Gmail's main inbox (19 Dec 2026)
 
 - Emails were landing in Gmail's **Promotions** tab. Bulk-mail signals were removed from the default style:

@@ -2,6 +2,7 @@
 
 namespace App\Models\Communication;
 
+use App\Core\Push\PushService;
 use App\Core\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,19 +32,16 @@ class SmsPhone extends Model
         return $this->last_seen_at !== null && $this->last_seen_at->gt(now()->subMinutes(3));
     }
 
-    /** Sleeps to save battery and is woken by a push when SMS is queued. */
-    public function wakesOnPush(): bool
-    {
-        return $this->wake_mode === 'push' && filled($this->push_token);
-    }
-
     /**
-     * Can be reached: awake now, or asleep but it checked in during the last 20 minutes
-     * (the app checks in every 15 minutes while asleep) and can be woken by a push.
+     * Can be reached: awake now, or it can be woken by a push and was seen in the last 7 days.
+     * The wake-up carries the SMS themselves, so it sends even when Android stopped the app or
+     * blocks its internet, and in "always on" mode too (the phone may have stopped the app).
+     * A phone not seen for a week may be off or the app removed, so it is not counted.
      */
     public function reachable(): bool
     {
-        return $this->online() || ($this->wakesOnPush() && $this->last_seen_at !== null && $this->last_seen_at->gt(now()->subMinutes(20)));
+        return $this->online() || (filled($this->push_token) && app(PushService::class)->configured()
+            && $this->last_seen_at !== null && $this->last_seen_at->gt(now()->subDays(7)));
     }
 
     /** Asleep to save battery, but reachable. */

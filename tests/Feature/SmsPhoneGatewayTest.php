@@ -426,6 +426,56 @@ class SmsPhoneGatewayTest extends TestCase
         @unlink($credentials);
     }
 
+    public function test_a_test_sms_reports_success_when_it_travels_inside_the_wake_up_even_after_days_unseen(): void
+    {
+        $token = $this->pairPhone();
+        $provider = $this->inTenant(fn () => MessageProvider::query()->where('driver', 'taleem_phone')->firstOrFail());
+        $credentials = tempnam(sys_get_temp_dir(), 'fcm');
+        file_put_contents($credentials, '{}');
+        config(['services.fcm.project_id' => 'taleem-test', 'services.fcm.credentials' => $credentials]);
+        Cache::put('fcm:access-token', 'test-access', 60);
+        $pushes = [];
+        Http::swap(new Factory);
+        Http::fake([
+            'fcm.googleapis.com/*' => function ($request) use (&$pushes) {
+                $pushes[] = $request['message'];
+
+                return Http::response(['name' => 'projects/taleem-test/messages/1']);
+            },
+            '*' => Http::response('', 500),
+        ]);
+        // "Always on" chosen in the app, but Android stopped it three days ago.
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['push_token' => 'tok-1', 'wake_mode' => 'always', 'push_key' => base64_encode(random_bytes(32))])->assertOk();
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subDays(3)]));
+        $phone = $this->inTenant(fn () => SmsPhone::query()->firstOrFail());
+        $this->assertFalse($phone->online());
+        $this->assertTrue($phone->sleeping(), 'can still be woken: shown as asleep, not "Not seen"');
+
+        $this->actingAs($this->owner)->from($this->url('communication/sms-settings'))
+            ->post($this->url("communication/providers/{$provider->id}/test"), ['phone' => '03114078225'])->assertRedirect();
+        $this->assertStringStartsWith('Test SMS sent to', $provider->fresh()->last_test_result);
+        $this->assertSame('sms_jobs', $pushes[0]['data']['type'], 'the SMS went inside the wake-up');
+        $m = $this->inTenant(fn () => Message::query()->where('provider_id', $provider->id)->latest('id')->firstOrFail());
+        $this->assertSame(['sending', $phone->id], [$m->status, $m->sms_phone_id]);
+
+        // A second test straight after a wake-up (within 20 s) still goes at once.
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()]));
+        $pushes = [];
+        $this->post($this->url("communication/providers/{$provider->id}/test"), ['phone' => '03114078225'])->assertRedirect();
+        $this->assertCount(1, $pushes);
+        $this->assertStringStartsWith('Test SMS sent to', $provider->fresh()->last_test_result);
+
+        // The phone's report counts as contact: it is seen again.
+        $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $m->id, 'status' => 'sent']]])->assertOk();
+        $this->assertTrue($this->inTenant(fn () => SmsPhone::query()->firstOrFail())->online());
+        $this->assertSame('sent', $m->fresh()->status);
+
+        // Not seen for over a week: maybe off or the app removed, so not counted as reachable.
+        $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subDays(8)]));
+        $this->assertFalse($this->inTenant(fn () => SmsPhone::query()->firstOrFail())->reachable());
+        @unlink($credentials);
+    }
+
     public function test_long_batches_only_put_what_fits_into_one_wake_up(): void
     {
         $token = $this->pairPhone();

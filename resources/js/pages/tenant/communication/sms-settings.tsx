@@ -27,22 +27,33 @@ type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl:
 /** The school's own phone: status, SIM choice, daily limit, pause and remove. */
 function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: boolean }) {
     const confirm = useConfirm();
-    // Wake-up test: send a wake-up, then watch for the phone to check in (up to 60 s).
+    // Wake-up test: send a wake-up, then watch for the phone to check in, for 60 s by the clock.
+    // Counting by the clock (not by tries) means it always finishes, even if this browser tab was
+    // in the background for a while (phones pause background tabs).
     const [test, setTest] = useState<{ state: 'waiting' | 'ok' | 'none' | 'error'; text: string } | null>(null);
     const wakeTest = async () => {
         setTest({ state: 'waiting', text: 'Wake-up sent. Waiting for the phone to answer…' });
         try {
             const { sent_at } = await sendJson<{ sent_at: string }>(`${base}/${ph.id}/wake-test`, 'POST', {});
             const start = Date.parse(sent_at);
-            for (let i = 0; i < 20; i++) {
+            const began = Date.now();
+            const until = began + 60_000;
+            for (;;) {
                 await new Promise((r) => setTimeout(r, 3000));
-                const r = await getJson<{ last_seen_at: string | null }>(`${base}/${ph.id}/seen`);
+                const r = await getJson<{ last_seen_at: string | null; last_wake?: string | null }>(`${base}/${ph.id}/seen`);
                 if (r.last_seen_at && Date.parse(r.last_seen_at) >= start - 1000) {
                     setTest({ state: 'ok', text: `The phone woke up and answered in ${Math.max(1, Math.round((Date.parse(r.last_seen_at) - start) / 1000))} seconds. SMS will go out even while it sleeps.` });
                     return;
                 }
+                if (Date.now() >= until) {
+                    setTest({
+                        state: 'none',
+                        text: 'No answer in 60 seconds. If a test SMS still arrives, wake-ups work but the phone blocks the app\'s internet in the background, so it cannot report back: on the phone open TaleemERP SMS → Keep this phone ready → Background internet → Allow. Otherwise do every step under “Keep this phone ready”, then test again.',
+                    });
+                    return;
+                }
+                setTest({ state: 'waiting', text: `Wake-up sent. Waiting for the phone to answer… ${Math.round((Date.now() - began) / 1000)} s` });
             }
-            setTest({ state: 'none', text: 'No answer in 60 seconds. The phone\'s battery saver is blocking the app. On the phone, open TaleemERP SMS and do every step under “Keep this phone ready”, then test again.' });
         } catch (e) {
             setTest({ state: 'error', text: (e as HttpError).message });
         }
