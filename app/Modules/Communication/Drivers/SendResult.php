@@ -9,11 +9,13 @@ final class SendResult
         public ?string $providerMessageId = null,
         public ?string $error = null,
         public bool $retryable = false,
+        /** Plain words for the person who pressed "Test" (instead of the generic "accepted"). */
+        public ?string $note = null,
     ) {}
 
-    public static function ok(?string $id = null): self
+    public static function ok(?string $id = null, ?string $note = null): self
     {
-        return new self(true, $id);
+        return new self(true, $id, null, false, $note);
     }
 
     public static function fail(string $error, bool $retryable = false): self

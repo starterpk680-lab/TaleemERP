@@ -140,6 +140,8 @@ class GatewayController extends Controller
     public function report(Request $request): JsonResponse
     {
         $phone = $this->phone($request);
+        // A report is contact too: a phone that only sends SMS from wake-ups (and never collects) is not "Not seen".
+        $phone->forceFill(['last_seen_at' => now()])->save();
         $data = $request->validate([
             'results' => ['required', 'array', 'max:100'],
             'results.*.id' => ['required', 'integer'],

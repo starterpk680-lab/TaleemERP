@@ -22,7 +22,18 @@ class TaleemPhoneDriver implements MessageDriver
         $m = new Message(['to' => $to, 'body' => $body]);
         $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => 1, 'status' => 'queued'])->save();
 
-        app(SmsPhoneWaker::class)->wake($this->provider->id);
+        if ($at = $this->provider->quietUntil()) {
+            return SendResult::ok('queued-'.$m->id, 'Test SMS queued. It is outside the school\'s sending hours, so the phone sends it at '.$at->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->format('g:i A').'.');
+        }
+        // A test: the wake-up goes now (not after the page loads), so we can tell whether the SMS
+        // travelled inside it. That works even when the phone has not checked in for days.
+        app(SmsPhoneWaker::class)->wake($this->provider->id, now: true, force: true);
+        $m->refresh();
+        if ($m->status === 'sending' && $m->sms_phone_id) {
+            $name = SmsPhone::query()->whereKey($m->sms_phone_id)->value('name');
+
+            return SendResult::ok('pushed-'.$m->id, 'Test SMS sent to '.($name ?: 'the phone').' inside the wake-up (Google accepted it). The phone sends it from its SIM within seconds; check the phone you sent it to. Its report shows here once the phone has internet.');
+        }
 
         return $this->onlinePhones() ? SendResult::ok('queued-'.$m->id) : SendResult::fail('Queued, but no phone is connected right now. It is sent as soon as the phone checks in. Open the TaleemERP SMS app and check it says "Ready"; if it stops when the screen is off, follow "Keep sending with the screen off" in the app.', true);
     }

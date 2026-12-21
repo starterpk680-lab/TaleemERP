@@ -29,17 +29,21 @@ class SmsPhoneWaker
         return $this->push->configured();
     }
 
-    /** Schedules a wake-up for the provider's sleeping phones; returns how many will be woken. */
-    public function wake(int $providerId, bool $now = false): int
+    /**
+     * Schedules a wake-up for the provider's sleeping phones; returns how many will be woken.
+     * [now]: send it during this request instead of after the response. [force]: a test asked for
+     * it, so the 20-second gap between wake-ups is skipped (a test right after "Test wake-up").
+     */
+    public function wake(int $providerId, bool $now = false, bool $force = false): int
     {
-        if (! $this->available() || isset($this->scheduled[$providerId])) {
+        if (! $this->available() || (! $force && isset($this->scheduled[$providerId]))) {
             return 0;
         }
         if (MessageProvider::query()->find($providerId)?->quietUntil()) {
             return 0; // outside sending hours: the minute sweep wakes the phone when they start
         }
         $phones = SmsPhone::query()->where('provider_id', $providerId)->where('paused', false)->whereNotNull('push_token')
-            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(20)))->get();
+            ->when(! $force, fn ($q) => $q->where(fn ($w) => $w->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(20))))->get();
         if ($phones->isEmpty()) {
             return 0;
         }

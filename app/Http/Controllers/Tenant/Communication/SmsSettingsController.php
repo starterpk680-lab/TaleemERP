@@ -100,7 +100,7 @@ class SmsSettingsController extends Controller
                 return back()->withErrors(['phone' => 'Enter a valid Pakistani mobile number.']);
             }
             $r = $driver->send($to, 'Test message from '.$this->tenant->require()->name.' (TaleemERP).');
-            $result = $r->ok ? 'Test SMS accepted by the gateway'.($r->providerMessageId ? " (id {$r->providerMessageId})" : '').'. Check the phone.' : 'Test failed: '.$r->error;
+            $result = $r->ok ? ($r->note ?? 'Test SMS accepted by the gateway'.($r->providerMessageId ? " (id {$r->providerMessageId})" : '').'. Check the phone.') : 'Test failed: '.$r->error;
         } else {
             $result = $driver->test();
         }
@@ -197,7 +197,7 @@ class SmsSettingsController extends Controller
     /** When the phone last checked in (the page polls this after a wake-up test). */
     public function phoneSeen(SmsPhone $phone): JsonResponse
     {
-        return response()->json(['last_seen_at' => $phone->last_seen_at?->toIso8601String(), 'now' => now()->toIso8601String()]);
+        return response()->json(['last_seen_at' => $phone->last_seen_at?->toIso8601String(), 'last_wake' => $phone->device['last_wake'] ?? null, 'now' => now()->toIso8601String()]);
     }
 
     public function removePhone(SmsPhone $phone): RedirectResponse
