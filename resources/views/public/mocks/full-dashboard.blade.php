@@ -5,7 +5,7 @@
         ->map(fn ($p) => ['month' => $p[0], 'collected' => $p[1], 'pending' => $p[2]])->values();
     $attendance = [['name' => 'Present', 'value' => 452], ['name' => 'Absent', 'value' => 21], ['name' => 'Leave', 'value' => 13]];
 @endphp
-<x-public.browser-frame label="taleemerp.store/app/al-noor/reports">
+<x-public.browser-frame label="taleemerp.net/app/al-noor/reports">
     <div class="space-y-3 bg-background p-3 sm:space-y-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div><p class="font-heading text-base font-semibold sm:text-lg">Institution overview</p><p class="text-xs text-muted-foreground">Session 2026–27 · Main Campus</p></div>

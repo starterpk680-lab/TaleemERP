@@ -18,6 +18,7 @@ use App\Notifications\ContactMessageReceived;
 use Database\Seeders\PlansSeeder;
 use Database\Seeders\WebsiteSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -41,8 +42,8 @@ class WebsiteCmsTest extends TestCase
 
     public function test_all_required_public_pages_render(): void
     {
-        $pages = ['/' => 'Everything your school needs.', '/features' => 'Every module', '/solutions' => 'One system', '/for-schools' => 'School management',
-            '/for-academies' => 'subject-based', '/how-it-works' => 'From registration', '/pricing' => 'Request a quote', '/about' => 'Why we built TaleemERP',
+        $pages = ['/' => 'The simple school management system', '/features' => 'School management features', '/solutions' => 'One system', '/for-schools' => 'School management',
+            '/for-academies' => 'Academy and tuition centre software', '/how-it-works' => 'From registration', '/pricing' => 'Request a quote', '/about' => 'Why we built TaleemERP',
             '/contact' => 'Send us a message', '/faq' => 'Frequently asked questions', '/privacy' => 'Privacy Policy', '/terms' => 'Terms and Conditions'];
 
         foreach ($pages as $url => $text) {
@@ -56,7 +57,7 @@ class WebsiteCmsTest extends TestCase
 
     public function test_pages_have_seo_meta_sitemap_and_robots(): void
     {
-        $this->get('/pricing')->assertSee('<title>Plans &amp; Request a Quote · TaleemERP</title>', false)
+        $this->get('/pricing')->assertSee('<title>School Management Software Plans &amp; Quote | TaleemERP</title>', false)
             ->assertSee('<meta name="description"', false)->assertSee('og:title', false)->assertSee('rel="canonical"', false);
 
         $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
@@ -138,6 +139,51 @@ class WebsiteCmsTest extends TestCase
 
         // The home page's contact section does not jump.
         $this->assertStringNotContainsString('data-focus-on-phone', $this->get('/')->getContent());
+    }
+
+    public function test_search_wording_update_only_changes_text_nobody_edited(): void
+    {
+        $migration = require database_path('migrations/2027_01_12_000001_seo_keyword_wording.php');
+        $home = CmsPage::query()->where('slug', 'home')->firstOrFail();
+        $about = CmsPage::query()->where('slug', 'about')->firstOrFail();
+        $hero = $home->sections()->where('type', 'hero')->firstOrFail();
+        // As the live site was before: the first wording on home, and an owner's own title on About.
+        $home->forceFill(['meta_title' => 'TaleemERP · School & Academy Management Software for Pakistan'])->save();
+        $about->forceFill(['meta_title' => 'Our story · Noor Software'])->save();
+        $hero->forceFill(['content' => [...$hero->content, 'title' => 'Everything your school needs.', 'highlight' => 'My own words']])->save();
+        DB::table('cms_faqs')->where('question', 'Can parents get an SMS when their child is absent?')->delete();
+        $faqs = DB::table('cms_faqs')->count();
+
+        $migration->up();
+
+        $this->assertSame('School Management System in Pakistan | TaleemERP', $home->fresh()->meta_title);
+        $this->assertSame('Our story · Noor Software', $about->fresh()->meta_title, 'an edited title is kept');
+        $this->assertSame('The simple school management system', $hero->fresh()->content['title']);
+        $this->assertSame('My own words', $hero->fresh()->content['highlight'], 'an edited heading is kept');
+        $this->assertSame($faqs + 1, DB::table('cms_faqs')->count(), 'the missing FAQ is added once, the others are not doubled');
+        $migration->up();
+        $this->assertSame($faqs + 1, DB::table('cms_faqs')->count());
+
+        // The pages show it: title, description, H1 and the new FAQ on the home page.
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('<title>School Management System in Pakistan | TaleemERP</title>', $html);
+        $this->assertStringContainsString('fee vouchers and defaulter lists', $html);
+        $this->assertStringContainsString('Can parents get an SMS when their child is absent?', $html);
+
+        $migration->down();
+        $this->assertSame('TaleemERP · School & Academy Management Software for Pakistan', $home->fresh()->meta_title);
+        $this->assertSame('Everything your school needs.', $hero->fresh()->content['title']);
+
+        // The sample screens' address bar shows this site's own address, never the old domain.
+        config(['app.url' => 'https://taleemerp.net']);
+        $html = $this->get('/')->getContent();
+        $this->assertStringNotContainsString('taleemerp.store', $html);
+        $this->assertStringContainsString('taleemerp.net/app/al-noor/dashboard', $html);
+
+        // A brand-new installation (no FAQs yet) gets nothing from this update: the starter content adds them all.
+        DB::table('cms_faqs')->delete();
+        $migration->up();
+        $this->assertSame(0, DB::table('cms_faqs')->count());
     }
 
     // ── Content safety ────────────────────────────────────────────────

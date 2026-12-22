@@ -9,7 +9,7 @@
     $week = [['Mon', 94], ['Tue', 91], ['Wed', 95], ['Thu', 89], ['Fri', 92], ['Sat', 93]];
     $admissions = [['Ayesha Noor', 'Class 3 · A', 'AN'], ['Hamza Iqbal', 'Class 7 · B', 'HI'], ['Zara Ahmed', 'Prep · A', 'ZA']];
 @endphp
-<x-public.browser-frame label="taleemerp.store/app/al-noor/dashboard" class="text-left">
+<x-public.browser-frame label="taleemerp.net/app/al-noor/dashboard" class="text-left">
     <div class="grid grid-cols-[3.25rem_1fr] sm:grid-cols-[11rem_1fr]">
         <aside class="hidden min-h-full flex-col gap-1 bg-sidebar p-2.5 text-sidebar-foreground sm:flex" aria-hidden="true">
             <div class="mb-2 flex items-center gap-2 px-1.5 py-1"><img src="/favicon.svg" class="size-6" alt=""><span class="text-xs font-semibold text-white">Al-Noor School</span></div>

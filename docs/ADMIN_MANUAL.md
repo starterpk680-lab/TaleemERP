@@ -77,6 +77,10 @@ Never add made-up reviews, numbers or awards.
 
 Each school connects its **own** SMS gateway in its Settings → Communication (HTTP SMS provider, or an Android phone gateway). TaleemERP never sends SMS on a school's behalf without a configured gateway; if none is set, the school sees a clear "not configured" message. SMS limits per plan are enforced.
 
+### Search (Google) wording
+
+Page titles and descriptions (Super Admin → Website → Pages → SEO) lead with what schools search for: "school management system in Pakistan", fee vouchers, attendance SMS, result cards, academies and tuition centres. When you edit them, keep the main words first, titles under about 60 characters and descriptions under about 160, and describe only what the system really does. `/login` and `/download` are intentionally not indexed; Search Console lists them under "Excluded by 'noindex' tag", which is fine.
+
 ### Marketing emails to schools (Super Admin → Marketing)
 
 Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep talking to the ones who reply, all inside Super Admin.

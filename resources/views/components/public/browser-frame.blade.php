@@ -1,4 +1,9 @@
-@props(['label' => 'taleemerp.store', 'sample' => true])
+@props(['label' => null, 'sample' => true])
+@php
+    // Shown in the fake address bar: always this site's own address (never an old domain).
+    $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'taleemerp.net';
+    $label = $label === null ? $host : preg_replace('#^[a-z0-9-]+(\.[a-z0-9-]+)+(?=/|$)#i', $host, $label);
+@endphp
 <div {{ $attributes->class(['mk-frame relative overflow-hidden rounded-2xl border bg-card shadow-2xl shadow-slate-900/10 dark:shadow-black/40']) }}>
     <div class="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
         <span class="flex gap-1.5" aria-hidden="true">
