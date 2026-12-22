@@ -100,16 +100,44 @@ class WebsiteCmsTest extends TestCase
     {
         $admin = $this->superAdmin();
 
-        $this->from('/contact')->post('/contact', ['_form' => 'contact', 'name' => 'Sana', 'message' => 'Too short'])->assertSessionHasErrors(['phone', 'message']);
+        // Name, school and mobile are needed; email and message are not. Errors go back to the form itself.
+        $this->from('/contact')->post('/contact', ['_form' => 'contact', 'name' => 'Sana', 'email' => 'sana@school.test', 'message' => 'Hi'])
+            ->assertRedirect('/contact#contact-form')->assertSessionHasErrors(['institution', 'phone'])->assertSessionDoesntHaveErrors(['message', 'email']);
+        $this->from('/contact')->post('/contact', ['_form' => 'contact', 'name' => 'Sana', 'institution' => 'Bright School', 'phone' => '12345'])->assertSessionHasErrors(['phone']);
 
         $this->from('/contact')->post('/contact', ['name' => 'Sana', 'phone' => '+92 333 1234567', 'institution' => 'Bright School', 'message' => 'Please call me about TaleemERP for our school.'])
-            ->assertRedirect()->assertSessionHas('contact_sent');
+            ->assertRedirect('/contact#contact-form')->assertSessionHas('contact_sent');
         $this->assertDatabaseHas('contact_messages', ['name' => 'Sana', 'phone' => '+923331234567', 'status' => 'new']);
         Notification::assertSentTo($admin, ContactMessageReceived::class);
 
+        // Only name, school and mobile: saved, with an empty message.
+        $this->from('/contact')->post('/contact', ['name' => 'Bilal', 'institution' => 'Iqra Academy', 'phone' => '0300 7654321'])->assertSessionHas('contact_sent');
+        $this->assertDatabaseHas('contact_messages', ['name' => 'Bilal', 'institution' => 'Iqra Academy', 'message' => '']);
+
         // Honeypot: silently ignored
         $this->post('/contact', ['name' => 'Bot', 'email' => 'b@b.test', 'message' => 'Buy cheap things now!!', 'website' => 'spam.example']);
-        $this->assertSame(1, ContactMessage::query()->count());
+        $this->assertSame(2, ContactMessage::query()->count());
+    }
+
+    public function test_contact_page_marks_required_fields_and_opens_at_the_form_on_phones(): void
+    {
+        $html = $this->get('/contact')->assertOk()->getContent();
+        $this->assertStringContainsString('id="contact-form"', $html);
+        $this->assertStringContainsString('data-focus-on-phone', $html, 'the Contact page tells phones to open at the form');
+        foreach (['name', 'institution', 'phone'] as $field) {
+            $this->assertMatchesRegularExpression('/name="'.$field.'"[^>]*required/', $html);
+        }
+        $this->assertDoesNotMatchRegularExpression('/name="email"[^>]*required/', $html);
+        $this->assertStringContainsString('Message (optional)', $html);
+
+        // With errors, the fields to fix are marked for the browser (and the cursor goes to the first).
+        $this->from('/contact')->post('/contact', ['_form' => 'contact', 'name' => 'Sana']);
+        $html = $this->get('/contact')->getContent();
+        $this->assertMatchesRegularExpression('/name="institution"[^>]*aria-invalid="true"/', $html);
+        $this->assertStringContainsString('Please write the name of your school or institution.', $html);
+
+        // The home page's contact section does not jump.
+        $this->assertStringNotContainsString('data-focus-on-phone', $this->get('/')->getContent());
     }
 
     // ── Content safety ────────────────────────────────────────────────

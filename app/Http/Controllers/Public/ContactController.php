@@ -11,6 +11,7 @@ use App\Rules\PakistaniMobile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Validator;
 use Throwable;
 
 class ContactController extends Controller
@@ -22,20 +23,29 @@ class ContactController extends Controller
             return back()->with('contact_sent', true);
         }
 
-        $data = $request->validate([
+        // Name, school and mobile are needed (we call back); email and message are optional.
+        // A Pakistani mobile number also stops most foreign spam bots.
+        $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['nullable', 'required_without:email', 'string', 'max:30', new PakistaniMobile],
-            'email' => ['nullable', 'required_without:phone', 'email', 'max:150'],
-            'institution' => ['nullable', 'string', 'max:150'],
+            'institution' => ['required', 'string', 'max:150'],
+            'phone' => ['required', 'string', 'max:30', new PakistaniMobile],
+            'email' => ['nullable', 'email', 'max:150'],
             'subject' => ['nullable', 'string', 'max:150'],
-            'message' => ['required', 'string', 'min:10', 'max:3000'],
+            'message' => ['nullable', 'string', 'max:3000'],
         ], [
-            'phone.required_without' => 'Please give a mobile number or an email address so we can reply.',
-            'email.required_without' => 'Please give a mobile number or an email address so we can reply.',
+            'name.required' => 'Please write your name.',
+            'institution.required' => 'Please write the name of your school or institution.',
+            'phone.required' => 'Please give your mobile number so we can call you back.',
         ]);
+        if ($validator->fails()) {
+            // Back to the form itself (not the top of the page), so the errors are in view.
+            return redirect()->to(url()->previous().'#contact-form')->withErrors($validator)->withInput();
+        }
+        $data = $validator->validated();
 
         $message = ContactMessage::query()->create([
             ...$data,
+            'message' => trim((string) ($data['message'] ?? '')),
             'phone' => PhoneNumber::normalize($data['phone'] ?? null),
             'email' => isset($data['email']) ? strtolower($data['email']) : null,
             'ip_address' => $request->ip(),
@@ -48,6 +58,6 @@ class ContactController extends Controller
             report($e);
         }
 
-        return redirect()->to(url()->previous().'#contact')->with('contact_sent', true);
+        return redirect()->to(url()->previous().'#contact-form')->with('contact_sent', true);
     }
 }

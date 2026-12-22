@@ -184,8 +184,26 @@ if (quote) {
     if (quote.hasAttribute('data-open-on-load')) openQuote();
 }
 
-/* ---------- Contact form: scroll to it after sending / on errors ---------- */
-if (location.hash === '#contact') document.getElementById('contact')?.scrollIntoView();
+/* ---------- Contact form: bring it into view ---------- */
+// After sending (thank-you box) or with errors (cursor in the first field to fix), and on phones
+// when the Contact page opens, so the form is seen without scrolling past the page header.
+{
+    const box = document.getElementById('contact-form');
+    if (box) {
+        const invalid = box.querySelector<HTMLElement>('[aria-invalid="true"]');
+        const onPhone = window.matchMedia('(max-width: 1023px)').matches;
+        const asked = location.hash === '#contact' || location.hash === '#contact-form';
+        if (invalid || box.querySelector('[data-contact-sent]') || asked || (onPhone && !location.hash && box.hasAttribute('data-focus-on-phone'))) {
+            box.scrollIntoView({ block: 'start' });
+            if (invalid) {
+                // After the browser's own jump to #contact-form (on load), which would take the cursor away again.
+                const place = () => setTimeout(() => invalid.focus({ preventScroll: true }), 60);
+                if (document.readyState === 'complete') place();
+                else window.addEventListener('load', place, { once: true });
+            }
+        }
+    }
+}
 
 /* ---------- Lazy islands: charts + wordmark (React, loaded on demand) ---------- */
 const lazyMount = (selector: string, load: () => Promise<unknown>) => {
