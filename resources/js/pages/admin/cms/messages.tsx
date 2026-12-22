@@ -51,7 +51,7 @@ export default function Messages({ items, filters, statuses, newCount }: { items
                                             <span className={m.status === 'new' ? 'font-semibold' : 'font-medium'}>{m.name}</span>
                                             {m.institution && <span className="text-small text-muted-foreground">· {m.institution}</span>}
                                         </span>
-                                        <span className="mt-0.5 line-clamp-2 block text-small text-muted-foreground">{m.message}</span>
+                                        <span className="mt-0.5 line-clamp-2 block text-small text-muted-foreground">{m.message || 'No message: please call back.'}</span>
                                     </span>
                                     <span className="flex shrink-0 flex-col items-end gap-1.5">
                                         <span className="text-[12px] text-muted-foreground">{timeAgo(m.created_at)}</span>
@@ -73,7 +73,7 @@ export default function Messages({ items, filters, statuses, newCount }: { items
                                 <DialogTitle>{open.name}{open.institution ? ` · ${open.institution}` : ''}</DialogTitle>
                                 <DialogDescription>{formatDate(open.created_at, true)}</DialogDescription>
                             </DialogHeader>
-                            <p className="max-h-64 overflow-y-auto rounded-lg bg-muted/60 p-4 whitespace-pre-line">{open.message}</p>
+                            <p className="max-h-64 overflow-y-auto rounded-lg bg-muted/60 p-4 whitespace-pre-line">{open.message || 'No message was written. They asked you to get in touch.'}</p>
                             <div className="flex flex-wrap gap-2">
                                 {open.phone && <Button asChild size="sm" variant="outline"><a href={`tel:${open.phone.replace(/[^0-9+]/g, '')}`}><Phone /> {open.phone}</a></Button>}
                                 {open.whatsapp && <Button asChild size="sm" variant="outline"><a href={`https://wa.me/${open.whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle /> WhatsApp</a></Button>}

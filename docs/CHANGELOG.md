@@ -1,5 +1,15 @@
 # Changelog
 
+## Contact form: right fields, opens at the form on phones, errors in view (22 Dec 2026)
+
+- **Required fields:** name, school / institution and mobile number (Pakistani format). Email and message are optional. An empty message is saved as blank and shown in the Inbox as "No message: please call back." Requiring a Pakistani mobile also stops most foreign spam bots, like the "To the …/fekal0911 Administrator" message.
+- **Phones:**
+  - On the Contact page the form is the first thing shown (`data-focus-on-phone`); the page header stays above it.
+  - In the contact section the order is heading, form, then call / WhatsApp / email (on large screens the form stays on the right).
+- **After Send:** the page returns to the form (`#contact-form`), not the top.
+  - With mistakes: a note at the top of the form, each field to fix marked (`aria-invalid`) with its own message, and the cursor in the first one (placed after the browser's own jump on load).
+  - When sent: the "Message sent" box is in view.
+- Tests: required/optional fields, redirect to the form, error marking, phone focus only on the Contact page. Checked on a 390 px phone screen and on desktop.
 ## SMS phone: messages from the site go out at once (21 Dec 2026)
 
 Wake-ups worked, but SMS sent from the site went out "after a while" (often 1–3 minutes). Causes and fixes:
