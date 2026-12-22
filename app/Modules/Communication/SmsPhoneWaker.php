@@ -19,6 +19,12 @@ use function Illuminate\Support\defer;
  */
 class SmsPhoneWaker
 {
+    /** Shortest time between two wake-ups of one phone (not for tests). */
+    public const GAP_SECONDS = 5;
+
+    /** SMS still waiting this long are stuck: the minute sweep wakes the phone even if it was seen just now. */
+    public const STUCK_SECONDS = 40;
+
     /** Providers already scheduled for a wake-up in this request. */
     private array $scheduled = [];
 
@@ -32,7 +38,9 @@ class SmsPhoneWaker
     /**
      * Schedules a wake-up for the provider's sleeping phones; returns how many will be woken.
      * [now]: send it during this request instead of after the response. [force]: a test asked for
-     * it, so the 20-second gap between wake-ups is skipped (a test right after "Test wake-up").
+     * it, so the short gap between wake-ups is skipped (a test right after "Test wake-up").
+     * The gap is only a few seconds: each wake-up carries the SMS waiting at that moment, so a
+     * message saved a moment after the last wake-up needs its own (or it would wait for the sweep).
      */
     public function wake(int $providerId, bool $now = false, bool $force = false): int
     {
@@ -43,7 +51,7 @@ class SmsPhoneWaker
             return 0; // outside sending hours: the minute sweep wakes the phone when they start
         }
         $phones = SmsPhone::query()->where('provider_id', $providerId)->where('paused', false)->whereNotNull('push_token')
-            ->when(! $force, fn ($q) => $q->where(fn ($w) => $w->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(20))))->get();
+            ->when(! $force, fn ($q) => $q->where(fn ($w) => $w->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(self::GAP_SECONDS))))->get();
         if ($phones->isEmpty()) {
             return 0;
         }
@@ -58,16 +66,23 @@ class SmsPhoneWaker
         return $phones->count();
     }
 
-    /** Every minute: wake phones that still have SMS waiting (a missed or unanswered wake-up is retried every 2 minutes). */
+    /**
+     * Every minute: wake phones that still have SMS waiting. A phone seen in the last minute is
+     * normally collecting by itself, so it is left alone, unless SMS have been waiting for
+     * STUCK_SECONDS (it went back to sleep, or Android blocks its internet). A wake-up that got
+     * no result is retried after a minute.
+     */
     public function sweep(): int
     {
         if (! $this->available()) {
             return 0;
         }
+        $waiting = fn ($q, ?int $olderThan = null) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued')
+            ->when($olderThan, fn ($w) => $w->where('messages.created_at', '<', now()->subSeconds($olderThan)));
         $ids = SmsPhone::query()->withoutGlobalScopes()->whereNotNull('push_token')->where('paused', false)
-            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinutes(2)))
-            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute()))
-            ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued'))
+            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinute()))
+            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute())->orWhereExists(fn ($w) => $waiting($w, self::STUCK_SECONDS)))
+            ->whereExists(fn ($q) => $waiting($q))
             ->get();
         $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
             ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();

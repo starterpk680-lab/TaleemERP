@@ -122,6 +122,11 @@ class MessagingService
             return $batch;
         });
         if ($channel === 'sms') {
+            if ($provider->driver === 'taleem_phone') {
+                // The school's own phone: wake it straight after this page (the wake-up carries the SMS),
+                // instead of waiting for the once-a-minute check. SendMessages skips these.
+                app(SmsPhoneWaker::class)->wake($provider->id);
+            }
             SendMessages::dispatch($this->tenant->id(), $batch->id);
         }
 
