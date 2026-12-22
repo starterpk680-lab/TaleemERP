@@ -292,6 +292,204 @@ class WebsiteSeeder extends Seeder
                     $this->cta('Bring your fee collection into one place.'),
                 ],
             ],
+            'coaching-centre-software' => [
+                'title' => 'Coaching Centres', 'meta_title' => 'Coaching Centre Management Software in Pakistan | TaleemERP',
+                'meta_description' => 'Coaching centre software for Pakistan: batches, weekly and monthly tests with positions, result SMS to parents, individual fees and attendance from a phone.',
+                'sections' => [
+                    [
+                        'page_header',
+                        [
+                            'eyebrow' => 'For coaching centres',
+                            'title' => 'Coaching centre management software, built around tests',
+                            'text' => 'Entry-test and board-exam preparation means frequent tests, students joining mid-session and fees that differ from student to student. TaleemERP keeps batches, test results, fees and attendance together, and keeps parents informed.',
+                            'primary' => ['label' => 'Get Started', 'url' => '/register'],
+                            'secondary' => ['label' => 'Request a Quote', 'url' => '/pricing'],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'Test series',
+                            'title' => 'Weekly and monthly tests, with results as soon as marks are in',
+                            'text' => 'Create a class test or a monthly test for a batch, and teachers enter marks on the website or in the Android app. TaleemERP works out totals, percentages, grades and positions, and every result stays on the student\'s record.',
+                            'points' => ['Class tests, monthly tests, term and final exams', 'Positions worked out automatically', 'Result SMS to parents when you publish', 'Question papers from your own question bank, with Urdu text'],
+                            'visual' => 'exams',
+                            'reverse' => false,
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'Fees',
+                            'title' => 'Every student on their own fee, even in the same batch',
+                            'text' => 'A student who takes two subjects and one who takes four can sit in the same batch. Give each student their own fee lines, for example one for each subject, with a discount where needed. Take partial payments, print receipts and see who still owes.',
+                            'points' => ['Fee vouchers and receipts', 'Monthly SMS fee reminders', 'Defaulter list for each batch'],
+                            'visual' => 'fees',
+                            'reverse' => true,
+                            'button' => ['label' => 'See fee management', 'url' => '/fee-management-software'],
+                        ],
+                    ],
+                    [
+                        'feature_grid',
+                        [
+                            'eyebrow' => 'Made for coaching centres',
+                            'title' => 'What a coaching centre runs on',
+                            'text' => 'Use only what you need. Everything shares the same student records.',
+                            'items' => [
+                                [
+                                    'icon' => 'layers',
+                                    'title' => 'Batches',
+                                    'text' => 'Set up each batch as a class or section with your own name, such as \'MDCAT Morning\' or \'Matric Physics\'. Attendance, tests and timetables follow the batch.',
+                                    'points' => ['Subjects and teachers for each batch', 'A timetable for each batch'],
+                                ],
+                                [
+                                    'icon' => 'calendar-check',
+                                    'title' => 'Attendance at the start of class',
+                                    'text' => 'Teachers mark their batch on the phone in under a minute, and parents can get an SMS when their child is absent.',
+                                    'points' => ['Saved even without signal', 'Monthly attendance register'],
+                                ],
+                                [
+                                    'icon' => 'users',
+                                    'title' => 'Teacher accounts',
+                                    'text' => 'Teachers see only their own batches for attendance and marks. Fees stay hidden unless you allow them.',
+                                    'points' => ['Homework and diary', 'Leave requests in the app'],
+                                ],
+                                [
+                                    'icon' => 'user-plus',
+                                    'title' => 'Admissions all year',
+                                    'text' => 'Students join at any time. Add one in a minute, from the phone or the website, or import a list from Excel.',
+                                    'points' => ['Records kept when a student leaves', 'Admission and roll numbers made for you'],
+                                ],
+                                [
+                                    'icon' => 'message-square',
+                                    'title' => 'SMS to parents',
+                                    'text' => 'Absence, result and fee messages go out by SMS, from your own phone\'s SIM or an SMS company.',
+                                    'points' => ['Automatic absence and fee SMS', 'Messages to one batch or everyone'],
+                                ],
+                                [
+                                    'icon' => 'smartphone',
+                                    'title' => 'An app for everyone',
+                                    'text' => 'Teachers, parents and students use the TaleemERP Android app. Students see their results, homework and timetable.',
+                                    'points' => ['Downloaded from TaleemERP', 'Updates itself'],
+                                ],
+                            ],
+                            'button' => ['label' => 'About the app', 'url' => '/school-app'],
+                        ],
+                    ],
+                    [
+                        'faq',
+                        [
+                            'eyebrow' => 'FAQ',
+                            'title' => 'Questions from coaching centres',
+                            'text' => '',
+                            'source' => 'all',
+                            'category' => 'Coaching',
+                            'show_contact' => true,
+                        ],
+                    ],
+                    $this->cta('Run your coaching centre from one place.'),
+                ],
+            ],
+            'school-app' => [
+                'title' => 'School App', 'meta_title' => 'School Management App for Teachers & Parents | TaleemERP',
+                'meta_description' => 'The TaleemERP Android app for schools in Pakistan: teachers mark attendance and marks, parents see fees, results and homework, with instant notifications.',
+                'sections' => [
+                    [
+                        'page_header',
+                        [
+                            'eyebrow' => 'Android app',
+                            'title' => 'The school management app for teachers, parents and students',
+                            'text' => 'One app for the whole school, connected to your TaleemERP account. Teachers work from their phone, parents follow their children, and the office can take fees and admissions on the go.',
+                            'primary' => ['label' => 'Download the app', 'url' => '/download'],
+                            'secondary' => ['label' => 'Get Started', 'url' => '/register'],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'For parents and students',
+                            'title' => 'Everything about their child, on their phone',
+                            'text' => 'Parents see attendance, fee vouchers and balances, results, homework, the diary, notices and the timetable. With more than one child at the school, they switch between children in one login. Students use the same app to see their work and hand in homework.',
+                            'points' => ['Fee balance and the next due date', 'Results with subject marks and position', 'Homework handed in with photos or files', 'Chat with teachers, if your school turns it on'],
+                            'visual' => 'parent-app',
+                            'reverse' => false,
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'For teachers',
+                            'title' => 'Attendance, marks and homework from the classroom',
+                            'text' => 'Teachers see their own classes, mark attendance in under a minute, enter test marks, write the diary and set homework. If the signal drops, what they save stays on the phone and is sent as soon as there is a connection.',
+                            'points' => ['Only their own classes', 'Check homework hand-ins and give feedback', 'Apply for leave', 'Notified when a parent writes'],
+                            'visual' => 'attendance',
+                            'reverse' => true,
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'feature_grid',
+                        [
+                            'eyebrow' => 'For the school office',
+                            'title' => 'The office in your pocket',
+                            'text' => 'Owners, principals and office staff see what their role allows, the same as on the website.',
+                            'items' => [
+                                [
+                                    'icon' => 'wallet',
+                                    'title' => 'Collect fees',
+                                    'text' => 'Find a student, take a payment and give a receipt, straight from the phone.',
+                                    'points' => ['Receipts and balances', 'Expenses too'],
+                                ],
+                                [
+                                    'icon' => 'user-plus',
+                                    'title' => 'New admissions',
+                                    'text' => 'Admit a student from the phone, with their class, parent details and a photo from the camera.',
+                                    'points' => ['Warns if the student is already admitted', 'Fee filled in from the class, and can be changed'],
+                                ],
+                                [
+                                    'icon' => 'calendar-check',
+                                    'title' => 'Staff attendance',
+                                    'text' => 'Mark teachers and staff present, absent or on leave, and approve leave requests.',
+                                    'points' => ['Late and half day too', 'Leave requests in one list'],
+                                ],
+                                [
+                                    'icon' => 'bell',
+                                    'title' => 'Instant notifications',
+                                    'text' => 'Homework, diary entries, results, notices and chat messages arrive as phone notifications within seconds.',
+                                    'points' => ['Send notices from the app', 'Only what each person should see'],
+                                ],
+                                [
+                                    'icon' => 'smartphone',
+                                    'title' => 'Download from TaleemERP',
+                                    'text' => 'The app comes straight from taleemerp.net, not the Play Store. When a new version is out, it tells you and updates itself.',
+                                    'points' => ['For Android phones', 'One app for every role'],
+                                ],
+                                [
+                                    'icon' => 'message-square',
+                                    'title' => 'School SMS from your own SIM',
+                                    'text' => 'A second app, TaleemERP SMS, turns a spare Android phone into the school\'s SMS sender, using its own SIM package.',
+                                    'points' => ['Absence, fee and result SMS', 'No SMS company needed'],
+                                ],
+                            ],
+                            'button' => ['label' => 'Download the app', 'url' => '/download'],
+                        ],
+                    ],
+                    [
+                        'faq',
+                        [
+                            'eyebrow' => 'FAQ',
+                            'title' => 'Questions about the app',
+                            'text' => '',
+                            'source' => 'all',
+                            'category' => 'App',
+                            'show_contact' => true,
+                        ],
+                    ],
+                    $this->cta('Give teachers and parents the TaleemERP app.'),
+                ],
+            ],
             'how-it-works' => [
                 'title' => 'How It Works', 'meta_title' => 'How to Start with Our School Management Software | TaleemERP',
                 'meta_description' => 'Register your school or academy, get approved and start your free trial. Add classes and staff, and import your students from an Excel or CSV list.',
@@ -401,6 +599,13 @@ Send a quote request and we usually reply within one working day. Every plan sta
             ['General', 'Can we manage several branches?', 'Yes, on plans with more than one branch. Each branch has its own students, staff, fees and reports, you can switch between branches and compare them, and staff can be kept to the branch they work in. Branches are added for you by the TaleemERP team.', false],
             ['General', 'Do we need to install anything?', 'No. TaleemERP is cloud based: it works in any web browser on a computer or phone, so there is nothing to install on your computers. Teachers and parents can also use the Android app.', false],
             ['General', 'Is TaleemERP a school ERP?', 'Yes. A school ERP keeps all of an institution\'s records in one system. In TaleemERP, admissions, attendance, fees, exams, staff and payroll, accounts and messages share one set of records, so information is entered once and used everywhere.', false],
+            ['Coaching', 'Can a coaching centre run weekly tests with positions?', 'Yes. Create a class test or a monthly test whenever you need one. Once marks are entered, TaleemERP works out totals, percentages, grades and positions, and you can send the results to parents by SMS.', false],
+            ['Coaching', 'Can a student join in the middle of the session?', 'Yes. Admit a student whenever they join and give them their own fee. Their attendance, test results and fees are kept from then on, and a student who leaves keeps their record.', false],
+            ['Coaching', 'What does TaleemERP cost for a coaching centre?', 'The price depends on the number of students and branches, so we send a quote instead of a fixed price. Every plan starts with a free trial after your account is approved.', false],
+            ['App', 'Where do we download the app?', 'From taleemerp.net/download, straight from TaleemERP. Android asks once to allow the install. After that, the app tells you when a new version is out and updates itself.', false],
+            ['App', 'Is there an iPhone app?', 'Not yet: the app is for Android phones. On an iPhone, parents and teachers can sign in to TaleemERP in Safari or any other browser and see the same information.', false],
+            ['App', 'Does the app work without internet?', 'Attendance, marks, the diary, homework and leave requests saved without signal stay on the phone and are sent automatically when the connection is back. Seeing new information needs the internet.', false],
+            ['App', 'Do parents need a separate login for each child?', 'No. One parent login shows all their children at the school, with a switch at the top to move between them.', false],
             ['Plans & billing', 'Why are prices not shown on the website?', 'Institutions differ a lot in size, number of branches and the modules they need. Instead of fixed prices, we prepare a quote that fits your institution. Request a quote from the Pricing page and we will contact you.', false],
             ['Plans & billing', 'When does the free trial start?', 'Your free trial starts on the day the TaleemERP team approves your account — not the day you apply — so no trial days are lost while your application is reviewed.', false],
             ['Plans & billing', 'How can we pay?', 'Payments are accepted by JazzCash, Easypaisa or bank transfer. After paying, upload the receipt and transaction ID from the Subscription page in your dashboard. Your access is extended once the payment is verified.', false],
@@ -422,17 +627,17 @@ Send a quote request and we usually reply within one working day. Every plan sta
             $add('header', $item['title'], ($item['href'] === '#feature-fees' ? '/fee-management-software' : '/features'.($item['href'] === '#features' ? '' : $item['href'])), ['icon' => $item['icon'], 'description' => $item['text']], $features->id, $i);
         }
         $solutions = $add('header', 'Solutions', '/solutions', [], null, 2);
-        foreach ([['For schools', '/for-schools', 'school', 'Classes, sections, fees and results'], ['For academies', '/for-academies', 'presentation', 'Subjects, batches and flexible fees'], ['Coaching centres', '/solutions#solution-coaching', 'target', 'Test series and performance tracking'], ['Tuition centres', '/solutions#solution-tuition', 'notebook-pen', 'Simple records for small teams']] as $i => [$l, $u, $ic, $d]) {
+        foreach ([['For schools', '/for-schools', 'school', 'Classes, sections, fees and results'], ['For academies', '/for-academies', 'presentation', 'Subjects, batches and flexible fees'], ['Coaching centres', '/coaching-centre-software', 'target', 'Test series and performance tracking'], ['Tuition centres', '/solutions#solution-tuition', 'notebook-pen', 'Simple records for small teams']] as $i => [$l, $u, $ic, $d]) {
             $add('header', $l, $u, ['icon' => $ic, 'description' => $d], $solutions->id, $i);
         }
         foreach ([['How It Works', '/how-it-works'], ['Pricing', '/pricing'], ['About Us', '/about'], ['Contact', '/contact']] as $i => [$l, $u]) {
             $add('header', $l, $u, [], null, $i + 3);
         }
 
-        foreach ([['All features', '/features'], ['Student management', '/features#feature-students'], ['Fee management', '/fee-management-software'], ['Attendance', '/features#feature-attendance'], ['Examinations', '/features#feature-exams'], ['Staff & payroll', '/features#feature-payroll']] as $i => [$l, $u]) {
+        foreach ([['All features', '/features'], ['Student management', '/features#feature-students'], ['Fee management', '/fee-management-software'], ['Attendance', '/features#feature-attendance'], ['Examinations', '/features#feature-exams'], ['Staff & payroll', '/features#feature-payroll'], ['Android app', '/school-app']] as $i => [$l, $u]) {
             $add('footer_platform', $l, $u, [], null, $i);
         }
-        foreach ([['For schools', '/for-schools'], ['For academies', '/for-academies'], ['Coaching centres', '/solutions#solution-coaching'], ['Tuition centres', '/solutions#solution-tuition']] as $i => [$l, $u]) {
+        foreach ([['For schools', '/for-schools'], ['For academies', '/for-academies'], ['Coaching centres', '/coaching-centre-software'], ['Tuition centres', '/solutions#solution-tuition']] as $i => [$l, $u]) {
             $add('footer_solutions', $l, $u, [], null, $i);
         }
         foreach ([['About Us', '/about'], ['How It Works', '/how-it-works'], ['Pricing', '/pricing'], ['FAQ', '/faq'], ['Contact Us', '/contact']] as $i => [$l, $u]) {

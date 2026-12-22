@@ -13,7 +13,7 @@ namespace App\Modules\Cms;
  */
 class SectionTypes
 {
-    public const MOCKS = ['students' => 'Students screen', 'fees' => 'Fees screen', 'exams' => 'Exams screen', 'attendance' => 'Attendance screen', 'payroll' => 'Payroll screen', 'dashboard' => 'Full dashboard', 'image' => 'Uploaded image', 'none' => 'No visual'];
+    public const MOCKS = ['students' => 'Students screen', 'fees' => 'Fees screen', 'exams' => 'Exams screen', 'attendance' => 'Attendance screen', 'payroll' => 'Payroll screen', 'parent-app' => 'Parent app (phone)', 'dashboard' => 'Full dashboard', 'image' => 'Uploaded image', 'none' => 'No visual'];
 
     /** @return array<string, array{label: string, description: string, template: string, fields: list<array<string, mixed>>}> */
     public static function all(): array
