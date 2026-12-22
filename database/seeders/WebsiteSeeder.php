@@ -100,13 +100,13 @@ class WebsiteSeeder extends Seeder
         return [
             'home' => [
                 'title' => 'Home',
-                'meta_title' => 'TaleemERP · School & Academy Management Software for Pakistan',
-                'meta_description' => 'Manage admissions, students, attendance, examinations, fees, staff and payroll in one simple system. Built for schools, academies, coaching centres and tuition centres in Pakistan.',
+                'meta_title' => 'School Management System in Pakistan | TaleemERP',
+                'meta_description' => 'Online school management system for Pakistan: fee vouchers and defaulter lists, attendance with SMS to parents, result cards, staff payroll and an Android app.',
                 'sections' => [
                     ['hero', [
                         'badge' => 'For schools, academies, coaching & tuition centres',
-                        'title' => 'Everything your school needs.', 'highlight' => 'All in one simple system.',
-                        'text' => 'Manage admissions, students, teachers, attendance, examinations, fee collection, payroll and everyday school operations from one platform. TaleemERP helps schools and academies simplify administration, reduce paperwork and stay organised.',
+                        'title' => 'The simple school management system', 'highlight' => 'built for Pakistan.',
+                        'text' => 'Admissions, attendance with SMS to parents, fee vouchers and defaulter lists, exams and result cards, staff payroll and everyday school work, in one online system. TaleemERP helps schools and academies reduce paperwork and stay organised.',
                         'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', 'Access your school\'s information from anywhere'],
                         'primary' => ['label' => 'Get Started', 'url' => '/register'], 'secondary' => ['label' => 'Explore Features', 'url' => '#features'],
                         'show_signin' => true, 'visual' => 'dashboard',
@@ -128,17 +128,17 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'features' => [
-                'title' => 'Features', 'meta_title' => 'Features · TaleemERP',
-                'meta_description' => 'Student management, admissions, attendance, fees, examinations, staff, payroll, parent and student portals, reports and communication — all connected in TaleemERP.',
+                'title' => 'Features', 'meta_title' => 'School Software Features: Fees, Attendance, Exams | TaleemERP',
+                'meta_description' => 'Fee vouchers and defaulter lists, attendance with SMS alerts, exams and result cards, staff payroll, a parent portal and reports in one school system.',
                 'sections' => [
-                    $this->header('Features', 'Every module your institution needs, connected', 'Students, attendance, fees, examinations, staff and payroll share one set of records, so information is entered once and used everywhere.', null, ['label' => 'See how it works', 'url' => '/how-it-works']),
+                    $this->header('Features', 'School management features, all connected', 'Students, attendance, fees, examinations, staff and payroll share one set of records, so information is entered once and used everywhere.', null, ['label' => 'See how it works', 'url' => '/how-it-works']),
                     [$features[0], [...$features[1], 'button' => ['label' => 'Request a Quote', 'url' => '/pricing']]],
                     $showcases, $this->cta('See TaleemERP working for your institution.'),
                 ],
             ],
             'solutions' => [
-                'title' => 'Solutions', 'meta_title' => 'Solutions for schools, academies, coaching and tuition centres · TaleemERP',
-                'meta_description' => 'TaleemERP adapts to schools, academies, coaching centres and tuition centres — with individual fees, attendance, exams and portals for each kind of institution.',
+                'title' => 'Solutions', 'meta_title' => 'Software for Schools, Academies & Coaching Centres | TaleemERP',
+                'meta_description' => 'One management system for schools, academies, coaching centres and tuition centres in Pakistan, with individual fees, attendance, tests and a parent portal.',
                 'sections' => [
                     $this->header('Solutions', 'One system that fits the way you teach', 'Whether you run a school with classes and sections, or an academy where every student takes different subjects, TaleemERP works the way your institution already works.'),
                     $solutions,
@@ -147,10 +147,10 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'for-schools' => [
-                'title' => 'For Schools', 'meta_title' => 'School Management Software · TaleemERP',
-                'meta_description' => 'Admissions, class-wise attendance, individual monthly fees, term examinations, report cards and a parent portal — school management software built for Pakistan.',
+                'title' => 'For Schools', 'meta_title' => 'School Management Software for Private Schools | TaleemERP',
+                'meta_description' => 'Admissions, class attendance from a phone, monthly fee vouchers, term exams and result cards, payroll and a parent portal, made for private schools in Pakistan.',
                 'sections' => [
-                    $this->header('For schools', 'School management, from admission to report card', 'Run admissions, class-wise attendance, monthly fees and term examinations for every section — with report cards parents can understand and a portal they can check from their phone.'),
+                    $this->header('For schools', 'School management software, from admission to result card', 'Run admissions, class-wise attendance, monthly fees and term examinations for every section — with report cards parents can understand and a portal they can check from their phone.'),
                     ['image_text', ['eyebrow' => 'Students & admissions', 'title' => 'Every student\'s record in one place', 'text' => 'Admission forms capture everything once — B-Form number, parent and guardian details, previous school and documents. Admission and roll numbers are generated automatically, and the student appears in attendance, fees and exams straight away.', 'points' => ['Class and section structure for the whole school', 'Guardian option when a parent is unavailable', 'Promotions at the end of the session, with history kept'], 'visual' => 'students', 'reverse' => false]],
                     ['image_text', ['eyebrow' => 'Examinations', 'title' => 'Term exams and report cards without the late nights', 'text' => 'Teachers enter marks for their subjects; TaleemERP calculates totals, percentages, grades and positions, and prepares report cards with attendance and remarks. Question papers can include Urdu text.', 'points' => ['Grading rules set once for the school', 'Class positions calculated automatically', 'Printable report cards with your logo'], 'visual' => 'exams', 'reverse' => true]],
                     ['feature_grid', ['eyebrow' => 'Made for schools', 'title' => 'What schools use most', 'text' => 'The tools that save the most time in a typical school year.', 'items' => [
@@ -165,10 +165,10 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'for-academies' => [
-                'title' => 'For Academies', 'meta_title' => 'Academy & Coaching Centre Management Software · TaleemERP',
-                'meta_description' => 'Subject-wise enrolment, individual fees, frequent tests and attendance for academies, coaching and tuition centres in Pakistan.',
+                'title' => 'For Academies', 'meta_title' => 'Academy & Tuition Centre Management Software | TaleemERP',
+                'meta_description' => 'Software for academies, coaching and tuition centres in Pakistan: subject-wise enrolment, individual fees and reminders, tests and results, batch attendance.',
                 'sections' => [
-                    $this->header('For academies & coaching centres', 'Built for subject-based teaching and flexible fees', 'Students join at different times, take different subjects and pay different fees. TaleemERP keeps each student\'s own plan, so nothing has to be squeezed into a school-style structure.'),
+                    $this->header('For academies & coaching centres', 'Academy and tuition centre software, with flexible fees', 'Students join at different times, take different subjects and pay different fees. TaleemERP keeps each student\'s own plan, so nothing has to be squeezed into a school-style structure.'),
                     ['image_text', ['eyebrow' => 'Fees', 'title' => 'Every student on their own fee plan', 'text' => 'Two students in the same batch can pay different amounts for different subjects. Record monthly fees, partial payments and discounts, print receipts and see exactly who still owes — for any month.', 'points' => ['Individual fees with full change history', 'Monthly fee reminders you can send', 'Daily and monthly collection reports'], 'visual' => 'fees', 'reverse' => false]],
                     ['image_text', ['eyebrow' => 'Tests & attendance', 'title' => 'Frequent tests, quick results', 'text' => 'Create regular tests, enter marks quickly and follow each student\'s progress over time. Mark batch attendance from your phone at the start of each class.', 'points' => ['Result history per student', 'Question papers you can reuse', 'Attendance for each batch'], 'visual' => 'attendance', 'reverse' => true]],
                     ['feature_grid', ['eyebrow' => 'Made for academies', 'title' => 'Simple tools for small teams', 'text' => 'Use only the modules you need — nothing extra to learn.', 'items' => [
@@ -183,8 +183,8 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'how-it-works' => [
-                'title' => 'How It Works', 'meta_title' => 'How TaleemERP works · Register, get approved, start your free trial',
-                'meta_description' => 'Register your institution, get approved by the TaleemERP team, start your free trial and set up classes, staff and students.',
+                'title' => 'How It Works', 'meta_title' => 'How to Start with Our School Management Software | TaleemERP',
+                'meta_description' => 'Register your school or academy, get approved and start your free trial. Add classes and staff, and import your students from an Excel or CSV list.',
                 'sections' => [
                     $this->header('How it works', 'From registration to your first fee receipt', 'Every institution is reviewed personally, so you get a properly configured account from the first day.'),
                     $steps('light'),
@@ -200,8 +200,8 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'pricing' => [
-                'title' => 'Pricing', 'meta_title' => 'Plans & Request a Quote · TaleemERP',
-                'meta_description' => 'TaleemERP plans for small, growing and multi-branch institutions. Request a quote for your institution — every plan starts with a free trial after approval.',
+                'title' => 'Pricing', 'meta_title' => 'School Management Software Plans & Quote | TaleemERP',
+                'meta_description' => 'Plans for small, growing and multi-branch schools and academies in Pakistan. Request a quote; every plan starts with a free trial. Pay by JazzCash or Easypaisa.',
                 'sections' => [
                     $this->header('Pricing', 'Request a quote for your institution', 'We do not use one-size-fits-all prices. Tell us about your institution and we will prepare a quote based on your students, staff and branches.', ['label' => 'Register your institution', 'url' => '/register'], ['label' => 'Contact us', 'url' => '/contact']),
                     $plans,
@@ -210,8 +210,8 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'about' => [
-                'title' => 'About Us', 'meta_title' => 'About TaleemERP',
-                'meta_description' => 'TaleemERP is school and academy management software built for small and medium-sized institutions in Pakistan.',
+                'title' => 'About Us', 'meta_title' => 'About Us: School Management Software for Pakistan | TaleemERP',
+                'meta_description' => 'TaleemERP is school and academy management software for small and medium-sized institutions in Pakistan: simple screens, individual fees and salaries.',
                 'sections' => [
                     $this->header('About us', 'Making school administration simpler', 'TaleemERP is school and academy management software built for small and medium-sized institutions in Pakistan.', ['label' => 'Contact us', 'url' => '/contact'], ['label' => 'Explore features', 'url' => '/features']),
                     ['rich_text', ['eyebrow' => 'Our purpose', 'title' => 'Why we built TaleemERP', 'width' => 'narrow', 'body' => "Most schools, academies and tuition centres in Pakistan are run by dedicated people with very little time. Administration is often spread across registers, notebooks and spreadsheets — and as an institution grows, keeping track of students, fees, attendance and results becomes harder every month.\n\nTaleemERP brings those everyday tasks into one organised system. Information is entered once and used everywhere, so staff spend less time on paperwork and more time on education.\n\n## What we believe\n\n- **Simple beats complicated.** Screens use plain language and are designed for staff who are not computer experts.\n- **Every student and employee is different.** Individual fees and individual salaries are part of the design, not an afterthought.\n- **Your data belongs to you.** Each institution's records are kept separate, and they are never deleted because a payment is late.\n- **It should work on a phone.** Many tasks happen in classrooms and corridors, not only in the office.\n\n## Who it is for\n\nTaleemERP is designed for schools, academies, coaching centres and tuition centres — from a single campus with a handful of staff to institutions with several branches."]],
@@ -220,16 +220,16 @@ class WebsiteSeeder extends Seeder
                 ],
             ],
             'contact' => [
-                'title' => 'Contact Us', 'meta_title' => 'Contact TaleemERP',
-                'meta_description' => 'Contact the TaleemERP team about school or academy management software for your institution.',
+                'title' => 'Contact Us', 'meta_title' => 'Contact Us: Free Trial or Quote for Your School | TaleemERP',
+                'meta_description' => 'Talk to the TaleemERP team about school or academy management software. Call, WhatsApp or send a message to start a free trial or get a quote.',
                 'sections' => [
                     $this->header('Contact us', 'We would like to hear from you', 'Questions about TaleemERP, a quote for your institution, or help with your account — send us a message and we will reply soon.', ['label' => 'Request a Quote', 'url' => '/pricing'], ['label' => 'Read the FAQ', 'url' => '/faq']),
                     $contact,
                 ],
             ],
             'faq' => [
-                'title' => 'FAQ', 'meta_title' => 'Frequently Asked Questions · TaleemERP',
-                'meta_description' => 'Answers to common questions about TaleemERP: features, fees, payroll, portals, plans, payments, trials and data security.',
+                'title' => 'FAQ', 'meta_title' => 'School Management Software FAQ | TaleemERP',
+                'meta_description' => 'Answers about fee vouchers and defaulter lists, attendance SMS, result cards, payroll, the Android app, Excel import, plans, payments, free trial and security.',
                 'sections' => [
                     $this->header('FAQ', 'Frequently asked questions', 'Everything school owners and administrators usually ask before getting started.', ['label' => 'Contact us', 'url' => '/contact'], ['label' => 'Get Started', 'url' => '/register']),
                     ['faq', ['eyebrow' => '', 'title' => '', 'text' => '', 'source' => 'all', 'show_contact' => true]],
@@ -262,6 +262,10 @@ class WebsiteSeeder extends Seeder
 
         return [
             ...$general,
+            ['General', 'Can it print fee vouchers (fee challans) and a defaulter list?', 'Yes. Fee vouchers are printed from each month\'s fees, for a whole class or a single student, and payments — including partial payments — are recorded against them. The defaulter list shows who still owes, class by class, and parents can be sent a fee reminder by SMS.', true],
+            ['General', 'Can parents get an SMS when their child is absent?', 'Yes. When attendance is saved, the parents of absent students can get an automatic SMS, and monthly fee reminders can be sent the same way. Messages go out from the school\'s own Android phone and SIM through the TaleemERP SMS app, so they cost the same as that SIM\'s normal SMS, or through an SMS company if you prefer. You can also send notices to a class or the whole school.', true],
+            ['General', 'Is there an Android app for teachers and parents?', 'Yes. With the TaleemERP Android app, teachers mark attendance and parents see their children\'s attendance, fees, homework and results. It is on the Download page, and every screen also works in a phone\'s browser.', false],
+            ['General', 'Can we move our student records from Excel?', 'Yes. Download the import template, fill in your students (or copy them from your existing sheet), upload the Excel or CSV file, check the preview and confirm. The students are then ready for attendance, fees and exams.', false],
             ['Plans & billing', 'Why are prices not shown on the website?', 'Institutions differ a lot in size, number of branches and the modules they need. Instead of fixed prices, we prepare a quote that fits your institution. Request a quote from the Pricing page and we will contact you.', false],
             ['Plans & billing', 'When does the free trial start?', 'Your free trial starts on the day the TaleemERP team approves your account — not the day you apply — so no trial days are lost while your application is reviewed.', false],
             ['Plans & billing', 'How can we pay?', 'Payments are accepted by JazzCash, Easypaisa or bank transfer. After paying, upload the receipt and transaction ID from the Subscription page in your dashboard. Your access is extended once the payment is verified.', false],

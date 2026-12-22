@@ -1,5 +1,20 @@
 # Changelog
 
+## Website search wording (SEO) and old domain removed from the home page (22 Dec 2026)
+
+- **Page titles and descriptions** now lead with what schools in Pakistan search for, instead of the brand name: "School Management System in Pakistan", "School Management Software for Private Schools", "Academy & Tuition Centre Management Software", fee vouchers / defaulter lists, attendance SMS, result cards, Android app, Excel import, free trial. Titles are at most 62 characters and descriptions at most 160.
+- **Main headings:**
+  - Home H1: "The simple school management system built for Pakistan."
+  - Features: "School management features, all connected".
+  - For schools: "School management software, from admission to result card".
+  - For academies: "Academy and tuition centre software, with flexible fees".
+  - The home intro names fee vouchers, defaulter lists, attendance SMS and result cards.
+- **Four FAQs** for common searches (all checked against what the system does): fee vouchers (fee challans) and defaulter list, absence SMS to parents, Android app, moving student records from Excel. The first two are on the home page.
+- **Live site:** migration `2027_01_12_000001` changes only text still exactly as first written (edits in Super Admin are kept), adds the FAQs only to a site that already has FAQs (a new installation gets them from the starter content), and clears the website cache. `down()` restores the old text.
+- **Old domain:** the sample screens on the home page showed "taleemerp.store" in their address bar. `browser-frame` now always shows the site's own address (from `APP_URL`).
+- Not changed: `/login` and `/download` stay "noindex" (app pages). Search Console reports this as information, not an error.
+- Keyword choice is based on the wording Pakistani competitors and schools use (no search-volume data was available).
+
 ## Contact form: right fields, opens at the form on phones, errors in view (22 Dec 2026)
 
 - **Required fields:** name, school / institution and mobile number (Pakistani format). Email and message are optional. An empty message is saved as blank and shown in the Inbox as "No message: please call back." Requiring a Pakistani mobile also stops most foreign spam bots, like the "To the …/fekal0911 Administrator" message.

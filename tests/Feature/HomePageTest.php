@@ -17,7 +17,7 @@ class HomePageTest extends TestCase
             $response->assertSee($anchor, false);
         }
 
-        $response->assertSee('Everything your school needs.')
+        $response->assertSee('The simple school management system')
             ->assertSee('One dashboard. Complete control.')
             ->assertSee('Bring your school management into one organised system.');
     }
