@@ -186,6 +186,86 @@ class WebsiteCmsTest extends TestCase
         $this->assertSame(0, DB::table('cms_faqs')->count());
     }
 
+    public function test_fee_page_update_adds_the_page_and_keeps_owner_edits(): void
+    {
+        $migration = require database_path('migrations/2027_01_13_000001_seo_fee_page_and_wording.php');
+        $fresh = DB::table('cms_faqs')->count();
+        $home = CmsPage::query()->where('slug', 'home')->firstOrFail();
+        $hero = $home->sections()->where('type', 'hero')->firstOrFail();
+        $academies = CmsPage::query()->where('slug', 'for-academies')->firstOrFail();
+        $pricing = CmsPage::query()->where('slug', 'pricing')->firstOrFail();
+        // As the live site is now: no fee page, menus point to /features#feature-fees, the earlier wording,
+        // and the owner has rewritten the For academies heading text.
+        CmsPage::query()->where('slug', 'fee-management-software')->delete();
+        DB::table('cms_menu_items')->where('url', '/fee-management-software')->update(['url' => '/features#feature-fees']);
+        $home->forceFill(['meta_title' => 'School Management System in Pakistan | TaleemERP'])->save();
+        $hero->forceFill(['content' => [...$hero->content, 'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', "Access your school's information from anywhere"]]])->save();
+        $header = $academies->sections()->where('type', 'page_header')->firstOrFail();
+        $header->forceFill(['content' => [...$header->content, 'text' => 'Our own academy text']])->save();
+        $academies->sections()->where('type', 'faq')->delete();
+        $pricing->sections()->where('type', 'rich_text')->delete();
+        $questions = ['Can we manage several branches?', 'Do we need to install anything?', 'Is TaleemERP a school ERP?'];
+        DB::table('cms_faqs')->whereIn('category', ['Fees', 'Academies'])->orWhereIn('question', $questions)->delete();
+        $before = DB::table('cms_faqs')->count();
+
+        $migration->up();
+        $migration->up(); // running twice adds nothing twice
+
+        $this->assertSame('School Management Software & System in Pakistan | TaleemERP', $home->fresh()->meta_title);
+        $this->assertSame('Cloud based: works in any browser and on Android, nothing to install', $hero->fresh()->content['bullets'][2]);
+        $this->assertSame('Our own academy text', $header->fresh()->content['text'], 'an edited text is kept');
+        $this->assertSame(['page_header', 'image_text', 'image_text', 'feature_grid', 'faq', 'cta'], $academies->sections()->reorder('sort_order')->pluck('type')->all(), 'the FAQ goes before the closing banner');
+        $this->assertSame(['page_header', 'plans', 'rich_text', 'faq', 'cta'], $pricing->sections()->reorder('sort_order')->pluck('type')->all());
+        $this->assertSame($fresh, DB::table('cms_faqs')->count(), 'every new FAQ is added once');
+        $this->assertSame($before + 10, $fresh);
+        $this->assertSame(0, DB::table('cms_menu_items')->where('url', '/features#feature-fees')->count());
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/fee-management-software')->count(), 'header and footer link to the new page');
+
+        // The new page: search title and description, H1, only its own fee FAQs, and in the sitemap.
+        $html = $this->get('/fee-management-software')->assertOk()->getContent();
+        $this->assertStringContainsString('<title>School Fee Management Software &amp; Fee Challans | TaleemERP</title>', $html);
+        $this->assertStringContainsString('fee vouchers (challans), receipts, late fees, defaulter lists', $html);
+        $this->assertStringContainsString('School fee management software, from challan to defaulter list', $html);
+        $this->assertStringContainsString('Can it add a late fee automatically?', $html);
+        $this->assertStringNotContainsString('Do we need to install anything?', $html);
+        $this->assertStringContainsString('/fee-management-software', $this->get('/sitemap.xml')->getContent());
+        $this->assertStringContainsString('What does school management software cost in Pakistan?', $this->get('/pricing')->getContent());
+        $this->assertStringContainsString('Can teachers see only their own batches?', $this->get('/for-academies')->getContent());
+        $this->assertStringContainsString('Is TaleemERP a school ERP?', $this->get('/faq')->getContent());
+
+        // Undoing it removes exactly what it added.
+        $migration->down();
+        $this->assertNull(CmsPage::query()->where('slug', 'fee-management-software')->first());
+        $this->assertSame('School Management System in Pakistan | TaleemERP', $home->fresh()->meta_title);
+        $this->assertSame($before, DB::table('cms_faqs')->count());
+        $this->assertSame(0, $academies->sections()->where('type', 'faq')->count());
+        $this->assertSame(['page_header', 'plans', 'faq', 'cta'], $pricing->sections()->reorder('sort_order')->pluck('type')->all());
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/features#feature-fees')->count());
+        // A page the owner already made at that address is never replaced or removed.
+        $own = CmsPage::query()->create(['slug' => 'fee-management-software', 'title' => 'Our fees', 'meta_title' => 'Our fees page', 'status' => 'published', 'in_sitemap' => true]);
+        $migration->up();
+        $migration->down();
+        $this->assertSame('Our fees page', $own->fresh()->meta_title);
+        $this->assertSame(0, $own->sections()->count());
+
+        // A brand-new installation gets nothing from this update: the starter content has it all.
+        CmsPage::query()->delete();
+        DB::table('cms_faqs')->delete();
+        $migration->up();
+        $this->assertSame(0, CmsPage::query()->count());
+        $this->assertSame(0, DB::table('cms_faqs')->count());
+    }
+
+    public function test_new_install_has_the_fee_page_and_menu_links(): void
+    {
+        $page = CmsPage::query()->where('slug', 'fee-management-software')->firstOrFail();
+        $this->assertSame(['page_header', 'image_text', 'image_text', 'feature_grid', 'faq', 'cta'], $page->sections()->reorder('sort_order')->pluck('type')->all());
+        $this->assertSame(0, DB::table('cms_menu_items')->where('url', '/features#feature-fees')->count());
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/fee-management-software')->count());
+        $this->assertStringContainsString('href="/fee-management-software"', $this->get('/')->getContent());
+        $this->assertSame(4, DB::table('cms_faqs')->where('category', 'Fees')->count());
+    }
+
     // ── Content safety ────────────────────────────────────────────────
 
     public function test_section_content_is_sanitised(): void

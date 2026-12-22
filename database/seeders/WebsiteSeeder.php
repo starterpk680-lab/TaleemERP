@@ -100,14 +100,14 @@ class WebsiteSeeder extends Seeder
         return [
             'home' => [
                 'title' => 'Home',
-                'meta_title' => 'School Management System in Pakistan | TaleemERP',
+                'meta_title' => 'School Management Software & System in Pakistan | TaleemERP',
                 'meta_description' => 'Online school management system for Pakistan: fee vouchers and defaulter lists, attendance with SMS to parents, result cards, staff payroll and an Android app.',
                 'sections' => [
                     ['hero', [
                         'badge' => 'For schools, academies, coaching & tuition centres',
                         'title' => 'The simple school management system', 'highlight' => 'built for Pakistan.',
                         'text' => 'Admissions, attendance with SMS to parents, fee vouchers and defaulter lists, exams and result cards, staff payroll and everyday school work, in one online system. TaleemERP helps schools and academies reduce paperwork and stay organised.',
-                        'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', 'Access your school\'s information from anywhere'],
+                        'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', 'Cloud based: works in any browser and on Android, nothing to install'],
                         'primary' => ['label' => 'Get Started', 'url' => '/register'], 'secondary' => ['label' => 'Explore Features', 'url' => '#features'],
                         'show_signin' => true, 'visual' => 'dashboard',
                         'modules' => [['icon' => 'graduation-cap', 'label' => 'Students'], ['icon' => 'calendar-check', 'label' => 'Attendance'], ['icon' => 'wallet', 'label' => 'Fees'], ['icon' => 'file-text', 'label' => 'Exams'], ['icon' => 'banknote', 'label' => 'Payroll'], ['icon' => 'house', 'label' => 'Parent portal']],
@@ -168,7 +168,7 @@ class WebsiteSeeder extends Seeder
                 'title' => 'For Academies', 'meta_title' => 'Academy & Tuition Centre Management Software | TaleemERP',
                 'meta_description' => 'Software for academies, coaching and tuition centres in Pakistan: subject-wise enrolment, individual fees and reminders, tests and results, batch attendance.',
                 'sections' => [
-                    $this->header('For academies & coaching centres', 'Academy and tuition centre software, with flexible fees', 'Students join at different times, take different subjects and pay different fees. TaleemERP keeps each student\'s own plan, so nothing has to be squeezed into a school-style structure.'),
+                    $this->header('For academies & coaching centres', 'Academy and tuition centre software, with flexible fees', 'An academy management system should follow the way academies work: students join at different times, take different subjects and pay different fees. TaleemERP keeps each student\'s own plan, so nothing has to be squeezed into a school-style structure.'),
                     ['image_text', ['eyebrow' => 'Fees', 'title' => 'Every student on their own fee plan', 'text' => 'Two students in the same batch can pay different amounts for different subjects. Record monthly fees, partial payments and discounts, print receipts and see exactly who still owes — for any month.', 'points' => ['Individual fees with full change history', 'Monthly fee reminders you can send', 'Daily and monthly collection reports'], 'visual' => 'fees', 'reverse' => false]],
                     ['image_text', ['eyebrow' => 'Tests & attendance', 'title' => 'Frequent tests, quick results', 'text' => 'Create regular tests, enter marks quickly and follow each student\'s progress over time. Mark batch attendance from your phone at the start of each class.', 'points' => ['Result history per student', 'Question papers you can reuse', 'Attendance for each batch'], 'visual' => 'attendance', 'reverse' => true]],
                     ['feature_grid', ['eyebrow' => 'Made for academies', 'title' => 'Simple tools for small teams', 'text' => 'Use only the modules you need — nothing extra to learn.', 'items' => [
@@ -179,7 +179,117 @@ class WebsiteSeeder extends Seeder
                         ['icon' => 'chart-column', 'title' => 'Income at a glance', 'text' => 'Fee collection and expenses in simple charts and tables.', 'points' => ['Export to Excel or PDF', 'Filter by month']],
                         ['icon' => 'smartphone', 'title' => 'Runs on your phone', 'text' => 'Everything works in a mobile browser — no app to install.', 'points' => ['Mobile-first attendance', 'Fee collection on the go']],
                     ]]],
+                    [
+                        'faq',
+                        [
+                            'eyebrow' => 'FAQ',
+                            'title' => 'Questions from academies',
+                            'text' => '',
+                            'source' => 'all',
+                            'category' => 'Academies',
+                            'show_contact' => true,
+                        ],
+                    ],
                     $this->cta('Make your academy easier to run.'),
+                ],
+            ],
+            'fee-management-software' => [
+                'title' => 'Fee Management', 'meta_title' => 'School Fee Management Software & Fee Challans | TaleemERP',
+                'meta_description' => 'Fee management software for schools and academies in Pakistan: fee vouchers (challans), receipts, late fees, defaulter lists and SMS fee reminders.',
+                'sections' => [
+                    [
+                        'page_header',
+                        [
+                            'eyebrow' => 'Fee management',
+                            'title' => 'School fee management software, from challan to defaulter list',
+                            'text' => 'Print fee vouchers for a whole class, take payments at the counter with a receipt, and see exactly who still owes. Every student keeps their own fee, and parents can get SMS reminders.',
+                            'primary' => ['label' => 'Get Started', 'url' => '/register'],
+                            'secondary' => ['label' => 'Request a Quote', 'url' => '/pricing'],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'Fee vouchers (challans)',
+                            'title' => 'Print a whole class\'s fee challans in one go',
+                            'text' => 'Each month\'s fees are made for every student from their own fee, then printed by month, class or section in three copies: for the parent, the school and the bank. The due date is on the voucher, and an unpaid voucher can pick up a late fee automatically.',
+                            'points' => ['Parent, school and bank copies', 'Your own fee heads: tuition, transport, exam and more', 'Late fee after the due date, with a grace period and a maximum', 'A voucher can be split into instalments'],
+                            'visual' => 'fees',
+                            'reverse' => false,
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'image_text',
+                        [
+                            'eyebrow' => 'Defaulter list',
+                            'title' => 'See who has paid and who still owes',
+                            'text' => 'Collected and pending fees are worked out from the payments you record, so the figures are always up to date. Open the defaulter list for any class, send those parents an SMS reminder, and export the reports to Excel.',
+                            'points' => ['Collection, pending and defaulter reports', 'Totals by day, month or year', 'Message the parents of defaulters by class', 'Export to Excel or CSV'],
+                            'visual' => 'dashboard',
+                            'reverse' => true,
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'feature_grid',
+                        [
+                            'eyebrow' => 'Made for schools in Pakistan',
+                            'title' => 'Everything around fees, in one place',
+                            'text' => 'Fees are connected to students, parents and accounts, so nothing is entered twice.',
+                            'items' => [
+                                [
+                                    'icon' => 'wallet',
+                                    'title' => 'Every student on their own fee',
+                                    'text' => 'The class fee is only a starting point. Siblings, scholarships and special cases keep their own amount, with a history of every change.',
+                                    'points' => ['Percent or fixed discounts', 'Scholarships set up once, given to any student'],
+                                ],
+                                [
+                                    'icon' => 'receipt',
+                                    'title' => 'Receipts and corrections',
+                                    'text' => 'Every payment gets a receipt you can print or save as PDF. A wrong receipt is reversed, never deleted, so the record stays honest.',
+                                    'points' => ['Yearly fee increase with a preview', 'Fees can also be collected in the Android app'],
+                                ],
+                                [
+                                    'icon' => 'hand-coins',
+                                    'title' => 'Fee counter for the whole family',
+                                    'text' => 'Search by name, admission number, father\'s name or a parent\'s phone, see every unpaid month for brothers and sisters, and give one receipt.',
+                                    'points' => ['Partial payments, discounts with a reason', 'Cash, bank, JazzCash, Easypaisa and cheque recorded with transaction ID'],
+                                ],
+                                [
+                                    'icon' => 'message-square',
+                                    'title' => 'SMS fee reminders',
+                                    'text' => 'Monthly reminders go to parents automatically, from the school\'s own phone SIM or an SMS company.',
+                                    'points' => ['Automatic each month', 'Or a message to one parent from the counter'],
+                                ],
+                                [
+                                    'icon' => 'landmark',
+                                    'title' => 'Income, expenses and cashbook',
+                                    'text' => 'Fee collection sits in the cashbook with other income, expenses and salaries, so you know the cash in hand.',
+                                    'points' => ['Daily cashbook', 'Collection summary by month'],
+                                ],
+                                [
+                                    'icon' => 'house',
+                                    'title' => 'Parents see their fees',
+                                    'text' => 'Parents see due and paid months in the parent portal and the Android app.',
+                                    'points' => ['Fewer calls to the office', 'One login for all their children'],
+                                ],
+                            ],
+                            'button' => ['label' => '', 'url' => ''],
+                        ],
+                    ],
+                    [
+                        'faq',
+                        [
+                            'eyebrow' => 'FAQ',
+                            'title' => 'Fee management questions',
+                            'text' => '',
+                            'source' => 'all',
+                            'category' => 'Fees',
+                            'show_contact' => true,
+                        ],
+                    ],
+                    $this->cta('Bring your fee collection into one place.'),
                 ],
             ],
             'how-it-works' => [
@@ -205,6 +315,21 @@ class WebsiteSeeder extends Seeder
                 'sections' => [
                     $this->header('Pricing', 'Request a quote for your institution', 'We do not use one-size-fits-all prices. Tell us about your institution and we will prepare a quote based on your students, staff and branches.', ['label' => 'Register your institution', 'url' => '/register'], ['label' => 'Contact us', 'url' => '/contact']),
                     $plans,
+                    [
+                        'rich_text',
+                        [
+                            'eyebrow' => 'Cost',
+                            'title' => 'What does school management software cost in Pakistan?',
+                            'width' => 'narrow',
+                            'body' => 'There is no single price, so we do not publish one: a 150-student academy and a 1,200-student school with two branches need different things. Your quote depends on:
+
+- **the number of students**, which decides the plan size;
+- **the number of branches**, if you have more than one campus;
+- **the plan**, as the larger plans include more modules.
+
+Send a quote request and we usually reply within one working day. Every plan starts with a free trial after your account is approved, and you pay by JazzCash, Easypaisa or bank transfer.',
+                        ],
+                    ],
                     ['faq', ['eyebrow' => 'Billing', 'title' => 'Questions about plans and payments', 'text' => '', 'source' => 'all', 'show_contact' => true, 'category' => 'Plans & billing']],
                     $this->cta('Not sure which plan fits?', 'Tell us about your institution and we will recommend the right plan — there is no obligation.'),
                 ],
@@ -266,6 +391,16 @@ class WebsiteSeeder extends Seeder
             ['General', 'Can parents get an SMS when their child is absent?', 'Yes. When attendance is saved, the parents of absent students can get an automatic SMS, and monthly fee reminders can be sent the same way. Messages go out from the school\'s own Android phone and SIM through the TaleemERP SMS app, so they cost the same as that SIM\'s normal SMS, or through an SMS company if you prefer. You can also send notices to a class or the whole school.', true],
             ['General', 'Is there an Android app for teachers and parents?', 'Yes. With the TaleemERP Android app, teachers mark attendance and parents see their children\'s attendance, fees, homework and results. It is on the Download page, and every screen also works in a phone\'s browser.', false],
             ['General', 'Can we move our student records from Excel?', 'Yes. Download the import template, fill in your students (or copy them from your existing sheet), upload the Excel or CSV file, check the preview and confirm. The students are then ready for attendance, fees and exams.', false],
+            ['Fees', 'Can one receipt cover several months or several children?', 'Yes. At the fee counter you see every unpaid month of a student and their brothers and sisters, and one payment can cover them all with one receipt. Partial payments are allowed, and the balance stays on the voucher.', false],
+            ['Fees', 'Can it add a late fee automatically?', 'Yes. In Settings, choose a fixed late fee or an amount for each day late, a grace period and an optional maximum. It is added to unpaid vouchers after the due date and updated every day.', false],
+            ['Fees', 'Can parents pay fees online?', 'Parents pay the way your school already accepts: at the counter, at the bank, or by JazzCash or Easypaisa. You record each payment with its transaction ID and the receipt is made straight away. TaleemERP does not collect money itself.', false],
+            ['Fees', 'Can we give discounts and scholarships?', 'Yes. Each student can have a percent or fixed discount on any fee head, scholarships can be set up once and given to any student, and a discount can be given at the counter with a reason.', false],
+            ['Academies', 'Can students in the same batch pay different fees?', 'Yes. Every student has their own fee, so two students in one batch can pay different amounts for different subjects. Partial payments, discounts and reminders work for each of them.', false],
+            ['Academies', 'Can teachers see only their own batches?', 'Yes. A teacher\'s account shows their own batches for attendance and marks, and fees stay hidden unless you allow them.', false],
+            ['Academies', 'Does it work for coaching and tuition centres too?', 'Yes. Coaching and tuition centres use the same tools: batches, frequent tests and results, individual fees with receipts and reminders, attendance from a phone and SMS to parents.', false],
+            ['General', 'Can we manage several branches?', 'Yes, on plans with more than one branch. Each branch has its own students, staff, fees and reports, you can switch between branches and compare them, and staff can be kept to the branch they work in. Branches are added for you by the TaleemERP team.', false],
+            ['General', 'Do we need to install anything?', 'No. TaleemERP is cloud based: it works in any web browser on a computer or phone, so there is nothing to install on your computers. Teachers and parents can also use the Android app.', false],
+            ['General', 'Is TaleemERP a school ERP?', 'Yes. A school ERP keeps all of an institution\'s records in one system. In TaleemERP, admissions, attendance, fees, exams, staff and payroll, accounts and messages share one set of records, so information is entered once and used everywhere.', false],
             ['Plans & billing', 'Why are prices not shown on the website?', 'Institutions differ a lot in size, number of branches and the modules they need. Instead of fixed prices, we prepare a quote that fits your institution. Request a quote from the Pricing page and we will contact you.', false],
             ['Plans & billing', 'When does the free trial start?', 'Your free trial starts on the day the TaleemERP team approves your account — not the day you apply — so no trial days are lost while your application is reviewed.', false],
             ['Plans & billing', 'How can we pay?', 'Payments are accepted by JazzCash, Easypaisa or bank transfer. After paying, upload the receipt and transaction ID from the Subscription page in your dashboard. Your access is extended once the payment is verified.', false],
@@ -284,7 +419,7 @@ class WebsiteSeeder extends Seeder
 
         $features = $add('header', 'Features', '/features', [], null, 1);
         foreach (array_filter(HomeContent::nav()['features'], fn ($item) => $item['href'] !== '#features') as $i => $item) {
-            $add('header', $item['title'], '/features'.($item['href'] === '#features' ? '' : $item['href']), ['icon' => $item['icon'], 'description' => $item['text']], $features->id, $i);
+            $add('header', $item['title'], ($item['href'] === '#feature-fees' ? '/fee-management-software' : '/features'.($item['href'] === '#features' ? '' : $item['href'])), ['icon' => $item['icon'], 'description' => $item['text']], $features->id, $i);
         }
         $solutions = $add('header', 'Solutions', '/solutions', [], null, 2);
         foreach ([['For schools', '/for-schools', 'school', 'Classes, sections, fees and results'], ['For academies', '/for-academies', 'presentation', 'Subjects, batches and flexible fees'], ['Coaching centres', '/solutions#solution-coaching', 'target', 'Test series and performance tracking'], ['Tuition centres', '/solutions#solution-tuition', 'notebook-pen', 'Simple records for small teams']] as $i => [$l, $u, $ic, $d]) {
@@ -294,7 +429,7 @@ class WebsiteSeeder extends Seeder
             $add('header', $l, $u, [], null, $i + 3);
         }
 
-        foreach ([['All features', '/features'], ['Student management', '/features#feature-students'], ['Fee management', '/features#feature-fees'], ['Attendance', '/features#feature-attendance'], ['Examinations', '/features#feature-exams'], ['Staff & payroll', '/features#feature-payroll']] as $i => [$l, $u]) {
+        foreach ([['All features', '/features'], ['Student management', '/features#feature-students'], ['Fee management', '/fee-management-software'], ['Attendance', '/features#feature-attendance'], ['Examinations', '/features#feature-exams'], ['Staff & payroll', '/features#feature-payroll']] as $i => [$l, $u]) {
             $add('footer_platform', $l, $u, [], null, $i);
         }
         foreach ([['For schools', '/for-schools'], ['For academies', '/for-academies'], ['Coaching centres', '/solutions#solution-coaching'], ['Tuition centres', '/solutions#solution-tuition']] as $i => [$l, $u]) {
