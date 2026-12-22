@@ -381,10 +381,13 @@ class SmsPhoneGatewayTest extends TestCase
         $this->assertStringNotContainsString($key, (string) DB::table('sms_phones')->value('push_key'), 'stored encrypted');
         $this->assertArrayNotHasKey('push_key', $phone->toArray());
 
-        // Two SMS are made: the wake-up carries them, encrypted, and they are claimed for this phone.
+        // Two SMS are made: pressing Send wakes the phone at once, the wake-up carries them,
+        // encrypted, and they are claimed for this phone.
+        $this->withoutDefer();
         $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subMinutes(10)]));
         $this->inTenant(fn () => app(MessagingService::class)->queue('Fees', 'sms', [['to' => '0300 1110001', 'body' => 'فیس یاد دہانی'], ['to' => '0321 2220002', 'body' => 'Fee reminder']], $this->owner));
-        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true));
+        $this->assertCount(1, $pushes);
+        $this->assertSame(0, $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($provider->id, now: true)), 'not woken twice within seconds');
         $this->assertCount(1, $pushes);
         $data = $pushes[0]['data'];
         $this->assertSame('sms_jobs', $data['type']);
@@ -473,6 +476,61 @@ class SmsPhoneGatewayTest extends TestCase
         // Not seen for over a week: maybe off or the app removed, so not counted as reachable.
         $this->inTenant(fn () => SmsPhone::query()->update(['last_seen_at' => now()->subDays(8)]));
         $this->assertFalse($this->inTenant(fn () => SmsPhone::query()->firstOrFail())->reachable());
+        @unlink($credentials);
+    }
+
+    public function test_a_message_from_the_site_wakes_the_phone_at_once_and_stuck_ones_are_rescued(): void
+    {
+        $token = $this->pairPhone();
+        $credentials = tempnam(sys_get_temp_dir(), 'fcm');
+        file_put_contents($credentials, '{}');
+        config(['services.fcm.project_id' => 'taleem-test', 'services.fcm.credentials' => $credentials]);
+        Cache::put('fcm:access-token', 'test-access', 600);
+        $pushes = [];
+        Http::swap(new Factory);
+        Http::fake([
+            'fcm.googleapis.com/*' => function ($request) use (&$pushes) {
+                $pushes[] = $request['message'];
+
+                return Http::response(['name' => 'projects/taleem-test/messages/1']);
+            },
+            '*' => Http::response('', 500),
+        ]);
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', ['push_token' => 'tok-1', 'wake_mode' => 'push', 'push_key' => base64_encode(random_bytes(32))])->assertOk();
+        $this->withoutDefer();
+        $send = fn (string $body) => $this->inTenant(fn () => app(MessagingService::class)->queue('Notice', 'sms', [['to' => '0300 1110001', 'body' => $body]], $this->owner));
+
+        // Pressing Send: the wake-up goes at once and carries the SMS (no waiting for the minute check).
+        $send('Absent today');
+        $this->assertCount(1, $pushes);
+        $this->assertSame('sms_jobs', $pushes[0]['data']['type']);
+        $this->assertSame('sending', $this->inTenant(fn () => Message::query()->where('body', 'Absent today')->value('status')));
+
+        // Another message 10 seconds later gets its own wake-up.
+        $this->travel(10)->seconds();
+        $pushes = [];
+        $send('Fee reminder');
+        $this->assertCount(1, $pushes);
+        $this->assertSame('sending', $this->inTenant(fn () => Message::query()->where('body', 'Fee reminder')->value('status')));
+
+        // Within 5 seconds of a wake-up a new one is not sent; the SMS waits a moment...
+        $pushes = [];
+        $send('Holiday tomorrow');
+        $this->assertCount(0, $pushes);
+        $waker = app(SmsPhoneWaker::class);
+        // ...the phone reported just now (seen), so a fresh SMS is left for it to collect...
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', [])->assertOk();
+        $this->travel(20)->seconds();
+        $this->assertSame(0, $waker->sweep());
+        // ...but once it has waited 40 seconds it is stuck, and the minute check wakes the phone even though it was seen.
+        $this->travel(45)->seconds();
+        $this->phone($token)->postJson('/api/v1/gateway/heartbeat', [])->assertOk();
+        Cache::put('fcm:access-token', 'test-access', 600);
+        $this->assertSame(1, $waker->sweep());
+        $this->assertSame('sending', $this->inTenant(fn () => Message::query()->where('body', 'Holiday tomorrow')->value('status')));
+        // A wake-up is not repeated within a minute.
+        $this->inTenant(fn () => Message::query()->where('body', 'Holiday tomorrow')->update(['status' => 'queued', 'sms_phone_id' => null, 'created_at' => now()->subMinutes(5)]));
+        $this->assertSame(0, $waker->sweep());
         @unlink($credentials);
     }
 

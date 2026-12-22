@@ -1,5 +1,15 @@
 # Changelog
 
+## SMS phone: messages from the site go out at once (21 Dec 2026)
+
+Wake-ups worked, but SMS sent from the site went out "after a while" (often 1–3 minutes). Causes and fixes:
+
+- **No wake-up on Send.** `MessagingService::queue()` gave SMS for the school phone to `SendMessages`, which skips them on purpose ("the phone collects them"), so only the once-a-minute sweep woke the phone. Now `queue()` wakes the phone straight after the page (`SmsPhoneWaker::wake`, deferred), and the wake-up carries the SMS.
+- **Gap between wake-ups** is 5 s (`GAP_SECONDS`), not 20 s. Each wake-up carries only the SMS waiting at that moment, so the next message needs its own.
+- **Sweep:** a phone seen in the last minute was skipped, but in battery-saver mode it sleeps 45 s after its last job, and reports now count as "seen". Now SMS waiting over 40 s (`STUCK_SECONDS`) wake the phone even if it was just seen. An unanswered wake-up is retried after 1 minute (was 2).
+- **Phone app** (taleem-mob PR): a wake-up that arrives while the app is already running now ends its current pause (up to 30 s idle, 60 s after a bad connection, 2 minutes after "no signal"), so its SMS go out within a second. The app also tries to start sending when Google lowered the wake-up's priority (Android allows this when battery use is "No restrictions").
+- Tests: a message from the site is pushed at once with the SMS inside; a second one 10 s later gets its own wake-up; a stuck one is rescued by the sweep even if the phone was seen; no repeat within a minute. Full suite: 421 passed.
+
 ## SMS phone: honest test results and wake-up status (21 Dec 2026)
 
 Seen on a TECNO CN5 (Android 16) after 3 days unused: the test SMS arrived at once, but the website said "Test failed: no phone is connected" and "Not seen", and "Test wake-up" stayed on "Connecting to the school…".
