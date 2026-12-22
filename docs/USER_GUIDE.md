@@ -2,7 +2,7 @@
 
 For school owners, administrators, accountants, teachers, parents and students. The Super Admin (platform owner) guide is [ADMIN_MANUAL.md](ADMIN_MANUAL.md).
 
-Your school's address is `https://taleemerp.store/app/{your-school}`. What you see in the menu depends on your role and your plan; items you do not have permission for are hidden.
+Your school's address is `https://taleemerp.net/app/{your-school}`. What you see in the menu depends on your role and your plan; items you do not have permission for are hidden.
 
 ## 1. Signing in
 

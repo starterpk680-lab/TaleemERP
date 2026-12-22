@@ -182,7 +182,7 @@ The keep-warm visit runs by itself through the existing cron. Details: `docs/PER
 1. Upload the `taleem-sms.apk` file to `public_html/downloads/`.
 2. Add this line to `.env`:
    ```
-   SMS_APP_URL=https://taleemerp.store/downloads/taleem-sms.apk
+   SMS_APP_URL=https://taleemerp.net/downloads/taleem-sms.apk
    ```
 3. Run `php artisan config:cache`.
 
@@ -215,7 +215,7 @@ Pushes go out right after each page finishes (the teacher does not wait). Anythi
 ## Mobile Phase 1 upgrade notes
 
 1. Run `bash ~/taleemerp/deploy/update.sh`. It installs the new `laravel/sanctum` package and creates the `personal_access_tokens` table.
-2. Nothing to add to `.env`. The app talks to `https://taleemerp.store/api/v1`; check it at `https://taleemerp.store/api/v1/schools?q=ab` (it should return JSON).
+2. Nothing to add to `.env`. The app talks to `https://taleemerp.net/api/v1`; check it at `https://taleemerp.net/api/v1/schools?q=ab` (it should return JSON).
 
 ## Phase 12b upgrade notes
 
@@ -228,7 +228,7 @@ Pushes go out right after each page finishes (the teacher does not wait). Anythi
 1. Run `bash ~/taleemerp/deploy/update.sh` (one new index). Its pre-update backup step starts working from the next update on.
 2. Add to `.env`: `BACKUP_KEEP=14` and `HEALTH_TOKEN=<long random value>`, then `php artisan optimize`.
 3. Open **Admin → System status**, press **Back up now**, and check every card is OK.
-4. Point an uptime monitor at `https://taleemerp.store/health/<HEALTH_TOKEN>`.
+4. Point an uptime monitor at `https://taleemerp.net/health/<HEALTH_TOKEN>`.
 5. Work through [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md).
 
 ## Phase 11b upgrade notes

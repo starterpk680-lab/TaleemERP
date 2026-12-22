@@ -1,5 +1,12 @@
 # Changelog
 
+## taleemerp.net only: docs, defaults and the phone apps' starting address (22 Dec 2026)
+
+- Docs (`ADMIN_MANUAL`, `DEPLOYMENT`, `LAUNCH_CHECKLIST`, `MOBILE_API`, `PERFORMANCE`, `USER_GUIDE`) and the `deploy/update.sh` fallback name taleemerp.net instead of taleemerp.store.
+- Phone apps (taleem-mob PR): new builds start on `https://taleemerp.net/` (built-in address, SMS-pairing link host, CI fallbacks), so they no longer need the old domain to find the server.
+- `ADMIN_MANUAL`: "Retiring the old domain": keep the redirect until Google's selected canonical is .net, then remove `OLD_APP_URLS` and the domain (or keep it registered so nobody else can use it).
+- The redirect from the old domain (`MovedDomain`, `OLD_APP_URLS`) is unchanged: it is what tells Google that .net is the original.
+
 ## Website search wording (SEO) and old domain removed from the home page (22 Dec 2026)
 
 - **Page titles and descriptions** now lead with what schools in Pakistan search for, instead of the brand name: "School Management System in Pakistan", "School Management Software for Private Schools", "Academy & Tuition Centre Management Software", fee vouchers / defaulter lists, attendance SMS, result cards, Android app, Excel import, free trial. Titles are at most 62 characters and descriptions at most 160.

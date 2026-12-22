@@ -1,6 +1,6 @@
 # TaleemERP mobile API (v1)
 
-The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-mob`). Base URL: `https://taleemerp.store/api/v1`.
+The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-mob`). Base URL: `https://taleemerp.net/api/v1`.
 
 ## Rules
 

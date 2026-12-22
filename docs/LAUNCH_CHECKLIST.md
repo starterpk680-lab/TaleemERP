@@ -5,7 +5,7 @@ Tick each item before taking paying schools. Details are in [DEPLOYMENT.md](DEPL
 ## Server and configuration
 
 - [ ] Latest `main` deployed with `bash ~/taleemerp/deploy/update.sh`; **System status → Release** shows the expected commit.
-- [ ] `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://taleemerp.store`, `SESSION_SECURE_COOKIE=true`; file permissions `600`.
+- [ ] `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://taleemerp.net`, `SESSION_SECURE_COOKIE=true`; file permissions `600`.
 - [ ] **Database password changed** (it was shared during development) and updated in `.env`, followed by `php artisan optimize`.
 - [ ] `SUPER_ADMIN_PASSWORD` removed from `.env` after the first seed.
 - [ ] HTTPS certificate active (hPanel → SSL) and `http://` redirects to `https://`.
@@ -30,7 +30,7 @@ Tick each item before taking paying schools. Details are in [DEPLOYMENT.md](DEPL
 - [ ] Website pages reviewed; no invented customer numbers, awards or testimonials.
 - [ ] **Privacy policy** and **Terms of service** reviewed by a lawyer.
 - [ ] Plans and prices on the pricing page match **Plans**.
-- [ ] Search engines: production `robots.txt` allows the public site (automatic when `APP_ENV=production`); submit `https://taleemerp.store/sitemap.xml` to Google Search Console.
+- [ ] Search engines: production `robots.txt` allows the public site (automatic when `APP_ENV=production`); submit `https://taleemerp.net/sitemap.xml` to Google Search Console.
 
 ## Final smoke test (15 minutes)
 
