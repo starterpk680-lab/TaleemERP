@@ -8,8 +8,8 @@ This is the handover guide for whoever runs TaleemERP as a business: approving s
 
 | | Where | Who |
 |---|---|---|
-| **Platform (Super Admin)** | `https://taleemerp.store/admin` | You and your staff. Approve schools, set plans, confirm payments, edit the public website, watch system health. |
-| **School workspace** | `https://taleemerp.store/app/{school-slug}` | Each school's owner, staff, teachers, parents and students. A school can only ever see its own data. |
+| **Platform (Super Admin)** | `https://taleemerp.net/admin` | You and your staff. Approve schools, set plans, confirm payments, edit the public website, watch system health. |
+| **School workspace** | `https://taleemerp.net/app/{school-slug}` | Each school's owner, staff, teachers, parents and students. A school can only ever see its own data. |
 
 Super Admin accounts are not attached to any school. Signing in at `/login` with a Super Admin account opens `/admin`.
 
@@ -64,6 +64,11 @@ Rules that protect the business:
 
 Google usually switches within a few days to a few weeks.
 
+**Retiring the old domain** (taleemerp.store). Change of address is optional: the permanent redirect and the "official address" tag on every page also tell Google, just more slowly. Safe order:
+1. The phone apps start on taleemerp.net (app version with `TALEEM_API_URL` default `https://taleemerp.net/`). In GitHub → taleem-mob → Settings → Secrets and variables → Actions → *Variables*, `TALEEM_API_URL` and `TALEEM_DOMAIN` must be empty or the .net address. Installed apps already follow the server to .net after one contact.
+2. Keep the old domain pointing at the site (with the redirect) until *URL inspection* for `https://taleemerp.net/` shows **Google-selected canonical: https://taleemerp.net/**. If the old domain disappears earlier, Google can no longer see the redirect and keeps its old choice longer.
+3. Then remove `OLD_APP_URLS` from `.env` and remove the domain in hPanel (or let it expire). Note: an expired domain can be bought by someone else and used to pretend to be TaleemERP, so keeping it registered (redirecting) is the safer choice.
+
 After that, every website edit is sent to Bing automatically (IndexNow). Each page also carries structured data, and `/llms.txt` gives AI assistants a plain summary; both are built from the website content.
 
 What helps most after the setup:
@@ -113,7 +118,7 @@ Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep t
 
 The page also shows the running release, PHP/Laravel versions, whether **debug mode** is on (must be **off** in production), the mail driver (`log` means emails are not being sent) and the latest error lines from the log.
 
-**External uptime check:** put a long random value in `.env` as `HEALTH_TOKEN` (e.g. `php -r "echo bin2hex(random_bytes(24));"`), then add a free monitor (UptimeRobot, Better Stack…) for `https://taleemerp.store/health/{HEALTH_TOKEN}` with a keyword check on `"status":"ok"`. It returns HTTP 503 when the database, cron or queue is unhealthy. Keep the token private. The basic `https://taleemerp.store/up` only says whether PHP runs.
+**External uptime check:** put a long random value in `.env` as `HEALTH_TOKEN` (e.g. `php -r "echo bin2hex(random_bytes(24));"`), then add a free monitor (UptimeRobot, Better Stack…) for `https://taleemerp.net/health/{HEALTH_TOKEN}` with a keyword check on `"status":"ok"`. It returns HTTP 503 when the database, cron or queue is unhealthy. Keep the token private. The basic `https://taleemerp.net/up` only says whether PHP runs.
 
 ## 8. Backups and restore
 

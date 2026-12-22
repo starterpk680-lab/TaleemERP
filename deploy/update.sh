@@ -8,7 +8,7 @@ APP="$HOME/taleemerp"
 # Website folder: WEB_ROOT if set, otherwise worked out from APP_URL in .env
 # (so the script keeps working after moving to a new domain).
 DOMAIN=$(grep -E '^APP_URL=' "$APP/.env" 2>/dev/null | head -1 | sed -E 's#^APP_URL=["'"'"']?https?://([^/"'"'"']+).*#\1#; s#^www\.##')
-WEB="${WEB_ROOT:-$HOME/domains/${DOMAIN:-taleemerp.store}/public_html}"
+WEB="${WEB_ROOT:-$HOME/domains/${DOMAIN:-taleemerp.net}/public_html}"
 if [ ! -d "$WEB" ]; then
   echo "✗ Website folder $WEB not found. Run: WEB_ROOT=/path/to/public_html bash $0"
   exit 1

@@ -15,7 +15,7 @@
 - Microsoft Edge (and Chrome's Memory Saver) puts unused tabs to sleep. Coming back reloads the whole page.
 - On shared hosting, PHP workers that have been idle are stopped, so that first reload also waits for a cold start.
 - **Fix:** the scheduler now visits `/up` every 5 minutes on production ("keep-warm"), so a worker stays warm and the code cache stays loaded.
-- **Optional, per computer:** in Edge, Settings → System and performance → "Never put these sites to sleep" → add `taleemerp.store`.
+- **Optional, per computer:** in Edge, Settings → System and performance → "Never put these sites to sleep" → add `taleemerp.net`.
 
 ## Measured (local copy of the demo school, second request, server time only)
 
