@@ -1,5 +1,17 @@
 # Changelog
 
+## Website: fee management page and more search wording (22 Dec 2026)
+
+Based on the keyword sheet analysis (items 1, 2, 3, 5 and 6 of the placement plan).
+
+- **New page `/fee-management-software`** ("School Fee Management Software & Fee Challans"): fee vouchers / challans (3 copies, by month, class or section), defaulter list and reports, fee counter for the whole family, receipts and reversal, late fee, discounts and scholarships, SMS reminders, cashbook, parents seeing fees. Four fee FAQs (category "Fees") are shown on it. Every claim was checked in the code; it does not say parents can pay online through TaleemERP, or mention advance payments.
+- **Menus:** "Fee management" in the header (Features) and footer now opens the new page instead of `/features#feature-fees`.
+- **Home:** title "School Management Software & System in Pakistan | TaleemERP"; the third hero point says it is cloud based and nothing has to be installed.
+- **For academies:** the text uses "academy management system", and three academy FAQs are shown (different fees in one batch, teachers see only their own batches, coaching and tuition centres).
+- **Pricing:** new section "What does school management software cost in Pakistan?" explaining what decides the quote (students, branches, plan), without prices.
+- **FAQ page:** "Can we manage several branches?", "Do we need to install anything?", "Is TaleemERP a school ERP?".
+- **Live site:** migration `2027_01_13_000001` adds the page, sections and FAQs only on a site that already has website content (a new installation gets them from the starter content), changes only text still exactly as first written, moves only menu links that still point to `/features#feature-fees`, never touches a page the owner already made at that address, and clears the website cache. `down()` removes what it added.
+
 ## taleemerp.net only: docs, defaults and the phone apps' starting address (22 Dec 2026)
 
 - Docs (`ADMIN_MANUAL`, `DEPLOYMENT`, `LAUNCH_CHECKLIST`, `MOBILE_API`, `PERFORMANCE`, `USER_GUIDE`) and the `deploy/update.sh` fallback name taleemerp.net instead of taleemerp.store.

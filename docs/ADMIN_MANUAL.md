@@ -86,6 +86,8 @@ Each school connects its **own** SMS gateway in its Settings → Communication (
 
 Page titles and descriptions (Super Admin → Website → Pages → SEO) lead with what schools search for: "school management system in Pakistan", fee vouchers, attendance SMS, result cards, academies and tuition centres. When you edit them, keep the main words first, titles under about 60 characters and descriptions under about 160, and describe only what the system really does. `/login` and `/download` are intentionally not indexed; Search Console lists them under "Excluded by 'noindex' tag", which is fine.
 
+**Fee management page** (`/fee-management-software`): a normal website page, edited in Super Admin → Website → Pages like the others. Its FAQ section shows the FAQs in the category **Fees**, and the For academies FAQ section shows the category **Academies**: add or edit FAQs with that category to change them. If you add a fee feature to the page, only describe what the system really does.
+
 ### Marketing emails to schools (Super Admin → Marketing)
 
 Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep talking to the ones who reply, all inside Super Admin.
