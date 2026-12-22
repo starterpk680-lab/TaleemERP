@@ -266,6 +266,85 @@ class WebsiteCmsTest extends TestCase
         $this->assertSame(4, DB::table('cms_faqs')->where('category', 'Fees')->count());
     }
 
+    public function test_coaching_and_app_pages_update_adds_them_once_and_keeps_owner_pages(): void
+    {
+        $migration = require database_path('migrations/2027_01_14_000001_coaching_and_app_pages.php');
+        $fresh = DB::table('cms_faqs')->count();
+        // As the live site is now: neither page, coaching links to the Solutions section, no app link, none of the FAQs.
+        CmsPage::query()->whereIn('slug', ['coaching-centre-software', 'school-app'])->delete();
+        DB::table('cms_menu_items')->where('url', '/coaching-centre-software')->update(['url' => '/solutions#solution-coaching']);
+        DB::table('cms_menu_items')->where('url', '/school-app')->delete();
+        DB::table('cms_faqs')->whereIn('category', ['Coaching', 'App'])->delete();
+        $before = DB::table('cms_faqs')->count();
+        $footer = DB::table('cms_menu_items')->where('location', 'footer_platform')->count();
+
+        $migration->up();
+        $migration->up(); // running twice adds nothing twice
+
+        $this->assertSame($before + 7, DB::table('cms_faqs')->count());
+        $this->assertSame($fresh, DB::table('cms_faqs')->count());
+        $this->assertSame(0, DB::table('cms_menu_items')->where('url', '/solutions#solution-coaching')->count());
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/coaching-centre-software')->count(), 'header and footer link to the coaching page');
+        $this->assertSame($footer + 1, DB::table('cms_menu_items')->where('location', 'footer_platform')->count());
+        $this->assertSame('/school-app', DB::table('cms_menu_items')->where('location', 'footer_platform')->orderByDesc('sort_order')->value('url'), 'the app link is last in the footer list');
+
+        $html = $this->get('/coaching-centre-software')->assertOk()->getContent();
+        $this->assertStringContainsString('<title>Coaching Centre Management Software in Pakistan | TaleemERP</title>', $html);
+        $this->assertStringContainsString('Coaching centre management software, built around tests', $html);
+        $this->assertStringContainsString('Can a coaching centre run weekly tests with positions?', $html);
+        $this->assertStringContainsString('href="/fee-management-software"', $html);
+        $this->assertStringContainsString('href="/school-app"', $html);
+        $this->assertStringNotContainsString('Is there an iPhone app?', $html, 'only the coaching FAQs');
+
+        $html = $this->get('/school-app')->assertOk()->getContent();
+        $this->assertStringContainsString('<title>School Management App for Teachers &amp; Parents | TaleemERP</title>', $html);
+        $this->assertStringContainsString('The school management app for teachers, parents and students', $html);
+        $this->assertStringContainsString('Is there an iPhone app?', $html);
+        $this->assertStringContainsString('href="/download"', $html);
+        $this->assertStringContainsString('Result published', $html, 'the parent phone sample is shown');
+        $sitemap = $this->get('/sitemap.xml')->getContent();
+        $this->assertStringContainsString('/coaching-centre-software', $sitemap);
+        $this->assertStringContainsString('/school-app', $sitemap);
+
+        // Undoing it removes exactly what it added.
+        $migration->down();
+        $this->assertSame(0, CmsPage::query()->whereIn('slug', ['coaching-centre-software', 'school-app'])->count());
+        $this->assertSame($before, DB::table('cms_faqs')->count());
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/solutions#solution-coaching')->count());
+        $this->assertSame($footer, DB::table('cms_menu_items')->where('location', 'footer_platform')->count());
+
+        // A page the owner already made at one of the addresses is never replaced or removed.
+        $own = CmsPage::query()->create(['slug' => 'school-app', 'title' => 'Our app', 'meta_title' => 'Our own app page', 'status' => 'published', 'in_sitemap' => true]);
+        $migration->up();
+        $this->assertSame(1, CmsPage::query()->where('slug', 'school-app')->count());
+        $this->assertSame(0, $own->sections()->count());
+        $migration->down();
+        $this->assertSame('Our own app page', $own->fresh()->meta_title);
+
+        // A brand-new installation gets nothing from this update: the starter content has it all.
+        CmsPage::query()->delete();
+        DB::table('cms_faqs')->delete();
+        DB::table('cms_menu_items')->delete();
+        $migration->up();
+        $this->assertSame(0, CmsPage::query()->count());
+        $this->assertSame(0, DB::table('cms_faqs')->count());
+        $this->assertSame(0, DB::table('cms_menu_items')->count());
+    }
+
+    public function test_new_install_has_the_coaching_and_app_pages(): void
+    {
+        foreach (['coaching-centre-software', 'school-app'] as $slug) {
+            $page = CmsPage::query()->where('slug', $slug)->firstOrFail();
+            $this->assertSame(['page_header', 'image_text', 'image_text', 'feature_grid', 'faq', 'cta'], $page->sections()->reorder('sort_order')->pluck('type')->all());
+        }
+        $this->assertSame('parent-app', CmsPage::query()->where('slug', 'school-app')->first()->sections()->where('type', 'image_text')->reorder('sort_order')->first()->content['visual']);
+        $this->assertSame(2, DB::table('cms_menu_items')->where('url', '/coaching-centre-software')->count());
+        $this->assertSame(1, DB::table('cms_menu_items')->where('url', '/school-app')->count());
+        $this->assertSame(0, DB::table('cms_menu_items')->where('url', '/solutions#solution-coaching')->count());
+        $this->assertSame(3, DB::table('cms_faqs')->where('category', 'Coaching')->count());
+        $this->assertSame(4, DB::table('cms_faqs')->where('category', 'App')->count());
+    }
+
     // ── Content safety ────────────────────────────────────────────────
 
     public function test_section_content_is_sanitised(): void

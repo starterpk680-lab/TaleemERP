@@ -1,5 +1,16 @@
 # Changelog
 
+## Website: coaching centre page and school app page (22 Dec 2026)
+
+Items 4 and 7 of the keyword placement plan.
+
+- **New page `/coaching-centre-software`** ("Coaching Centre Management Software in Pakistan"): test series (class and monthly tests, positions, result SMS, question bank with Urdu), a separate fee for every student even in the same batch (links to the fee page), batches as classes or sections, attendance at the start of class, teacher accounts, admissions all year, SMS to parents, the app (links to the app page). Three coaching FAQs (category "Coaching").
+- **New page `/school-app`** ("School Management App for Teachers & Parents"): what parents and students see, what teachers do (offline saving included), what the office can do (fees, admissions, staff attendance, notices, notifications), download from taleemerp.net (not Play Store), the separate SMS phone app. Four app FAQs (category "App"): where to download, iPhone (not yet; use a browser), without internet, one login for several children. Buttons go to `/download`.
+- **New phone sample** "Parent app (phone)" (`parent-app`) for website sections: a parent's home screen with made-up data, labelled "Sample".
+- **Menus:** "Coaching centres" (header Solutions and footer) opens the new page instead of `/solutions#solution-coaching`; the footer Platform list gets "Android app" → `/school-app`.
+- Every claim was checked in the website and Android app code (for example: staff attendance in the app needs signal; chat is shown as "if your school turns it on" because it is off by default).
+- **Live site:** migration `2027_01_14_000001` adds the pages and FAQs only on a site that already has website content, leaves a page the owner already made at either address alone, moves only menu links still pointing to `/solutions#solution-coaching`, adds the footer link once, and clears the website cache. `down()` removes what it added.
+
 ## Website: fee management page and more search wording (22 Dec 2026)
 
 Based on the keyword sheet analysis (items 1, 2, 3, 5 and 6 of the placement plan).

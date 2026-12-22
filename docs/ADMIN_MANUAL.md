@@ -88,6 +88,8 @@ Page titles and descriptions (Super Admin → Website → Pages → SEO) lead wi
 
 **Fee management page** (`/fee-management-software`): a normal website page, edited in Super Admin → Website → Pages like the others. Its FAQ section shows the FAQs in the category **Fees**, and the For academies FAQ section shows the category **Academies**: add or edit FAQs with that category to change them. If you add a fee feature to the page, only describe what the system really does.
 
+**Coaching centre and app pages** (`/coaching-centre-software`, `/school-app`): normal pages, edited in Super Admin → Website → Pages. Their FAQ sections show the categories **Coaching** and **App**. The phone picture on the app page is the visual "Parent app (phone)", which any image-and-text section can use. When the app changes (for example an iPhone version or Play Store), update the App FAQs and the "Download from TaleemERP" card.
+
 ### Marketing emails to schools (Super Admin → Marketing)
 
 Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep talking to the ones who reply, all inside Super Admin.
