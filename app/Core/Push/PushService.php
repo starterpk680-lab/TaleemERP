@@ -252,14 +252,23 @@ class PushService
         return ['sent' => $sent, 'gone' => $gone];
     }
 
+    /**
+     * Google says the address itself is dead. A 404 alone is not enough (a wrong project id gives
+     * one too), nor is INVALID_ARGUMENT: it also means a faulty message, e.g. one that is too big.
+     */
     private function tokenGone(Response $res): bool
     {
-        if ($res->status() === 404) {
+        $details = collect($res->json('error.details', []));
+        $codes = $details->pluck('errorCode');
+        if ($codes->contains('UNREGISTERED')) {
             return true;
         }
-        $code = collect($res->json('error.details', []))->pluck('errorCode')->filter()->first();
+        if (! $codes->contains('INVALID_ARGUMENT') && $res->json('error.status') !== 'INVALID_ARGUMENT') {
+            return false;
+        }
 
-        return in_array($code, ['UNREGISTERED', 'INVALID_ARGUMENT'], true) && $res->status() !== 500;
+        return $details->pluck('fieldViolations')->flatten(1)->contains(fn ($v) => ($v['field'] ?? null) === 'message.token')
+            || str_contains(strtolower((string) $res->json('error.message')), 'registration token');
     }
 
     /** OAuth access token from the service account (signed JWT), cached for 50 minutes. */

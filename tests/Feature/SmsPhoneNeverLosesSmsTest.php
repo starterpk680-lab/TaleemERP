@@ -261,6 +261,18 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
         $this->assertSame('sent', $this->sms($id)->status);
     }
 
+    public function test_a1_not_confirmed_but_then_delivered_is_not_sent_again(): void
+    {
+        $token = $this->pair();
+        [$id] = $this->queueSms(1);
+        $this->collect($token);
+        $this->report($token, [$id], 'retry', ['error' => self::UNCONFIRMED]);
+        $this->report($token, [$id], 'delivered');
+        $this->travel(20)->minutes();
+        $this->assertSame([], $this->collect($token));
+        $this->assertSame('delivered', $this->sms($id)->status);
+    }
+
     /* ------------------------------------------------------------ A2: the phone is off */
 
     public function test_a2_phone_off_for_6_hours_then_every_sms_is_sent_once(): void
@@ -291,8 +303,9 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
     public function test_a2_a_wake_up_the_phone_never_answered_is_not_an_attempt(): void
     {
         $this->useFirebase();
-        $this->pair('Off', ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32))]);
+        $this->pair('Off', ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32)), 'last_seen_at' => now()->subHour()]);
         [$id] = $this->queueSms(1);
+        $this->travel(2)->minutes();
         app(SmsPhoneWaker::class)->sweep();
         $this->assertSame('sending', $this->sms($id)->status);
         $this->assertSame(0, $this->sms($id)->attempts);
@@ -313,6 +326,18 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
             $this->minutesPass(10);
             $this->assertSame([1, 3, 8], array_map(fn ($p) => $p['at'] - $from, $this->pushes), "after a {$path}");
         }
+    }
+
+    public function test_a2_when_google_is_down_the_phone_is_not_treated_as_silent(): void
+    {
+        $this->useFirebase();
+        $this->pair('Fine', ['push_token' => 'tok', 'last_seen_at' => now()->subHour(), 'woken_at' => now()]);
+        $this->queueSms(1);
+        $this->googleSays = ['', 503];
+        $this->minutesPass(30);
+        $this->googleSays = null;
+        $this->minutesPass(1);
+        $this->assertSame([31], array_column($this->pushes, 'at'));
     }
 
     public function test_a2_after_contact_sms_travel_inside_the_wake_up_again(): void
@@ -387,8 +412,9 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
     public function test_b5_a_dead_address_is_replaced_within_one_heartbeat(): void
     {
         $this->useFirebase();
-        $token = $this->pair('Old address', ['push_token' => 'dead', 'push_key' => base64_encode(random_bytes(32))]);
+        $token = $this->pair('Old address', ['push_token' => 'dead', 'push_key' => base64_encode(random_bytes(32)), 'last_seen_at' => now()->subHour()]);
         $this->queueSms(1);
+        $this->travel(2)->minutes();
         $this->googleSays = [['error' => ['code' => 404, 'status' => 'NOT_FOUND', 'details' => [['errorCode' => 'UNREGISTERED']]]], 404];
         app(SmsPhoneWaker::class)->sweep();
         $this->googleSays = null;

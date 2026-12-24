@@ -6,6 +6,7 @@ use App\Core\Push\PushService;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 use function Illuminate\Support\defer;
 
@@ -24,6 +25,9 @@ class SmsPhoneWaker
 
     /** SMS still waiting this long are stuck: the minute sweep wakes the phone even if it was seen just now. */
     public const STUCK_SECONDS = 40;
+
+    /** Minutes between two wake-ups of the minute sweep while the phone stays silent; any contact starts again. */
+    public const SILENT_GAPS = [1, 2, 5, 15];
 
     /** Providers already scheduled for a wake-up in this request. */
     private array $scheduled = [];
@@ -70,7 +74,8 @@ class SmsPhoneWaker
      * Every minute: wake phones that still have SMS waiting. A phone seen in the last minute is
      * normally collecting by itself, so it is left alone, unless SMS have been waiting for
      * STUCK_SECONDS (it went back to sleep, or Android blocks its internet). A wake-up that got
-     * no result is retried after a minute.
+     * no result is retried after 1, 2, 5, then every 15 minutes. SMS that wait after "no signal" on
+     * that phone do not wake it before their time.
      */
     public function sweep(): int
     {
@@ -78,12 +83,14 @@ class SmsPhoneWaker
             return 0;
         }
         $waiting = fn ($q, ?int $olderThan = null) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued')
+            ->where(fn ($w) => $w->whereNull('messages.next_try_at')->orWhere('messages.next_try_at', '<=', now())->orWhereColumn('messages.postponed_by', '!=', 'sms_phones.id'))
             ->when($olderThan, fn ($w) => $w->where('messages.created_at', '<', now()->subSeconds($olderThan)));
         $ids = SmsPhone::query()->withoutGlobalScopes()->whereNotNull('push_token')->where('paused', false)
-            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<', now()->subMinute()))
+            ->where(fn ($q) => $q->whereNull('woken_at')->orWhere('woken_at', '<=', now()->subMinute()))
             ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute())->orWhereExists(fn ($w) => $waiting($w, self::STUCK_SECONDS)))
             ->whereExists(fn ($q) => $waiting($q))
-            ->get();
+            ->get()
+            ->filter(fn (SmsPhone $p) => $p->woken_at === null || $p->woken_at->lte(now()->subMinutes(self::SILENT_GAPS[min($p->silent_sweeps, count(self::SILENT_GAPS) - 1)])));
         $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
             ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();
         $ids = $ids->reject(fn ($ph) => in_array($ph->provider_id, $quiet, true));
@@ -91,8 +98,12 @@ class SmsPhoneWaker
             return 0;
         }
         SmsPhone::query()->withoutGlobalScopes()->whereKey($ids->pluck('id'))->update(['woken_at' => now()]);
+        $sent = $this->deliver($ids);
+        if ($sent > 0) { // when Google cannot be reached, the phone is not the silent one
+            SmsPhone::query()->withoutGlobalScopes()->whereKey($ids->pluck('id'))->update(['silent_sweeps' => DB::raw('LEAST(silent_sweeps + 1, 1000)')]);
+        }
 
-        return $this->deliver($ids);
+        return $sent;
     }
 
     /**
@@ -115,7 +126,9 @@ class SmsPhoneWaker
                 $r = $this->push->sendData([$carrier->push_token], $handed['data'], SmsPushJobs::LIFETIME_SECONDS);
                 $sent += $r['sent'];
                 $gone = [...$gone, ...$r['gone']];
-                if ($r['sent'] < 1) {
+                if ($r['sent'] > 0) {
+                    $carrier->noteSmsWake();
+                } else {
                     $this->jobs->giveBack($carrier, $handed['ids']); // not stuck: collected the normal way
                     $plain[] = $carrier->push_token;
                 }
@@ -132,7 +145,7 @@ class SmsPhoneWaker
             $gone = [...$gone, ...$r['gone']];
         }
         if ($gone) {
-            SmsPhone::query()->withoutGlobalScopes()->whereIn('push_token', $gone)->update(['push_token' => null]);
+            SmsPhone::forgetPushTokens(array_unique($gone));
         }
 
         return $sent;

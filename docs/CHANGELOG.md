@@ -1,5 +1,18 @@
 # Changelog
 
+## SMS phone: no lost SMS, no lost connection (24 Dec 2026)
+
+Part 1 of the SMS gateway brief (website only). Works with the SMS app schools have installed now.
+
+- **No signal is not a failure.** No signal, airplane mode, SMS permission off and Android's SMS limit put the SMS back in the queue (next try after 2, 5, 10, then every 15 minutes) and never fail it. Another phone of the same school may send it at once. Reports may carry a `reason` and `not_tried`; reports with only an error text are still understood.
+- **"Not confirmed in time" still stops after 3 tries**, because the SMS may have left and a parent must not be texted again and again. A late "delivered" report ends it.
+- **A lost wake-up is not a try.** A try is counted when the phone reports it. After two unanswered wake-ups with SMS inside, the SMS stay on the website and the phone gets plain wake-ups. Exception: a phone that reports blocked background internet still gets them inside, because it cannot collect them.
+- **A silent phone is woken after 1, 2, 5, then every 15 minutes.** Any contact starts again.
+- **A suspended school keeps its phones paired:** 403 `school_paused` (it was 401, which makes the app erase its connection). 401 `phone_removed` only for a phone that was removed. A request without the key (header dropped by the hosting) gets 403 `key_missing`.
+- **Dead Firebase addresses:** the website keeps the hash, does not take the same address again, and answers `push_token_bad: true`. An address is dropped only when Google's error is about the address (also for the main app's notifications).
+- **No expiry yet** (part 3 of the brief): an SMS now waits until a phone sends it.
+- **Live site:** migration `2027_01_15_000001` adds columns to `messages` and `sms_phones` and sets the tries of waiting phone SMS to 0. SMS that already failed are not sent again.
+
 ## Website: coaching centre page and school app page (22 Dec 2026)
 
 Items 4 and 7 of the keyword placement plan.

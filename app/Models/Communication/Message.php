@@ -3,6 +3,7 @@
 namespace App\Models\Communication;
 
 use App\Core\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,7 +17,13 @@ class Message extends Model
 
     protected function casts(): array
     {
-        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime'];
+        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'next_try_at' => 'datetime'];
+    }
+
+    /** Not waiting after "no signal" on this very phone (another phone of the school may try at once). */
+    public function scopeDueFor(Builder $q, int $phoneId): void
+    {
+        $q->where(fn ($w) => $w->whereNull('next_try_at')->orWhere('next_try_at', '<=', now())->orWhere('postponed_by', '!=', $phoneId));
     }
 
     public function batch(): BelongsTo
