@@ -14,7 +14,9 @@ use App\Modules\Attendance\AutoAbsent;
 use App\Modules\Cms\IndexNow;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Communication\ResultMessages;
+use App\Modules\Communication\SmsExpiry;
 use App\Modules\Communication\SmsPhoneWaker;
+use App\Modules\Communication\SmsPushJobs;
 use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
 use App\Modules\Marketing\MarketingInbox;
@@ -226,9 +228,5 @@ Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()
     ->weeklyOn(0, '21:30');
 
 // SMS the school's phone picked up but never confirmed (phone switched off mid-way) go back to the queue.
-Schedule::call(function () {
-    // 30 minutes: the SMS app keeps unconfirmed results and sends them on its next contact,
-    // so a slow report is not mistaken for a lost SMS (which would text the parent twice).
-    DB::table('messages')->where('status', 'sending')->whereNotNull('sms_phone_id')->where('claimed_at', '<', now()->subMinutes(30))
-        ->update(['status' => DB::raw("CASE WHEN attempts >= 3 THEN 'failed' ELSE 'queued' END"), 'error' => DB::raw("CASE WHEN attempts >= 3 THEN 'The phone did not confirm sending.' ELSE error END"), 'sms_phone_id' => null, 'claimed_at' => null]);
-})->name('sms-phone-requeue')->everyFiveMinutes();
+Schedule::call(fn () => SmsExpiry::run())->name('sms-expire')->everyMinute()->withoutOverlapping(5);
+Schedule::call(fn () => SmsPushJobs::takeBackSilent())->name('sms-phone-requeue')->everyFiveMinutes();

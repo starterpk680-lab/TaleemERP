@@ -184,7 +184,7 @@ class SmsSettingsController extends Controller
         $phone->forceFill(['woken_at' => $sent])->save();
         $r = $push->sendData([$phone->push_token], ['type' => 'sms_wake']);
         if ($r['gone']) {
-            $phone->forceFill(['push_token' => null])->save();
+            SmsPhone::forgetPushTokens($r['gone']);
             throw ValidationException::withMessages(['phone' => 'The phone\'s wake-up address has expired (the app was removed or its data cleared). Open the SMS app on the phone once to renew it.']);
         }
         if (($r['sent'] ?? 0) < 1) {
@@ -290,7 +290,7 @@ class SmsSettingsController extends Controller
                 'last_wake' => $ph->device['last_wake'] ?? null,
             ])->values() : [],
             'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
-            'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->count() : 0,
+            'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->notExpired()->count() : 0,
         ];
     }
 }

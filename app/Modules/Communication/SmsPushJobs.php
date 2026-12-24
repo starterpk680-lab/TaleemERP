@@ -46,7 +46,7 @@ class SmsPushJobs
      */
     public function handOut(SmsPhone $phone): ?array
     {
-        if (! self::validKey($phone->push_key) || $phone->paused || ($phone->device['sms_allowed'] ?? true) === false) {
+        if (! self::validKey($phone->push_key) || ! $phone->takesSmsInWake() || $phone->paused || ($phone->device['sms_allowed'] ?? true) === false) {
             return null;
         }
         $left = $phone->daily_limit - $phone->sentTodayCount();
@@ -55,25 +55,29 @@ class SmsPushJobs
         }
 
         return DB::transaction(function () use ($phone, $left) {
-            $rows = Message::query()->withoutGlobalScopes()->where('provider_id', $phone->provider_id)->where('status', 'queued')->where('channel', 'sms')
+            $rows = Message::query()->withoutGlobalScopes()->where('provider_id', $phone->provider_id)->where('status', 'queued')->where('channel', 'sms')->dueFor($phone->id)->notExpired()
                 ->orderBy('id')->limit(min(self::MAX_JOBS, $left))->lockForUpdate()->get();
             $jobs = [];
             $data = null;
+            $until = now()->addSeconds(self::LIFETIME_SECONDS);
             foreach ($rows as $m) {
                 $try = [...$jobs, ['id' => $m->id, 'to' => $m->to, 'body' => $m->body, 'sim_slot' => $phone->sim_slot]];
-                $candidate = $this->encrypt($phone->push_key, ['jobs' => $try, 'exp' => now()->addSeconds(self::LIFETIME_SECONDS)->getTimestamp()]);
+                $end = $m->expires_at?->lt($until) ? $m->expires_at : $until; // the phone drops the wake-up when its first SMS is too late
+                $candidate = $this->encrypt($phone->push_key, ['jobs' => $try, 'exp' => $end->getTimestamp()]);
                 if (strlen($candidate['c']) > self::MAX_CIPHERTEXT) {
                     break; // the rest is collected the normal way
                 }
                 $jobs = $try;
+                $until = $end;
                 $data = $candidate;
             }
             if ($jobs === [] || $data === null) {
                 return null;
             }
             $ids = array_column($jobs, 'id');
+            // Not an attempt yet: that is counted when the phone says it tried.
             Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->update([
-                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'attempts' => DB::raw('attempts + 1'), 'updated_at' => now(),
+                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'updated_at' => now(),
             ]);
 
             return ['data' => ['type' => 'sms_jobs', 'v' => '1', 'n' => $data['n'], 'c' => $data['c']], 'ids' => $ids];
@@ -84,7 +88,18 @@ class SmsPushJobs
     public function giveBack(SmsPhone $phone, array $ids): void
     {
         Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->where('status', 'sending')->where('sms_phone_id', $phone->id)
-            ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'attempts' => DB::raw('GREATEST(attempts - 1, 0)'), 'updated_at' => now()]);
+            ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'updated_at' => now()]);
+    }
+
+    /**
+     * SMS a phone was given but never reported (switched off, wake-up lost) go back to the queue.
+     * After 30 minutes: the app keeps unconfirmed results and sends them on its next contact, so a
+     * slow report is not mistaken for a lost SMS (which would text the parent twice).
+     */
+    public static function takeBackSilent(): int
+    {
+        return Message::query()->withoutGlobalScopes()->where('status', 'sending')->whereNotNull('sms_phone_id')->where('claimed_at', '<', now()->subMinutes(30))
+            ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null]);
     }
 
     /**

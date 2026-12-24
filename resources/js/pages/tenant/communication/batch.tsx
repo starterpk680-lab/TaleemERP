@@ -16,7 +16,7 @@ type Msg = { id: number; to: string; name: string | null; body: string; parts: n
 type Props = { batch: { id: number; title: string; channel: 'sms' | 'whatsapp'; source: string; total: number; parts: number; cost: number; status: string; created_at: string | null; by: string | null }; counts: Record<string, number>; messages: Paginated<Msg>; filters: { status: string | null }; canRetry: boolean };
 
 const label: Record<string, [string, string]> = {
-    queued: ['Queued', 'text-muted-foreground'], sending: ['Sending', 'text-muted-foreground'], sent: ['Sent', 'text-info'], delivered: ['Delivered', 'text-success'], failed: ['Failed', 'text-destructive'], manual: ['Opened in WhatsApp', 'text-success'],
+    queued: ['Queued', 'text-muted-foreground'], sending: ['Sending', 'text-muted-foreground'], sent: ['Sent', 'text-info'], delivered: ['Delivered', 'text-success'], failed: ['Failed', 'text-destructive'], expired: ['Not sent: too late', 'text-destructive'], manual: ['Opened in WhatsApp', 'text-success'],
 };
 
 export default function Batch({ batch, counts, messages, filters, canRetry }: Props) {

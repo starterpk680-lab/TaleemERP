@@ -6,6 +6,7 @@ use App\Core\Push\PushService;
 use App\Core\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /** A school phone that sends SMS through its own SIM (TaleemERP SMS Phone app). */
 class SmsPhone extends Model
@@ -14,11 +15,17 @@ class SmsPhone extends Model
 
     protected $fillable = ['provider_id', 'name', 'device', 'sims', 'sim_slot', 'daily_limit', 'paused'];
 
-    protected $hidden = ['token_hash', 'push_token', 'push_key'];
+    protected $hidden = ['token_hash', 'push_token', 'push_key', 'dead_push_hash'];
+
+    /** A wake-up without any contact after this long counts as not answered. */
+    public const ANSWER_MINUTES = 2;
+
+    /** After this many unanswered wake-ups with SMS inside, the SMS wait on the website instead. */
+    public const MAX_UNANSWERED_SMS_WAKES = 2;
 
     protected function casts(): array
     {
-        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
+        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
     }
 
     public function provider(): BelongsTo
@@ -48,6 +55,61 @@ class SmsPhone extends Model
     public function sleeping(): bool
     {
         return ! $this->online() && $this->reachable();
+    }
+
+    /** Any contact from the phone: it is awake and answers its wake-ups. Not saved yet. */
+    public function markSeen(): static
+    {
+        return $this->forceFill(['last_seen_at' => now(), 'sms_woken_at' => null, 'unanswered_sms_wakes' => 0, 'silent_sweeps' => 0]);
+    }
+
+    /**
+     * SMS may travel inside the wake-up. Not to a phone that left the last two such wake-ups
+     * unanswered (it is probably off): its SMS wait on the website until it comes back. The last
+     * one gets two minutes, because a phone that is busy sending answers a little later. A phone
+     * whose background internet is blocked cannot answer, but does send what is inside.
+     */
+    public function takesSmsInWake(): bool
+    {
+        return ($this->device['bg_data'] ?? null) === false
+            || $this->unanswered_sms_wakes < self::MAX_UNANSWERED_SMS_WAKES
+            || $this->sms_woken_at === null || $this->sms_woken_at->gt(now()->subMinutes(self::ANSWER_MINUTES));
+    }
+
+    /** Google accepted a wake-up with SMS inside. */
+    public function noteSmsWake(): void
+    {
+        static::query()->withoutGlobalScopes()->whereKey($this->id)
+            ->update(['sms_woken_at' => now(), 'unanswered_sms_wakes' => DB::raw('LEAST(unanswered_sms_wakes + 1, 1000)')]);
+    }
+
+    /**
+     * The address from the phone's heartbeat. One that Google called dead is not taken again
+     * (the app may not know it yet); any other replaces it.
+     */
+    public function takePushToken(string $token): void
+    {
+        if ($this->dead_push_hash === null || ! hash_equals($this->dead_push_hash, hash('sha256', $token))) {
+            $this->forceFill(['push_token' => $token, 'dead_push_hash' => null]);
+        }
+    }
+
+    /** The website needs a new Firebase address from this phone. */
+    public function needsNewPushToken(): bool
+    {
+        return $this->dead_push_hash !== null && blank($this->push_token);
+    }
+
+    /**
+     * Google says these addresses are gone.
+     *
+     * @param  iterable<string>  $tokens
+     */
+    public static function forgetPushTokens(iterable $tokens): void
+    {
+        foreach ($tokens as $token) {
+            static::query()->withoutGlobalScopes()->where('push_token', $token)->update(['push_token' => null, 'dead_push_hash' => hash('sha256', $token)]);
+        }
     }
 
     public function sentTodayCount(): int

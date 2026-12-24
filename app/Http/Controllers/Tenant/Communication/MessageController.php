@@ -123,7 +123,7 @@ class MessageController extends Controller
                 'sent_at' => $m->sent_at?->toIso8601String(), 'delivered_at' => $m->delivered_at?->toIso8601String(), 'wa' => $m->channel === 'whatsapp' ? MessagingService::waLink($m->to, $m->body) : null,
             ]),
             'filters' => ['status' => $request->query('status')],
-            'canRetry' => $batch->channel === 'sms' && ($counts['failed'] ?? 0) > 0 && $this->messaging->activeSms() !== null,
+            'canRetry' => $batch->channel === 'sms' && $this->messaging->retryable($batch)->exists() && $this->messaging->activeSms() !== null,
         ]);
     }
 

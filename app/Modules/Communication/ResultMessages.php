@@ -136,7 +136,7 @@ class ResultMessages
             'no_phone' => (clone $sent)->where('outcome', 'no_phone')->count(),
             'last_at' => (clone $sent)->max('queued_at'),
             'delivered' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->whereIn('status', ['sent', 'delivered'])->count(),
-            'failed' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->where('status', 'failed')->count(),
+            'failed' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->whereIn('status', ['failed', 'expired'])->count(),
             'students' => ExamResult::query()->where('exam_id', $exam->id)->count(),
             'delay' => $this->delayMinutes(),
         ];

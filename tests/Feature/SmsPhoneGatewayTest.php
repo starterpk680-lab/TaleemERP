@@ -253,9 +253,9 @@ class SmsPhoneGatewayTest extends TestCase
         $this->assertStringContainsString('accepted', $provider->fresh()->last_test_result);
         Http::assertSentCount(2);
 
-        // The minute sweep re-wakes a phone that still has SMS waiting (at most every 2 minutes).
-        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinute()]));
-        $this->assertSame(0, app(SmsPhoneWaker::class)->sweep(), 'not again within 2 minutes');
+        // The minute sweep re-wakes a phone that still has SMS waiting (at most once a minute, then slower).
+        $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subSeconds(50)]));
+        $this->assertSame(0, app(SmsPhoneWaker::class)->sweep(), 'not again within a minute');
         $this->inTenant(fn () => SmsPhone::query()->update(['woken_at' => now()->subMinutes(3)]));
         $this->assertSame(1, app(SmsPhoneWaker::class)->sweep());
         $this->assertSame(0, app(SmsPhoneWaker::class)->sweep());

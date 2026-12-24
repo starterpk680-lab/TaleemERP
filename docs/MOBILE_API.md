@@ -167,7 +167,8 @@ Not signed-in users: the phone uses its own key (`Authorization: Bearer gw_…`)
 | POST | `/gateway/pair` | `{school, code, device{brand,model,android,app_version}, sims[{slot,carrier,number?}]}` → `201 {token, phone, school, poll_seconds}`. Code from SMS settings, single use, 10 minutes. |
 | POST | `/gateway/heartbeat` | `{battery, charging, network, sims, app_version}` → state |
 | POST | `/gateway/jobs` | `{limit≤20}` → `{jobs[{id,to,body,segments,sim_slot}], ...state}`. Respects pause and the daily limit. |
-| POST | `/gateway/report` | `{results[{id, status: sent/delivered/failed/retry, error?}]}` |
+| POST | `/gateway/report` | `{results[{id, status: sent/delivered/failed/retry/not_tried, reason?, error?}]}`. `retry` = try later. `reason`: `no_signal`, `radio_off`, `no_permission`, `limit` never fail an SMS (waits 2, 5, 10, then 15 minutes); `unconfirmed` (it may have left) or an unknown reason stops after 3. `not_tried` = rest of a batch, costs nothing. Without `reason` the English `error` text is read. |
+| any | `/gateway/*` refused | `401 {code: phone_removed}`: pair again. `403 {code: school_paused}` or `{code: key_missing}`: keep the connection and try later. State has `push_token_bad: true` when the app must get a new Firebase address. |
 | DELETE | `/gateway/pair` | Disconnect this phone |
 
 State: `school, phone, paused, active, daily_limit, sent_today, waiting, sim_slot, poll_seconds` (5 when there is work, otherwise 30).

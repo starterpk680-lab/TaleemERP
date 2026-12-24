@@ -15,6 +15,7 @@ use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\Drivers\MessageDriver;
 use App\Modules\Communication\Drivers\TaleemPhoneDriver;
 use App\Modules\Communication\Drivers\WhatsAppCloudDriver;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -112,10 +113,11 @@ class MessagingService
                 'status' => 'queued', 'created_by' => $by?->id,
             ]);
             $now = now();
+            $expires = $channel === 'sms' ? SmsExpiry::at($source) : null;
             foreach (array_chunk($rows, 200) as $chunk) {
                 Message::query()->insert(array_map(fn ($r) => $r + [
                     'institution_id' => $this->tenant->id(), 'batch_id' => $batch->id, 'provider_id' => $provider?->id, 'channel' => $channel,
-                    'segments' => self::segments($r['body']), 'status' => 'queued', 'created_by' => $by?->id, 'created_at' => $now, 'updated_at' => $now,
+                    'segments' => self::segments($r['body']), 'status' => 'queued', 'expires_at' => $expires, 'created_by' => $by?->id, 'created_at' => $now, 'updated_at' => $now,
                 ], $chunk));
             }
 
@@ -136,6 +138,11 @@ class MessagingService
     /** Send one queued message now. */
     public function deliver(Message $m): void
     {
+        if ($m->expires_at?->isPast()) {
+            $m->forceFill(['status' => 'expired'])->save();
+
+            return;
+        }
         $provider = $m->provider_id ? MessageProvider::query()->find($m->provider_id) : null;
         if (! $provider || ! $provider->isSms()) {
             $m->forceFill(['status' => 'failed', 'error' => 'The SMS gateway was removed.'])->save();
@@ -158,6 +165,12 @@ class MessagingService
         }
     }
 
+    /** Failed messages worth sending again: not an absence alert of an earlier day. */
+    public function retryable(MessageBatch $batch): HasMany
+    {
+        return $batch->messages()->where('status', 'failed')->when($batch->source === 'absent_alert', fn ($q) => $q->notExpired());
+    }
+
     /** Requeue failed messages of a batch (or one message). */
     public function retry(MessageBatch $batch, ?array $ids = null): int
     {
@@ -165,7 +178,8 @@ class MessagingService
         if (! $provider) {
             throw ValidationException::withMessages(['channel' => 'No active SMS gateway.']);
         }
-        $n = $batch->messages()->where('status', 'failed')->when($ids, fn ($q) => $q->whereIn('id', $ids))->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'provider_id' => $provider->id]);
+        $n = $this->retryable($batch)->when($ids, fn ($q) => $q->whereIn('id', $ids))->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'provider_id' => $provider->id,
+            'postponed' => 0, 'next_try_at' => null, 'postponed_by' => null, ...($batch->source === 'absent_alert' ? [] : ['expires_at' => SmsExpiry::at($batch->source)])]);
         if ($n) {
             $batch->refreshCounts();
             SendMessages::dispatch($this->tenant->id(), $batch->id);
