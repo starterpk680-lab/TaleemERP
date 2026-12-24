@@ -85,10 +85,10 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
     }
 
     /** @return list<int> */
-    private function queueSms(int $count): array
+    private function queueSms(int $count, string $source = 'bulk'): array
     {
         $before = $this->inTenant(fn () => (int) Message::query()->max('id'));
-        $this->inTenant(fn () => app(MessagingService::class)->queue('Notice', 'sms', array_map(fn ($i) => ['to' => '0300 111'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'body' => "Notice {$i}"], range(1, $count)), $this->owner));
+        $this->inTenant(fn () => app(MessagingService::class)->queue('Notice', 'sms', array_map(fn ($i) => ['to' => '0300 111'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'body' => "Notice {$i}"], range(1, $count)), $this->owner, $source));
 
         return $this->inTenant(fn () => Message::query()->where('id', '>', $before)->orderBy('id')->pluck('id')->all());
     }
@@ -273,6 +273,130 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
         $this->assertSame('delivered', $this->sms($id)->status);
     }
 
+    /** It may have left the first phone, and only that phone can still learn whether it did. */
+    public function test_a1_after_not_confirmed_no_other_phone_gets_it_before_its_time(): void
+    {
+        $this->useFirebase();
+        $first = $this->pair('First');
+        $second = $this->pair('Second', ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32)), 'last_seen_at' => now()->subHour()]);
+        foreach ([['reason' => 'unconfirmed'], ['error' => self::UNCONFIRMED]] as $said) {
+            [$id] = $this->queueSms(1);
+            $this->travel(1)->minutes();
+            $this->assertSame([$id], $this->collect($first));
+            $this->report($first, [$id], 'retry', $said);
+            $this->pushes = [];
+            $this->minutesPass(1);
+            $this->assertSame([], $this->pushes, 'not inside a wake-up');
+            $this->assertSame([], $this->collect($second), 'not collected');
+            $this->travel(1)->minutes();
+            $this->assertSame([$id], $this->collect($second), 'its waiting time is over');
+            $this->report($second, [$id], 'sent');
+        }
+    }
+
+    /* ------------------------------------------------------------ A3 (simple): too late */
+
+    public function test_a3_an_absence_alert_stops_at_the_end_of_the_day_in_pakistan(): void
+    {
+        $token = $this->pair();
+        [$absent] = $this->queueSms(1, 'absent_alert');
+        [$other] = $this->queueSms(1);
+        $this->travelTo(Carbon::parse('2026-12-21 23:59:50', 'Asia/Karachi'));
+        $this->assertSame([$absent, $other], $this->collect($token), 'still today');
+        $this->report($token, [$absent, $other], 'retry', ['reason' => 'no_signal']);
+
+        // Midnight in Pakistan is 19:00 UTC. Not handed out from that second, whether or not the cron ran.
+        $this->travelTo(Carbon::parse('2026-12-22 00:10', 'Asia/Karachi'));
+        $this->api($token, 'heartbeat')->assertJsonPath('waiting', 1);
+        $this->assertSame([$other], $this->collect($token));
+        $this->artisan('schedule:test', ['--name' => 'sms-expire'])->assertSuccessful();
+        $this->assertSame('expired', $this->sms($absent)->status);
+        $this->assertSame('Not sent: too late', Message::STATUSES['expired']);
+        $this->assertSame('sending', $this->sms($other)->status);
+
+        // The outbox shows it: the batch is finished, with one SMS not sent, and "Retry failed" is not offered.
+        $batch = $this->inTenant(fn () => $this->sms($absent)->batch);
+        $this->assertSame(['done', 0, 1], [$batch->status, $batch->sent, $batch->failed]);
+        $this->flushHeaders()->actingAs($this->owner)->get("/app/al-noor/communication/outbox/{$batch->id}")->assertOk()
+            ->assertInertia(fn ($p) => $p->where('counts.expired', 1)->where('canRetry', false)->where('messages.data.0.status', 'expired'));
+    }
+
+    public function test_a3_any_other_sms_stops_after_3_days(): void
+    {
+        $token = $this->pair();
+        $ids = [...$this->queueSms(1, 'fee_reminder'), ...$this->queueSms(1), ...$this->queueSms(1, 'result')];
+        // The test SMS from the settings page is made another way.
+        $this->inTenant(fn () => MessagingService::driver($this->provider)->send('+923001110009', 'Test'));
+        $this->travel(3 * 24 * 60 - 1)->minutes();
+        $this->assertCount(4, $got = $this->collect($token), 'one minute before');
+        $this->report($token, $got, 'not_tried');
+        $this->travel(5)->minutes();
+        $this->assertSame([], $this->collect($token));
+        $this->artisan('schedule:test', ['--name' => 'sms-expire'])->assertSuccessful();
+        $this->assertSame(['expired' => 4], $this->statuses());
+        $this->assertSame('expired', $this->sms($ids[0])->status);
+    }
+
+    public function test_a3_an_expired_sms_is_never_pushed_and_wakes_nobody(): void
+    {
+        $this->useFirebase();
+        $this->pair('Off', ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32)), 'last_seen_at' => now()->subHour()]);
+        $this->queueSms(1, 'absent_alert');
+        $this->travelTo(Carbon::parse('2026-12-22 08:00', 'Asia/Karachi'));
+        $this->assertSame(0, app(SmsPhoneWaker::class)->sweep());
+        [$new] = $this->queueSms(1);
+        $this->travel(1)->minutes();
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($this->provider->id, now: true, force: true));
+        $this->assertSame(['sms_jobs'], array_column(array_column($this->pushes, 'data'), 'type'));
+        $this->assertSame('sending', $this->sms($new)->status);
+        $this->assertSame(['queued' => 1, 'sending' => 1], $this->statuses());
+    }
+
+    /** The phone drops a wake-up that arrives after its `exp`. */
+    public function test_a3_a_wake_up_that_is_under_way_expires_with_its_sms(): void
+    {
+        $this->useFirebase();
+        $key = base64_encode(random_bytes(32));
+        $this->pair('Late', ['push_token' => 'tok', 'push_key' => $key, 'last_seen_at' => now()->subHour()]);
+        $this->travelTo(Carbon::parse('2026-12-21 23:50', 'Asia/Karachi'));
+        $this->queueSms(1, 'absent_alert');
+        $this->inTenant(fn () => app(SmsPhoneWaker::class)->wake($this->provider->id, now: true, force: true));
+        $data = $this->pushes[0]['data'];
+        $this->assertSame(Carbon::parse('2026-12-22 00:00', 'Asia/Karachi')->getTimestamp(), app(SmsPushJobs::class)->decrypt($key, $data['n'], $data['c'])['exp']);
+    }
+
+    public function test_a3_an_sms_that_expires_while_the_phone_has_it(): void
+    {
+        $token = $this->pair();
+        [$lost, $sent] = $this->queueSms(2, 'absent_alert');
+        $this->travelTo(Carbon::parse('2026-12-21 23:55', 'Asia/Karachi'));
+        $this->assertCount(2, $this->collect($token));
+        $this->travel(10)->minutes();
+        $this->assertSame([], $this->collect($token), 'not handed out a second time');
+        $this->travel(30)->minutes();
+        $this->artisan('schedule:test', ['--name' => 'sms-phone-requeue']);
+        $this->artisan('schedule:test', ['--name' => 'sms-expire']);
+        $this->assertSame(['expired' => 2], $this->statuses());
+        // The phone had sent one before midnight; its report comes late but is the truth.
+        $this->report($token, [$sent], 'sent');
+        $this->assertSame(['expired', 'sent'], [$this->sms($lost)->status, $this->sms($sent)->status]);
+    }
+
+    public function test_a3_retry_gives_an_sms_new_time_but_never_revives_yesterdays_absence_alert(): void
+    {
+        $token = $this->pair();
+        [$absent] = $this->queueSms(1, 'absent_alert');
+        [$notice] = $this->queueSms(1);
+        $this->report($token, $this->collect($token), 'failed', ['error' => 'No balance']);
+        $this->travel(4)->days();
+        $this->actingAs($this->owner);
+        foreach ([$absent, $notice] as $id) {
+            $this->flushHeaders()->post("/app/al-noor/communication/outbox/{$this->sms($id)->batch_id}/retry")->assertRedirect();
+        }
+        $this->assertSame(['failed', 'queued'], [$this->sms($absent)->status, $this->sms($notice)->status]);
+        $this->assertSame([$notice], $this->collect($token));
+    }
+
     /* ------------------------------------------------------------ A2: the phone is off */
 
     public function test_a2_phone_off_for_6_hours_then_every_sms_is_sent_once(): void
@@ -427,6 +551,19 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
         // Its new one is taken.
         $this->api($token, 'heartbeat', ['push_token' => 'fresh'])->assertOk()->assertJsonPath('push_token_bad', false);
         $this->assertSame('fresh', $this->inTenant(fn () => SmsPhone::query()->value('push_token')));
+    }
+
+    /** The installed app sleeps only while can_wake is true, and it does not know push_token_bad. */
+    public function test_b5_a_phone_that_cannot_be_woken_is_told_to_stay_on(): void
+    {
+        $this->useFirebase();
+        $token = $this->pair('Old address', ['push_token' => 'dead', 'last_seen_at' => now()->subHour()]);
+        $this->api($token, 'heartbeat')->assertJsonPath('can_wake', true);
+        SmsPhone::forgetPushTokens(['dead']);
+        foreach (['heartbeat' => ['push_token' => 'dead'], 'jobs' => []] as $path => $body) {
+            $this->api($token, $path, $body)->assertOk()->assertJsonPath('push_token_bad', true)->assertJsonPath('can_wake', false);
+        }
+        $this->api($token, 'heartbeat', ['push_token' => 'fresh'])->assertJsonPath('push_token_bad', false)->assertJsonPath('can_wake', true);
     }
 
     public function test_b5_the_wake_up_test_on_the_website_remembers_a_dead_address_too(): void
