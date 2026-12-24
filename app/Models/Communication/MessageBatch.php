@@ -33,7 +33,7 @@ class MessageBatch extends Model
     {
         $c = $this->messages()->selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status');
         $sent = (int) (($c['sent'] ?? 0) + ($c['delivered'] ?? 0) + ($c['manual'] ?? 0));
-        $failed = (int) ($c['failed'] ?? 0);
+        $failed = (int) (($c['failed'] ?? 0) + ($c['expired'] ?? 0));
         $pending = (int) (($c['queued'] ?? 0) + ($c['sending'] ?? 0));
         $this->forceFill(['sent' => $sent, 'failed' => $failed, 'status' => $pending ? ($sent + $failed ? 'sending' : 'queued') : 'done'])->save();
     }

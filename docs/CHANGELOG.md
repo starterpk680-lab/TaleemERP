@@ -10,8 +10,10 @@ Part 1 of the SMS gateway brief (website only). Works with the SMS app schools h
 - **A silent phone is woken after 1, 2, 5, then every 15 minutes.** Any contact starts again.
 - **A suspended school keeps its phones paired:** 403 `school_paused` (it was 401, which makes the app erase its connection). 401 `phone_removed` only for a phone that was removed. A request without the key (header dropped by the hosting) gets 403 `key_missing`.
 - **Dead Firebase addresses:** the website keeps the hash, does not take the same address again, and answers `push_token_bad: true`. An address is dropped only when Google's error is about the address (also for the main app's notifications).
-- **No expiry yet** (part 3 of the brief): an SMS now waits until a phone sends it.
-- **Live site:** migration `2027_01_15_000001` adds columns to `messages` and `sms_phones` and sets the tries of waiting phone SMS to 0. SMS that already failed are not sent again.
+- **Too late is not sent:** an absence alert stops at the end of its day (Pakistan time), any other SMS after 3 days, with the status "Not sent: too late" (`expired`, counted with the failed ones). Expired SMS are never handed out or put in a wake-up, and a wake-up on its way ends with its SMS. "Retry failed" gives an SMS 3 new days, but never revives an absence alert of an earlier day.
+- **After "not confirmed" no other phone gets the SMS before its waiting time is over.**
+- **`can_wake` is false while `push_token_bad` is true**, so the installed app stays on instead of sleeping without a way to wake it.
+- **Live site:** migration `2027_01_15_000001` adds columns to `messages` and `sms_phones` and sets the tries of waiting phone SMS to 0. SMS waiting at that moment get an expiry from the day they were made, so old ones are not sent any more. SMS that already failed are not sent again.
 
 ## Website: coaching centre page and school app page (22 Dec 2026)
 

@@ -11,7 +11,8 @@ use App\Models\Communication\Message;
  * it waits and is tried again (2, 5, 10, then every 15 minutes) and never fails because of them.
  *
  * "Not confirmed in time" is different: the SMS may have left. It also waits, but such a try
- * counts, and after three of them we stop, or a parent could be texted again and again.
+ * counts, and after three of them we stop, or a parent could be texted again and again. Until its
+ * time no other phone gets it either; after "no signal" another phone may send it at once.
  */
 class SmsTryLater
 {
@@ -45,7 +46,8 @@ class SmsTryLater
 
     public static function postpone(Message $m, int $phoneId, string $reason, ?string $error): void
     {
-        $attempts = $m->attempts + (in_array($reason, self::WAITS, true) ? 0 : 1);
+        $notSent = in_array($reason, self::WAITS, true); // for certain
+        $attempts = $m->attempts + ($notSent ? 0 : 1);
         if ($attempts >= self::MAX_ATTEMPTS) {
             $m->forceFill(['status' => 'failed', 'attempts' => $attempts, 'error' => $reason === self::UNCONFIRMED
                 ? 'The phone tried 3 times but Android did not confirm it. The parent may have received this SMS.'
@@ -54,7 +56,7 @@ class SmsTryLater
             return;
         }
         $minutes = self::WAIT_MINUTES[min($m->postponed, count(self::WAIT_MINUTES) - 1)];
-        $m->forceFill([...self::queued($phoneId, $minutes), 'attempts' => $attempts, 'postponed' => $m->postponed + 1, 'error' => $error])->save();
+        $m->forceFill([...self::queued($notSent ? $phoneId : null, $minutes), 'attempts' => $attempts, 'postponed' => $m->postponed + 1, 'error' => $error])->save();
     }
 
     /** The rest of a batch: never tried, so nothing counts. It waits as long as the phone itself does. */
@@ -64,7 +66,7 @@ class SmsTryLater
     }
 
     /** @return array<string, mixed> */
-    private static function queued(int $phoneId, int $minutes): array
+    private static function queued(?int $phoneId, int $minutes): array
     {
         return ['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'next_try_at' => now()->addMinutes($minutes), 'postponed_by' => $phoneId];
     }

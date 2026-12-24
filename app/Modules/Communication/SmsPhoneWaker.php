@@ -83,6 +83,7 @@ class SmsPhoneWaker
             return 0;
         }
         $waiting = fn ($q, ?int $olderThan = null) => $q->selectRaw('1')->from('messages')->whereColumn('messages.provider_id', 'sms_phones.provider_id')->where('messages.status', 'queued')
+            ->where(fn ($w) => $w->whereNull('messages.expires_at')->orWhere('messages.expires_at', '>', now()))
             ->where(fn ($w) => $w->whereNull('messages.next_try_at')->orWhere('messages.next_try_at', '<=', now())->orWhereColumn('messages.postponed_by', '!=', 'sms_phones.id'))
             ->when($olderThan, fn ($w) => $w->where('messages.created_at', '<', now()->subSeconds($olderThan)));
         $ids = SmsPhone::query()->withoutGlobalScopes()->whereNotNull('push_token')->where('paused', false)

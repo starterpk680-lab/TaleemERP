@@ -14,6 +14,7 @@ use App\Modules\Attendance\AutoAbsent;
 use App\Modules\Cms\IndexNow;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Communication\ResultMessages;
+use App\Modules\Communication\SmsExpiry;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Communication\SmsPushJobs;
 use App\Modules\Diary\DiaryService;
@@ -227,4 +228,5 @@ Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()
     ->weeklyOn(0, '21:30');
 
 // SMS the school's phone picked up but never confirmed (phone switched off mid-way) go back to the queue.
+Schedule::call(fn () => SmsExpiry::run())->name('sms-expire')->everyMinute()->withoutOverlapping(5);
 Schedule::call(fn () => SmsPushJobs::takeBackSilent())->name('sms-phone-requeue')->everyFiveMinutes();

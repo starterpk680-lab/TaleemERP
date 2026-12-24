@@ -471,8 +471,8 @@ class ReportCatalog
             $g = $msgs->filter(fn ($x) => $x->created_at->format('Y-m') === $m);
             $sms = $g->where('channel', 'sms');
 
-            return ['month' => self::monthLabel($m), 'sms' => $sms->count(), 'parts' => (int) $sms->sum('segments'), 'delivered' => $sms->where('status', 'delivered')->count(), 'failed' => $sms->where('status', 'failed')->count(), 'whatsapp' => $g->where('channel', 'whatsapp')->count(),
-                'cost' => round($sms->where('status', '!=', 'failed')->sum(fn ($x) => $x->segments * (float) ($costs[$x->provider_id] ?? 0)), 2)];
+            return ['month' => self::monthLabel($m), 'sms' => $sms->count(), 'parts' => (int) $sms->sum('segments'), 'delivered' => $sms->where('status', 'delivered')->count(), 'failed' => $sms->whereIn('status', ['failed', 'expired'])->count(), 'whatsapp' => $g->where('channel', 'whatsapp')->count(),
+                'cost' => round($sms->whereNotIn('status', ['failed', 'expired'])->sum(fn ($x) => $x->segments * (float) ($costs[$x->provider_id] ?? 0)), 2)];
         }, self::months($f['from'], $f['to']));
 
         return ['columns' => [self::col('month', 'Month'), self::col('sms', 'SMS', 'number'), self::col('parts', 'SMS parts', 'number'), self::col('delivered', 'Delivered', 'number'), self::col('failed', 'Failed', 'number'), self::col('whatsapp', 'WhatsApp', 'number'), self::col('cost', 'Est. cost', 'money')],

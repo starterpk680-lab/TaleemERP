@@ -5,6 +5,7 @@ namespace App\Modules\Communication\Drivers;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
+use App\Modules\Communication\SmsExpiry;
 use App\Modules\Communication\SmsPhoneWaker;
 
 /**
@@ -20,7 +21,7 @@ class TaleemPhoneDriver implements MessageDriver
     public function send(string $to, string $body): SendResult
     {
         $m = new Message(['to' => $to, 'body' => $body]);
-        $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => 1, 'status' => 'queued'])->save();
+        $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => 1, 'status' => 'queued', 'expires_at' => SmsExpiry::at('test')])->save();
 
         if ($at = $this->provider->quietUntil()) {
             return SendResult::ok('queued-'.$m->id, 'Test SMS queued. It is outside the school\'s sending hours, so the phone sends it at '.$at->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->format('g:i A').'.');

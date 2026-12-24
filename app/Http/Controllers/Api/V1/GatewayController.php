@@ -123,7 +123,7 @@ class GatewayController extends Controller
             // Also SMS this phone was given inside a wake-up more than 2 minutes ago and has not
             // reported (the push was lost or could not be read): handed out again; the app's sent
             // ledger reports any it already sent instead of texting twice.
-            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')
+            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')->notExpired()
                 ->where(fn ($q) => $q->where(fn ($w) => $w->where('status', 'queued')->dueFor($phone->id))
                     ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<', now()->subMinutes(2))))
                 ->orderBy('id')->limit(min($limit, $left))->lockForUpdate()->get();
@@ -160,7 +160,7 @@ class GatewayController extends Controller
         // was delayed): count it as sent so nobody sends it again. Only this school's own SMS
         // (same provider) that no other phone has taken.
         $late = Message::query()->where('provider_id', $phone->provider_id)->whereNull('sms_phone_id')
-            ->whereIn('status', ['queued', 'failed'])->whereIn('id', $ids->diff($mine->keys()))->get()->keyBy('id');
+            ->whereIn('status', ['queued', 'failed', 'expired'])->whereIn('id', $ids->diff($mine->keys()))->get()->keyBy('id');
         $sent = 0;
         $batches = [];
         foreach ($data['results'] as $r) {
@@ -234,8 +234,8 @@ class GatewayController extends Controller
     /** @return array<string, mixed> */
     private function state(SmsPhone $phone): array
     {
-        $waiting = Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->count();
-        $due = $waiting > 0 && Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->dueFor($phone->id)->exists();
+        $waiting = Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->notExpired()->count();
+        $due = $waiting > 0 && Message::query()->where('provider_id', $phone->provider_id)->where('status', 'queued')->dueFor($phone->id)->notExpired()->exists();
         $provider = MessageProvider::query()->find($phone->provider_id);
         $active = (bool) $provider?->is_active;
         $quiet = $provider?->quietUntil();
@@ -253,8 +253,9 @@ class GatewayController extends Controller
             // Outside the school's sending hours: when they start again (the app shows it).
             'quiet_until' => $quiet?->toIso8601String(),
             'quiet_until_label' => $quiet?->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->format('g:i A'),
-            // The website can wake a sleeping phone (Firebase is set up), so the app may sleep.
-            'can_wake' => app(SmsPhoneWaker::class)->available(),
+            // The website can wake a sleeping phone (Firebase is set up), so the app may sleep. Not while
+            // its address is dead: app versions that do not know push_token_bad then at least stay on.
+            'can_wake' => app(SmsPhoneWaker::class)->available() && ! $phone->needsNewPushToken(),
             // Google called this phone's Firebase address dead: the app should delete it and get a new one.
             'push_token_bad' => $phone->needsNewPushToken(),
         ];

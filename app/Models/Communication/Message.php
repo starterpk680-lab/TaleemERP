@@ -11,16 +11,26 @@ class Message extends Model
 {
     use BelongsToTenant;
 
-    public const STATUSES = ['queued' => 'Queued', 'sending' => 'Sending', 'sent' => 'Sent', 'delivered' => 'Delivered', 'failed' => 'Failed', 'manual' => 'Opened in WhatsApp'];
+    public const STATUSES = ['queued' => 'Queued', 'sending' => 'Sending', 'sent' => 'Sent', 'delivered' => 'Delivered', 'failed' => 'Failed', 'expired' => 'Not sent: too late', 'manual' => 'Opened in WhatsApp'];
 
     protected $fillable = ['batch_id', 'provider_id', 'channel', 'to', 'recipient_type', 'recipient_id', 'recipient_name', 'student_id', 'body', 'segments', 'status', 'provider_message_id', 'error', 'attempts', 'sent_at', 'delivered_at', 'created_by'];
 
     protected function casts(): array
     {
-        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'next_try_at' => 'datetime'];
+        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'next_try_at' => 'datetime', 'expires_at' => 'datetime'];
     }
 
-    /** Not waiting after "no signal" on this very phone (another phone of the school may try at once). */
+    /** Still worth sending (see SmsExpiry). */
+    public function scopeNotExpired(Builder $q): void
+    {
+        $q->where(fn ($w) => $w->whereNull($q->qualifyColumn('expires_at'))->orWhere($q->qualifyColumn('expires_at'), '>', now()));
+    }
+
+    /**
+     * This phone may have it now. After "no signal" only the phone that said so waits
+     * (postponed_by). After "not confirmed" postponed_by is empty and every phone waits,
+     * because the SMS may have left: comparing with NULL is never true in SQL.
+     */
     public function scopeDueFor(Builder $q, int $phoneId): void
     {
         $q->where(fn ($w) => $w->whereNull('next_try_at')->orWhere('next_try_at', '<=', now())->orWhere('postponed_by', '!=', $phoneId));
