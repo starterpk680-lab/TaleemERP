@@ -25,7 +25,7 @@ class MessageProvider extends Model
 
     protected function casts(): array
     {
-        return ['config' => 'encrypted:array', 'is_active' => 'boolean', 'cost_per_sms' => 'float', 'last_tested_at' => 'datetime'];
+        return ['config' => 'encrypted:array', 'is_active' => 'boolean', 'cost_per_sms' => 'float', 'last_tested_at' => 'datetime', 'alert_opened_at' => 'datetime', 'alert_closed_at' => 'datetime'];
     }
 
     protected static function booted(): void

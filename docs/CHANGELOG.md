@@ -1,5 +1,15 @@
 # Changelog
 
+## SMS phone: tell people the truth (25 Dec 2026)
+
+Part 4 of the SMS gateway brief, website part. Works with the SMS app schools have installed now.
+
+- **Alert.** SMS wait and no phone answers for 15 minutes: the owner gets one message in the app and on the website (how many, since when, the likely reason, what to do), and one when it works again. Never through the SMS phone. No alert in sending hours that are off, for a paused phone, or while the phone waits because of its speed or Android's limit. After an incident the next alert comes after 6 hours at the earliest.
+- **Clear status:** Connected, Asleep and ready, Not confirmed since …, Not answering, Phone blocks the app, Paused. "Asleep and ready" only when the last wake-up was answered within 5 minutes. (A suspended school cannot open this page; its phone says that the school is paused.)
+- **Daily self-test:** a wake-up without an SMS at 3 PM, or when sending hours start again, only while no SMS wait. The last 14 days are shown as dots, with how fast the phone answered.
+- **"Wake-ups are being delayed by Android"** when at least a third of 5 or more wake-ups in 7 days came with a lowered priority. Needs the next version of the SMS app.
+- **Live site:** migration `2027_01_18_000001` adds columns to `sms_phones` and `message_providers` and the table `sms_phone_checks`. Two new scheduled jobs run in the existing cron.
+
 ## SMS settings: sending speed (25 Dec 2026)
 
 - **"Sending speed" for each school phone:** so many SMS an hour (up to 56) or a minute (up to 28). It counts people, not SMS parts. Empty = as fast as Android allows, as before.

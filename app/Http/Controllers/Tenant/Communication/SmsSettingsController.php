@@ -10,10 +10,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
+use App\Models\Communication\SmsPhoneCheck;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
 use App\Modules\Communication\SmsPace;
+use App\Modules\Communication\SmsPhoneHealth;
 use App\Modules\Platform\Services\AppReleases;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -199,6 +201,7 @@ class SmsSettingsController extends Controller
         if (($r['sent'] ?? 0) < 1) {
             throw ValidationException::withMessages(['phone' => 'Google did not accept the wake-up. Try again in a minute.']);
         }
+        SmsPhone::noteWake([$phone->id]);
 
         return response()->json(['sent_at' => $sent->toIso8601String()]);
     }
@@ -277,6 +280,15 @@ class SmsSettingsController extends Controller
         return $out;
     }
 
+    /** @return array{status: string, status_label: string, wakes_delayed: bool, checks: list<array<string, mixed>>} */
+    private static function health(SmsPhone $phone): array
+    {
+        $h = SmsPhoneHealth::of($phone);
+
+        return ['status' => $h['status'], 'status_label' => $h['label'], 'wakes_delayed' => SmsPhoneHealth::delayed($phone),
+            'checks' => SmsPhoneHealth::days(SmsPhoneCheck::query()->where('sms_phone_id', $phone->id)->get())];
+    }
+
     private function row(MessageProvider $p): array
     {
         $c = $p->config ?? [];
@@ -292,6 +304,7 @@ class SmsSettingsController extends Controller
         return ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'driver_label' => MessageProvider::DRIVERS[$p->driver] ?? $p->driver, 'is_active' => $p->is_active, 'cost_per_sms' => $p->cost_per_sms,
             'config' => $public, 'webhook_url' => $p->webhookUrl(), 'last_tested_at' => $p->last_tested_at?->toIso8601String(), 'last_test_result' => $p->last_test_result,
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
+                ...self::health($ph),
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
                 'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
                 'pace' => $ph->pace(), 'rate_count' => $ph->rate_count, 'rate_unit' => $ph->rate_unit, 'limited_until' => $ph->limited_until?->isFuture() ? $ph->limited_until->toIso8601String() : null,
@@ -300,6 +313,8 @@ class SmsSettingsController extends Controller
                 'last_wake' => $ph->device['last_wake'] ?? null,
             ])->values() : [],
             'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
+            // SMS wait and no phone answers (SmsPhoneAlerts): since when the owner knows.
+            'silent' => $p->is_active && $p->alert_opened_at ? SmsPhoneHealth::reason(SmsPhone::query()->where('provider_id', $p->id)->where('paused', false)->orderByDesc('last_seen_at')->first()) : null,
             'slow' => SmsPace::text($p),
             'slow_why' => SmsPace::why($p),
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->notExpired()->count() : 0,
