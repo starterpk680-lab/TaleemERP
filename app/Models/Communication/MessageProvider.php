@@ -66,6 +66,20 @@ class MessageProvider extends Model
         return $now->lt($end) ? $end->utc() : null; // after midnight: e.g. 02:00 in 21:00–07:00
     }
 
+    /** When the sending hours end the next time after [at] (which is inside them). Null = they never do. */
+    public function nextQuiet(CarbonInterface $at): ?CarbonInterface
+    {
+        $from = $this->config['quiet_from'] ?? null;
+        $to = $this->config['quiet_to'] ?? null;
+        if ($this->driver !== 'taleem_phone' || ! $from || ! $to || $from === $to) {
+            return null;
+        }
+        $local = $at->copy()->setTimezone(config('taleem.timezone', 'Asia/Karachi'));
+        $start = $local->copy()->setTimeFromTimeString($from);
+
+        return ($start->gt($local) ? $start : $start->addDay())->utc();
+    }
+
     public function isSms(): bool
     {
         return in_array($this->driver, ['http', 'android_gateway', 'taleem_phone'], true);

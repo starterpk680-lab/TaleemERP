@@ -1,5 +1,14 @@
 # Changelog
 
+## SMS expiry: times per type (25 Dec 2026)
+
+A3 of the SMS gateway brief in full; before, every SMS except absence alerts had 3 days.
+
+- **How long an SMS may wait:** absence alert until the end of its day (as before), fee reminder 3 days, any other SMS 24 hours. After that: "Not sent: too late".
+- **Only sending hours count.** With sending from 7 AM to 9 PM, an SMS written at 10 AM may wait until 8 PM the next day.
+- **Large and slow sends are not cut off.** The time starts when the phone should be done with the whole send. A daily limit, Android's limit or a slow speed can make that days later (planned for up to 3 days).
+- "Retry failed" starts the time again. SMS that already wait keep the time they had. SMS companies have no sending hours: every hour counts.
+
 ## SMS phone: tell people the truth (25 Dec 2026)
 
 Part 4 of the SMS gateway brief, website part. Works with the SMS app schools have installed now.

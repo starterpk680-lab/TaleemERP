@@ -113,7 +113,7 @@ class MessagingService
                 'status' => 'queued', 'created_by' => $by?->id,
             ]);
             $now = now();
-            $expires = $channel === 'sms' ? SmsExpiry::at($source) : null;
+            $expires = $channel === 'sms' ? SmsExpiry::at($source, $provider, count($rows), $segments) : null;
             foreach (array_chunk($rows, 200) as $chunk) {
                 Message::query()->insert(array_map(fn ($r) => $r + [
                     'institution_id' => $this->tenant->id(), 'batch_id' => $batch->id, 'provider_id' => $provider?->id, 'channel' => $channel,
@@ -178,8 +178,10 @@ class MessagingService
         if (! $provider) {
             throw ValidationException::withMessages(['channel' => 'No active SMS gateway.']);
         }
-        $n = $this->retryable($batch)->when($ids, fn ($q) => $q->whereIn('id', $ids))->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'provider_id' => $provider->id,
-            'postponed' => 0, 'next_try_at' => null, 'postponed_by' => null, ...($batch->source === 'absent_alert' ? [] : ['expires_at' => SmsExpiry::at($batch->source)])]);
+        $again = $this->retryable($batch)->when($ids, fn ($q) => $q->whereIn('id', $ids));
+        $expires = SmsExpiry::at($batch->source, $provider, max(1, (clone $again)->count()), max(1, (int) (clone $again)->sum('segments')));
+        $n = $again->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'provider_id' => $provider->id,
+            'postponed' => 0, 'next_try_at' => null, 'postponed_by' => null, ...($batch->source === 'absent_alert' ? [] : ['expires_at' => $expires])]);
         if ($n) {
             $batch->refreshCounts();
             SendMessages::dispatch($this->tenant->id(), $batch->id);
