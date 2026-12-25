@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Cms\CmsFaq;
 use App\Models\Cms\CmsMenuItem;
 use App\Models\Cms\CmsPage;
+use App\Modules\Cms\AppShowcase;
 use App\Modules\Cms\SectionTypes;
 use App\Support\Marketing\HomeContent;
 use Illuminate\Database\Seeder;
@@ -112,6 +113,7 @@ class WebsiteSeeder extends Seeder
                         'show_signin' => true, 'visual' => 'dashboard',
                         'modules' => [['icon' => 'graduation-cap', 'label' => 'Students'], ['icon' => 'calendar-check', 'label' => 'Attendance'], ['icon' => 'wallet', 'label' => 'Fees'], ['icon' => 'file-text', 'label' => 'Exams'], ['icon' => 'banknote', 'label' => 'Payroll'], ['icon' => 'house', 'label' => 'Parent portal']],
                     ]],
+                    ['app_showcase', AppShowcase::content()],
                     ['problems', [
                         'eyebrow' => 'Why TaleemERP exists', 'title' => 'Less paperwork. Better organisation. Smarter school management.',
                         'text' => 'Most small schools and academies in Pakistan run on dedicated people, a few registers and a lot of spreadsheets. It works — until the institution grows, a register goes missing, or someone asks how much fee is still outstanding.',

@@ -47,6 +47,23 @@ class SectionTypes
                     self::f('modules', 'Module strip below the hero', 'list', ['max' => 8, 'fields' => [self::f('icon', 'Icon', 'icon'), self::f('label', 'Label', 'text', ['max' => 40])]]),
                 ],
             ],
+            'app_showcase' => [
+                'label' => 'App screens (sliding phones)', 'description' => 'Phones with real screens of the Android app that slide by themselves and by swiping. Four slides or more.', 'template' => 'app-showcase',
+                'fields' => [
+                    ...$heading,
+                    self::f('items', 'Slides', 'list', ['max' => 9, 'fields' => [
+                        self::f('label', 'Small label', 'text', ['max' => 40]),
+                        self::f('title', 'Title', 'text', ['max' => 70]),
+                        self::f('urdu', 'Line in Urdu (optional)', 'text', ['max' => 60]),
+                        self::f('text', 'Text', 'textarea', ['max' => 160]),
+                        self::f('screen', 'App screen', 'select', ['options' => AppScreens::options()]),
+                        self::f('color', 'Colour', 'select', ['options' => ['green' => 'Green', 'dark' => 'Dark', 'gold' => 'Gold', 'indigo' => 'Indigo', 'mint' => 'Light green']]),
+                    ]]),
+                    self::f('primary', 'Main button', 'button'),
+                    self::f('secondary', 'Second button', 'button'),
+                    self::f('note', 'Small note below', 'text', ['max' => 160]),
+                ],
+            ],
             'page_header' => [
                 'label' => 'Page header', 'description' => 'Title area at the top of inner pages.', 'template' => 'page-header',
                 'fields' => [...$heading, self::f('primary', 'Main button', 'button'), self::f('secondary', 'Second button', 'button')],
