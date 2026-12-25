@@ -158,11 +158,11 @@ class SmsPace
         return $out + ['paced' => $paced, 'minutes' => (int) $now->diffInMinutes($done), 'label' => self::label($done->addMinutes(2))];
     }
 
-    /** "11:40 AM", "tomorrow, 9:05 AM" or "30 Dec, 9:05 AM", Pakistan time, rounded up to 5 minutes. */
+    /** "11:40 AM", "9:05 AM tomorrow" or "9:05 AM on 30 Dec", Pakistan time, rounded up to 5 minutes. */
     private static function label(CarbonInterface $at): string
     {
         $at = $at->copy()->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->ceilMinutes(5);
 
-        return ($at->isToday() ? '' : ($at->isTomorrow() ? 'tomorrow, ' : $at->format('j M').', ')).$at->format('g:i A');
+        return $at->format('g:i A').($at->isToday() ? '' : ($at->isTomorrow() ? ' tomorrow' : ' on '.$at->format('j M')));
     }
 }

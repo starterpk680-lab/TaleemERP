@@ -283,7 +283,9 @@ class SmsPhonePaceTest extends TestCase
         $this->assertSame('2:35 PM', $label());
         $this->inTenant(fn () => $this->provider->forceFill(['config' => []])->save());
         $this->inTenant(fn () => SmsPhone::query()->update(['daily_limit' => 50]));
-        $this->assertStringContainsString('Dec', $label(), '50 today, 50 tomorrow, 12 the day after');
+        $this->assertStringEndsWith('AM on 30 Dec', $label(), '50 today, 50 tomorrow, 12 the day after');
+        $this->inTenant(fn () => SmsPhone::query()->update(['daily_limit' => 60]));
+        $this->assertStringEndsWith('AM tomorrow', $label());
     }
 
     /* ------------------------------------------------------------ warning before a large send */
