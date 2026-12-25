@@ -1,5 +1,14 @@
 # Changelog
 
+## Home page: the sliding phones are in the first screen (25 Dec 2026)
+
+- **In the place of the sample dashboard**, beside the headline: a coloured panel with the sliding phones, a short title for each slide and buttons on a strip over the phones. The side phones come out from behind the middle one when the page opens.
+- **One place to edit the slides:** Super Admin → Website → Home → "App screens (sliding phones)". That section is hidden now, so the phones are not shown twice; it can be shown again. With fewer than four slides the hero goes back to the sample dashboard.
+- **To go back:** Home → Hero → "Visual on the right" → "Sample dashboard (animated)".
+- The first slide is part of the page itself, so nothing jumps while the slider loads. Without JavaScript that slide stays, and the others are there as text.
+- **Urdu in the pictures is in Nastaleeq**, as the app shows it from the version with `SchoolText` (taleem-mob #57). The font is Noto Nastaliq Urdu: Jameel Noori Nastaleeq has no clear licence for business use and is 13 MB.
+- **Live site:** migration `2027_01_20_000001` switches the hero and hides the section, only when the hero still shows the sample dashboard.
+
 ## Home page: sliding phones with the app's screens (25 Dec 2026)
 
 - **New section after the first screen:** the app's real screens in phones that slide by themselves (every 5 seconds), by swiping, with arrows, dots or the keyboard. The panel changes colour and text with each slide. 8 slides: owner, notices in Urdu, attendance, fee, parent, chat in Urdu, results, diary.

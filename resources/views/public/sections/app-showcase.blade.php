@@ -1,16 +1,13 @@
 {{-- Sliding phones with real app screens. This list is what search engines and people without JavaScript get;
      the React slider (resources/js/public/app-showcase.tsx) takes its place just before it comes into view. --}}
-@php
-    $slides = collect($s['items'])->map(fn ($i) => [...collect($i)->only(['label', 'title', 'text', 'urdu', 'color'])->all(), 'picture' => \App\Modules\Cms\AppScreens::picture($i['screen'])])->values();
-@endphp
-@if ($slides->isNotEmpty())
+@if ($s['slides'])
 <section class="relative py-16 lg:py-24" @if ($s['title']) aria-labelledby="app-{{ $sid }}" @else aria-label="The TaleemERP app" @endif>
     <div class="mx-auto max-w-7xl px-3 sm:px-8">
         @if ($s['title'])<x-public.section-heading class="px-2" :eyebrow="$s['eyebrow']" :title="$s['title']" :id="'app-'.$sid">{{ $s['text'] }}</x-public.section-heading>@endif
 
-        <div class="mk-app-show {{ $slides->count() < 4 ? 'is-plain' : '' }} mt-10 lg:mt-14" data-app-showcase='@json($slides, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP)'>
+        <div class="mk-app-show {{ count($s['slides']) < \App\Modules\Cms\AppShowcase::LEAST ? 'is-plain' : '' }} mt-10 lg:mt-14" data-app-showcase="section" data-slides='@json($s['slides'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP)'>
             <ul class="mk-app-list">
-                @foreach ($slides as $slide)
+                @foreach ($s['slides'] as $slide)
                     <li class="mk-app-slide mk-app-{{ $slide['color'] }}">
                         <p class="text-sm font-semibold opacity-90">{{ $slide['label'] }}</p>
                         <h3 class="mt-2 font-heading text-2xl font-bold tracking-tight">{{ $slide['title'] }}</h3>

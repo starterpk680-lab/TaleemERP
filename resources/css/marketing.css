@@ -169,10 +169,30 @@ html:not(.js) .mk-pop { opacity: 1; transform: none; }
 
 /* One fixed height, so the page never jumps when the slider takes the place of the list. */
 .js .mk-app-show:not(.is-plain) { height: 47rem; }
-.mk-app-stage { --phone: clamp(13rem, 60vw, 17rem); }
+.mk-app-stage { --phone: clamp(13rem, 60vw, 17rem); position: relative; flex: 1 1 0%; min-height: 0; }
+.mk-app-panel { position: relative; display: flex; height: 100%; flex-direction: column; overflow: hidden; border-radius: 2rem; color: #fff; }
+.mk-app-phone { position: absolute; top: 0; left: 50%; width: var(--phone); margin-left: calc(var(--phone) / -2); }
+.mk-app-frame { border-radius: calc(var(--phone) * .15); padding: calc(var(--phone) * .028); background: #0a0d12; box-shadow: 0 30px 60px -20px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .15); }
+.mk-app-screen { overflow: hidden; border-radius: calc(var(--phone) * .125); }
+.mk-app-screen img { display: block; width: 100%; height: auto; }
+.mk-app-clock { position: relative; display: flex; height: calc(var(--phone) * .1); align-items: center; justify-content: space-between; padding: 0 8%; font-size: calc(var(--phone) * .042); font-weight: 600; }
+.mk-app-clock i { position: absolute; top: 50%; left: 50%; width: 1em; height: 1em; translate: -50% -50%; border-radius: 50%; background: #000; }
+.mk-app-clock b { width: 1.35em; height: .62em; border: 1.5px solid currentColor; border-radius: .2em; background: linear-gradient(currentColor, currentColor) 1px 50% / 65% 60% no-repeat; }
+
+/* The same phones in the first screen: a short title, the phones, the buttons on a strip over them. */
+.js .mk-app-show.mk-app-hero, .mk-app-show.mk-app-hero { height: 34rem; }
+.mk-app-hero .mk-app-stage { --phone: clamp(12.5rem, 56vw, 16rem); margin-top: 1rem; }
+.mk-app-hero .mk-urdu { margin-top: .5rem; font-size: 1.2rem; line-height: 1.9; }
+.mk-app-text { position: relative; z-index: 1; padding: 1.5rem 1.5rem 0; }
+.mk-app-label { font-size: .875rem; font-weight: 600; opacity: .9; }
+.mk-app-title { margin-top: .25rem; font-family: var(--font-heading); font-size: 1.4rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+.mk-app-controls { position: absolute; bottom: 1rem; left: 50%; z-index: 60; display: flex; translate: -50% 0; align-items: center; gap: .25rem; border-radius: 999px; padding: .3rem; color: #fff; background: rgb(8 14 20 / .78); box-shadow: 0 10px 30px -8px rgb(0 0 0 / .5); backdrop-filter: blur(10px); }
+@media (min-width: 640px) { .mk-app-text { padding: 1.75rem 2rem 0; } .mk-app-title { font-size: 1.6rem; } .mk-app-hero .mk-urdu { font-size: 1.5rem; margin: -.6rem 0; } }
 @media (min-width: 1024px) {
-    .js .mk-app-show:not(.is-plain) { height: 40rem; }
-    .mk-app-stage { --phone: 18rem; }
+    .js .mk-app-show:not(.is-plain, .mk-app-hero) { height: 40rem; }
+    .js .mk-app-show.mk-app-hero, .mk-app-show.mk-app-hero { height: 38rem; }
+    .mk-app-hero .mk-app-stage { --phone: 15.5rem; margin-top: 1.25rem; }
+    .mk-app-show:not(.mk-app-hero) .mk-app-stage { --phone: 18rem; }
 }
 .js .mk-app-show:not(.is-plain, .is-ready) { overflow: hidden; border-radius: 2rem; }
 .mk-app-list { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.75rem; }
@@ -183,6 +203,9 @@ html:not(.js) .mk-pop { opacity: 1; transform: none; }
 .mk-app-gold { background: #f5c04e; color: #0f1a1c; }
 .mk-app-mint { background: #d5efe3; color: #0f1a1c; }
 @keyframes mk-app-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Small laptops: the panel is narrow there, and the title and its Urdu line share one row. */
+@media (min-width: 1024px) and (max-width: 1279px) { .mk-app-hero .mk-app-title { font-size: 1.25rem; } .mk-app-hero .mk-urdu { font-size: 1.15rem; } }
 
 /* ---- Forms on public pages ---- */
 .mk-input {

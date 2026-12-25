@@ -31,8 +31,9 @@ class WebsiteSeeder extends Seeder
                 $model->is_system = true;
                 $model->save();
 
-                foreach ($page['sections'] as $i => [$type, $content]) {
-                    $model->sections()->create(['type' => $type, 'content' => SectionTypes::sanitize($type, $content), 'sort_order' => $i, 'is_visible' => true]);
+                foreach ($page['sections'] as $i => $section) {
+                    [$type, $content] = $section;
+                    $model->sections()->create(['type' => $type, 'content' => SectionTypes::sanitize($type, $content), 'sort_order' => $i, 'is_visible' => $section[2] ?? true]);
                 }
             }
 
@@ -110,10 +111,10 @@ class WebsiteSeeder extends Seeder
                         'text' => 'Admissions, attendance with SMS to parents, fee vouchers and defaulter lists, exams and result cards, staff payroll and everyday school work, in one online system. TaleemERP helps schools and academies reduce paperwork and stay organised.',
                         'bullets' => ['Simplify daily school administration', 'Manage students and finances efficiently', 'Cloud based: works in any browser and on Android, nothing to install'],
                         'primary' => ['label' => 'Get Started', 'url' => '/register'], 'secondary' => ['label' => 'Explore Features', 'url' => '#features'],
-                        'show_signin' => true, 'visual' => 'dashboard',
+                        'show_signin' => true, 'visual' => 'app',
                         'modules' => [['icon' => 'graduation-cap', 'label' => 'Students'], ['icon' => 'calendar-check', 'label' => 'Attendance'], ['icon' => 'wallet', 'label' => 'Fees'], ['icon' => 'file-text', 'label' => 'Exams'], ['icon' => 'banknote', 'label' => 'Payroll'], ['icon' => 'house', 'label' => 'Parent portal']],
                     ]],
-                    ['app_showcase', AppShowcase::content()],
+                    ['app_showcase', AppShowcase::content(), false], // hidden: the hero shows its slides
                     ['problems', [
                         'eyebrow' => 'Why TaleemERP exists', 'title' => 'Less paperwork. Better organisation. Smarter school management.',
                         'text' => 'Most small schools and academies in Pakistan run on dedicated people, a few registers and a lot of spreadsheets. It works — until the institution grows, a register goes missing, or someone asks how much fee is still outstanding.',

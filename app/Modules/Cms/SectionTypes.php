@@ -42,13 +42,13 @@ class SectionTypes
                     self::f('primary', 'Main button', 'button'),
                     self::f('secondary', 'Second button', 'button'),
                     self::f('show_signin', 'Show "Already using TaleemERP? Sign in"', 'boolean'),
-                    self::f('visual', 'Visual on the right', 'select', ['options' => ['dashboard' => 'Sample dashboard (animated)', 'image' => 'Uploaded image', 'none' => 'None']]),
+                    self::f('visual', 'Visual on the right', 'select', ['options' => ['app' => 'App screens (sliding phones)', 'dashboard' => 'Sample dashboard (animated)', 'image' => 'Uploaded image', 'none' => 'None']]),
                     self::f('image', 'Image (if "Uploaded image")', 'image'),
                     self::f('modules', 'Module strip below the hero', 'list', ['max' => 8, 'fields' => [self::f('icon', 'Icon', 'icon'), self::f('label', 'Label', 'text', ['max' => 40])]]),
                 ],
             ],
             'app_showcase' => [
-                'label' => 'App screens (sliding phones)', 'description' => 'Phones with real screens of the Android app that slide by themselves and by swiping. Four slides or more.', 'template' => 'app-showcase',
+                'label' => 'App screens (sliding phones)', 'description' => 'Phones with real screens of the Android app that slide by themselves and by swiping. Four slides or more. The hero shows the same slides when its visual is "App screens", also when this section is hidden.', 'template' => 'app-showcase',
                 'fields' => [
                     ...$heading,
                     self::f('items', 'Slides', 'list', ['max' => 9, 'fields' => [

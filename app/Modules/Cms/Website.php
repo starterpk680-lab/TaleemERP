@@ -7,6 +7,7 @@ use App\Core\Phone\PhoneNumber;
 use App\Models\Cms\CmsFaq;
 use App\Models\Cms\CmsMenuItem;
 use App\Models\Cms\CmsPage;
+use App\Models\Cms\CmsSection;
 use App\Models\Cms\CmsTestimonial;
 use App\Models\Plan;
 use App\Models\StoredFile;
@@ -97,6 +98,21 @@ class Website
     private function extras(string $type, array $s): ?array
     {
         switch ($type) {
+            case 'hero':
+                if ($s['visual'] === 'app') {
+                    // The slides are edited in one place: the "App screens" section, shown or hidden.
+                    $section = CmsSection::query()->where('type', 'app_showcase')->orderBy('id')->first();
+                    $app = SectionTypes::sanitize('app_showcase', $section?->content ?: AppShowcase::content());
+                    $s['slides'] = AppShowcase::slides($app['items']);
+                    $s['slides_note'] = $app['note'];
+                    if (count($s['slides']) < AppShowcase::LEAST) {
+                        $s['visual'] = 'dashboard';
+                    }
+                }
+                break;
+            case 'app_showcase':
+                $s['slides'] = AppShowcase::slides($s['items']);
+                break;
             case 'plans':
                 $s['plans'] = Plan::query()->active()->where('is_public', true)->orderBy('sort_order')->orderBy('id')
                     ->get()->map(fn (Plan $p) => [

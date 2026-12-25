@@ -5,6 +5,20 @@ namespace App\Modules\Cms;
 /** The starting content of the "App screens" section, for new installations and the live home page. */
 class AppShowcase
 {
+    /** Fewer slides cannot go round. */
+    public const LEAST = 4;
+
+    /**
+     * Slides with their pictures, as the page and the slider need them.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public static function slides(array $items): array
+    {
+        return array_map(fn (array $i) => ['label' => $i['label'], 'title' => $i['title'], 'text' => $i['text'], 'urdu' => $i['urdu'], 'color' => $i['color'], 'picture' => AppScreens::picture($i['screen'])], array_values($items));
+    }
+
     /** @return array<string, mixed> */
     public static function content(): array
     {

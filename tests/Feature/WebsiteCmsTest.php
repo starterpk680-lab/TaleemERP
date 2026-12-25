@@ -178,6 +178,7 @@ class WebsiteCmsTest extends TestCase
 
         // The sample screens' address bar shows this site's own address, never the old domain.
         config(['app.url' => 'https://taleemerp.net']);
+        $hero->update(['content' => [...$hero->fresh()->content, 'visual' => 'dashboard']]);
         $html = $this->get('/')->getContent();
         $this->assertStringNotContainsString('taleemerp.store', $html);
         $this->assertStringContainsString('taleemerp.net/app/al-noor/dashboard', $html);
@@ -353,7 +354,10 @@ class WebsiteCmsTest extends TestCase
         foreach (['Your whole school in your hand', 'Take attendance from the classroom', 'Receive a fee and give the receipt', 'lang="ur" dir="rtl"', 'والدین کو اردو میں لکھیں', 'with sample names and numbers'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertLessThan(strpos($html, 'Less paperwork.'), strpos($html, 'Your whole school in your hand'), 'right after the first screen');
+        $this->assertLessThan(strpos($html, 'id="features"') ?: PHP_INT_MAX, strpos($html, 'data-app-showcase'));
+        $this->assertStringContainsString('data-app-showcase="hero"', $html, 'the phones are in the first screen');
+        $this->assertSame(1, substr_count($html, 'data-app-showcase='), 'and not a second time below it');
+        $this->assertStringNotContainsString('taleemerp.net/app/al-noor/dashboard', $html, 'in the place of the sample dashboard');
         $this->assertStringNotContainsString('Rs', json_encode(AppShowcase::content()), 'no prices');
 
         // Every picture that can be chosen is there, in both sizes, small enough for a phone, with a description.
@@ -380,6 +384,48 @@ class WebsiteCmsTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringNotContainsString('<script>alert(9)', $html);
         $this->assertStringNotContainsString('.env', $html);
+    }
+
+    public function test_hero_phones_show_the_slides_of_the_app_section_and_need_four(): void
+    {
+        $section = $this->section('home', 'app_showcase');
+        $this->assertFalse($section->is_visible, 'only its slides are used');
+        $content = $section->content;
+        $content['items'][0]['title'] = 'A title from Super Admin';
+        $section->update(['content' => $content]);
+        $this->get('/')->assertSee('A title from Super Admin');
+
+        $content['items'] = array_slice($content['items'], 0, 3);
+        $section->update(['content' => $content]);
+        $this->get('/')->assertDontSee('data-app-showcase', false)->assertSee('/app/al-noor/dashboard');
+
+        $section->delete(); // nothing to edit: the starting slides
+        $this->get('/')->assertSee('data-app-showcase="hero"', false)->assertSee('Your whole school in your hand');
+    }
+
+    public function test_hero_update_puts_the_phones_in_the_first_screen_unless_the_owner_chose_otherwise(): void
+    {
+        $migration = require database_path('migrations/2027_01_20_000001_app_screens_in_the_hero.php');
+        $hero = $this->section('home', 'hero');
+        $app = $this->section('home', 'app_showcase');
+        // As the live site is now, with a headline the owner changed.
+        $hero->update(['content' => [...$hero->content, 'visual' => 'dashboard', 'title' => 'Our own headline']]);
+        $app->update(['is_visible' => true]);
+
+        $migration->up();
+        $migration->up();
+        $this->assertSame('app', $hero->fresh()->content['visual']);
+        $this->assertSame('Our own headline', $hero->fresh()->content['title']);
+        $this->assertFalse($app->fresh()->is_visible);
+        $migration->down();
+        $this->assertSame('dashboard', $hero->fresh()->content['visual']);
+        $this->assertTrue($app->fresh()->is_visible);
+
+        // The owner's own picture stays, and so does the section below it.
+        $hero->update(['content' => [...$hero->fresh()->content, 'visual' => 'image']]);
+        $migration->up();
+        $this->assertSame('image', $hero->fresh()->content['visual']);
+        $this->assertTrue($app->fresh()->is_visible);
     }
 
     public function test_app_screens_update_adds_them_once_to_the_live_home_page(): void

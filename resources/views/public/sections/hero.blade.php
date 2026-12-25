@@ -1,6 +1,6 @@
 <section id="top" class="relative overflow-hidden pt-28 pb-16 sm:pt-32 lg:pt-36 lg:pb-24">
     <div class="mk-hero-bg pointer-events-none absolute inset-0" aria-hidden="true"></div>
-    <div @class(['relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:gap-10', 'lg:grid-cols-[1fr_1.12fr]' => $s['visual'] !== 'none'])>
+    <div @class(['relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 sm:px-8 lg:gap-10', 'lg:grid-cols-[1fr_1.12fr]' => $s['visual'] !== 'none', 'lg:items-start' => $s['visual'] === 'app'])>
         <div @class(['min-w-0', 'mx-auto max-w-3xl text-center' => $s['visual'] === 'none'])>
             @if ($s['badge'])
                 <p class="reveal inline-flex items-center gap-2 rounded-full border bg-card/80 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
@@ -35,7 +35,9 @@
             <div class="reveal relative min-w-0 lg:pl-4" style="--rd: .15s">
                 <div class="pointer-events-none absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-primary/20 via-transparent to-secondary/20 blur-3xl" aria-hidden="true"></div>
                 <div class="relative">
-                    @if ($s['visual'] === 'image' && $s['image_url'])
+                    @if ($s['visual'] === 'app')
+                        @include('public.sections.partials.hero-phones', ['slides' => $s['slides'], 'note' => $s['slides_note']])
+                    @elseif ($s['visual'] === 'image' && $s['image_url'])
                         <img src="{{ $s['image_url'] }}" alt="" class="w-full rounded-2xl border shadow-2xl" loading="eager">
                     @else
                         @include('public.mocks.hero-dashboard')
