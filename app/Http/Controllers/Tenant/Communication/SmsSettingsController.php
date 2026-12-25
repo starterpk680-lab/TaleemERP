@@ -162,7 +162,15 @@ class SmsSettingsController extends Controller
             'daily_limit' => ['sometimes', 'integer', 'between:10,5000'],
             'sim_slot' => ['nullable', 'integer', 'between:0,3'],
             'paused' => ['sometimes', 'boolean'],
+            // SMS (people) an hour or a minute; empty = as fast as Android allows.
+            'rate_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.(SmsPace::MAX_RATE[$request->input('rate_unit')] ?? SmsPace::MAX_RATE['hour'])],
+            'rate_unit' => ['nullable', 'required_with:rate_count', Rule::in(array_keys(SmsPace::MAX_RATE))],
+        ], [
+            'rate_count.max' => 'Android lets one phone send about '.SmsPace::MAX_RATE['hour'].' SMS an hour, so :max is the most. Connect a second phone to send faster.',
         ]);
+        if (array_key_exists('rate_count', $data)) {
+            $data['rate_unit'] = $data['rate_count'] ? $data['rate_unit'] : null;
+        }
         $phone->fill($data)->save();
         $this->toast(isset($data['paused']) ? ($phone->paused ? "{$phone->name} paused. Messages wait until you resume it." : "{$phone->name} is sending again.") : 'Phone updated.');
 
@@ -286,13 +294,14 @@ class SmsSettingsController extends Controller
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
                 'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
-                'pace' => $ph->pace(), 'limited_until' => $ph->limited_until?->isFuture() ? $ph->limited_until->toIso8601String() : null,
+                'pace' => $ph->pace(), 'rate_count' => $ph->rate_count, 'rate_unit' => $ph->rate_unit, 'limited_until' => $ph->limited_until?->isFuture() ? $ph->limited_until->toIso8601String() : null,
                 'wake_ready' => filled($ph->push_token),
                 'bg_data' => $ph->device['bg_data'] ?? null,
                 'last_wake' => $ph->device['last_wake'] ?? null,
             ])->values() : [],
             'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
             'slow' => SmsPace::text($p),
+            'slow_why' => SmsPace::why($p),
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->notExpired()->count() : 0,
         ];
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## SMS settings: sending speed (25 Dec 2026)
+
+- **"Sending speed" for each school phone:** so many SMS an hour (up to 56) or a minute (up to 28). It counts people, not SMS parts. Empty = as fast as Android allows, as before.
+- **It can only make a phone slower.** Android's limit (28 SMS parts in 30 minutes) always stays, also when an app reports a higher number: above it a parent can get an SMS twice.
+- SMS a minute are spread over the minute, so the phone does not fall asleep in between.
+- "Sending slowly … done at about …" and the warning before a large send count with the speed and say what makes it slow. The app gets `paced_by`.
+- Only for school phones. An SMS company has its own limits.
+- **Live site:** migration `2027_01_17_000001` adds `rate_count` and `rate_unit` to `sms_phones` (empty for every phone).
+
 ## SMS phone: Android's SMS limit (25 Dec 2026)
 
 A4 of the SMS gateway brief, website part. Works with the SMS app schools have installed now.
