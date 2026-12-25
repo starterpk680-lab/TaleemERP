@@ -158,6 +158,32 @@ html:not(.js) .mk-pop { opacity: 1; transform: none; }
     .mk-dropdown, .mk-mobile, .mk-collapse, .mk-collapse > div > * { transition: none !important; }
 }
 
+/* ---- Sliding phones with the app's screens ---- */
+@font-face {
+    font-family: 'Urdu Site';
+    src: url('/fonts/noto-nastaliq-urdu-site.woff2') format('woff2');
+    font-weight: 600;
+    font-display: swap;
+}
+.mk-urdu { font-family: 'Urdu Site', 'Noto Nastaliq Urdu', serif; font-weight: 600; line-height: 2.1; }
+
+/* One fixed height, so the page never jumps when the slider takes the place of the list. */
+.js .mk-app-show:not(.is-plain) { height: 47rem; }
+.mk-app-stage { --phone: clamp(13rem, 60vw, 17rem); }
+@media (min-width: 1024px) {
+    .js .mk-app-show:not(.is-plain) { height: 40rem; }
+    .mk-app-stage { --phone: 18rem; }
+}
+.js .mk-app-show:not(.is-plain, .is-ready) { overflow: hidden; border-radius: 2rem; }
+.mk-app-list { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.75rem; }
+.mk-app-slide { flex: 0 0 min(20rem, 84vw); scroll-snap-align: center; overflow: hidden; border-radius: 2rem; padding: 1.75rem 1.5rem; color: #fff; }
+.mk-app-dark { background: #0d1f22; }
+.mk-app-green { background: #0b7a5c; }
+.mk-app-indigo { background: #3a3aa6; }
+.mk-app-gold { background: #f5c04e; color: #0f1a1c; }
+.mk-app-mint { background: #d5efe3; color: #0f1a1c; }
+@keyframes mk-app-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
 /* ---- Forms on public pages ---- */
 .mk-input {
     @apply h-11 w-full rounded-xl border bg-background px-3.5 text-[0.95rem] font-normal text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/70;

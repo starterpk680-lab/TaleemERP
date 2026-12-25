@@ -1,5 +1,15 @@
 # Changelog
 
+## Home page: sliding phones with the app's screens (25 Dec 2026)
+
+- **New section after the first screen:** the app's real screens in phones that slide by themselves (every 5 seconds), by swiping, with arrows, dots or the keyboard. The panel changes colour and text with each slide. 8 slides: owner, notices in Urdu, attendance, fee, parent, chat in Urdu, results, diary.
+- **Honest:** the pictures come from the app's own screens with sample data, and the page says so. The app's menus are in English; what a school writes can be in Urdu, and the page says that too.
+- **Calm:** it pauses when somebody points at it or swipes, has a pause button, and does not move by itself for people who turned animations off. Without JavaScript the slides are a plain list, which is also what Google reads.
+- **Light:** no new package. The slider loads only when a visitor scrolls near it; pictures are WebP in two sizes, 10 to 46 KB each. The website's Urdu font is a smaller copy (105 KB instead of 268 KB).
+- **Yours to change:** Super Admin → Website → Home → "App screens (sliding phones)". Texts, Urdu line, picture, colour, order, hide.
+- **New pictures** come from `taleem-mob` (`ScreenshotTest`, tests `web_…`): save as `public/images/app/{name}-360.webp` and `-640.webp`, and list them in `AppScreens`.
+- **Live site:** migration `2027_01_19_000001` adds the section once, after the hero. Nothing else on the page changes.
+
 ## SMS expiry: times per type (25 Dec 2026)
 
 A3 of the SMS gateway brief in full; before, every SMS except absence alerts had 3 days.

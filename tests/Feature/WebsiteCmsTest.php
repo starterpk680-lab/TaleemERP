@@ -11,6 +11,8 @@ use App\Models\ContactMessage;
 use App\Models\Plan;
 use App\Models\QuotationRequest;
 use App\Models\StoredFile;
+use App\Modules\Cms\AppScreens;
+use App\Modules\Cms\AppShowcase;
 use App\Modules\Cms\CmsCache;
 use App\Modules\Cms\CmsIcons;
 use App\Modules\Cms\SectionTypes;
@@ -343,6 +345,67 @@ class WebsiteCmsTest extends TestCase
         $this->assertSame(0, DB::table('cms_menu_items')->where('url', '/solutions#solution-coaching')->count());
         $this->assertSame(3, DB::table('cms_faqs')->where('category', 'Coaching')->count());
         $this->assertSame(4, DB::table('cms_faqs')->where('category', 'App')->count());
+    }
+
+    public function test_home_page_shows_the_app_screens_without_javascript(): void
+    {
+        $html = $this->get('/')->assertOk()->getContent();
+        foreach (['Your whole school in your hand', 'Take attendance from the classroom', 'Receive a fee and give the receipt', 'lang="ur" dir="rtl"', 'والدین کو اردو میں لکھیں', 'with sample names and numbers'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertLessThan(strpos($html, 'Less paperwork.'), strpos($html, 'Your whole school in your hand'), 'right after the first screen');
+        $this->assertStringNotContainsString('Rs', json_encode(AppShowcase::content()), 'no prices');
+
+        // Every picture that can be chosen is there, in both sizes, small enough for a phone, with a description.
+        foreach (AppScreens::ALL as $key => $screen) {
+            foreach ([360 => 60, 640 => 140] as $width => $kb) {
+                $file = public_path("images/app/{$key}-{$width}.webp");
+                $this->assertFileExists($file);
+                $this->assertSame($width, getimagesize($file)[0]);
+                $this->assertLessThan($kb * 1024, filesize($file), $file);
+            }
+            $this->assertNotSame('', $screen['alt']);
+        }
+        foreach (AppShowcase::content()['items'] as $slide) {
+            $this->assertArrayHasKey($slide['screen'], AppScreens::ALL);
+        }
+    }
+
+    public function test_app_screens_are_safe_against_code_in_the_texts(): void
+    {
+        $content = AppShowcase::content();
+        $content['items'][0]['title'] = "It's <b>x</b> </div>\"'><script>alert(9)</script>";
+        $content['items'][0]['screen'] = '../../../.env';
+        $this->section('home', 'app_showcase')->update(['content' => $content]);
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringNotContainsString('<script>alert(9)', $html);
+        $this->assertStringNotContainsString('.env', $html);
+    }
+
+    public function test_app_screens_update_adds_them_once_to_the_live_home_page(): void
+    {
+        $migration = require database_path('migrations/2027_01_19_000001_home_app_showcase.php');
+        $home = CmsPage::query()->where('slug', 'home')->firstOrFail();
+        $types = fn () => $home->sections()->reorder('sort_order')->pluck('type')->all();
+        $fresh = $types();
+        $this->assertSame(['hero', 'app_showcase', 'problems'], array_slice($fresh, 0, 3));
+
+        // As the live site is now, with a headline the owner changed.
+        $this->section('home', 'app_showcase')->delete();
+        $hero = $this->section('home', 'hero');
+        $hero->update(['content' => [...$hero->content, 'title' => 'Our own headline']]);
+        $before = $types();
+        $migration->up();
+        $migration->up();
+        $this->assertSame($fresh, $types());
+        $this->get('/')->assertSee('Our own headline')->assertSee('Your whole school in your hand');
+
+        $migration->down();
+        $this->assertSame($before, $types());
+
+        CmsPage::query()->delete();
+        $migration->up(); // new installation: the starter content has it
+        $this->assertSame(0, CmsSection::query()->count());
     }
 
     // ── Content safety ────────────────────────────────────────────────

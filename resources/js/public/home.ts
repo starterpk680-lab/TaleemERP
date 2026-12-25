@@ -206,7 +206,7 @@ if (quote) {
 }
 
 /* ---------- Lazy islands: charts + wordmark (React, loaded on demand) ---------- */
-const lazyMount = (selector: string, load: () => Promise<unknown>) => {
+const lazyMount = (selector: string, load: () => Promise<unknown>, ahead = 300) => {
     const el = $(selector);
     if (!el) return;
     const io = new IntersectionObserver(
@@ -216,9 +216,11 @@ const lazyMount = (selector: string, load: () => Promise<unknown>) => {
                 void load();
             }
         },
-        { rootMargin: '300px 0px' },
+        { rootMargin: `${ahead}px 0px` },
     );
     io.observe(el);
 };
 lazyMount('[data-chart]', () => import('./home-charts').then((m) => m.mountCharts()));
+// Earlier than the others: it takes the place of a plain list, which nobody should see happen.
+lazyMount('[data-app-showcase]', () => import('./app-showcase').then((m) => m.mountAppShowcase()), 900);
 lazyMount('[data-wordmark]', () => import('./home-wordmark').then((m) => m.mountWordmark()));
