@@ -1,5 +1,16 @@
 # Changelog
 
+## SMS phone: Android's SMS limit (25 Dec 2026)
+
+A4 of the SMS gateway brief, website part. Works with the SMS app schools have installed now.
+
+- **Never above the limit.** Android lets one app send about 30 SMS in 30 minutes and counts every part of a long SMS. A phone now gets at most 28 parts in any 30 minutes (`SmsPace`), in wake-ups too. Failed SMS and SMS the phone still holds count. A phone without room is not woken for nothing.
+- **The app may count itself:** `parts` in `/gateway/jobs`, `sms_pace` in the heartbeat (a raised speed chosen in the app) and `wait_seconds` in a report.
+- **"Limit reached" is never a failure.** The whole phone waits 30 minutes; another phone may send those SMS at once.
+- **"Sending slowly: 142 waiting, done at about 11:40 AM"** in SMS settings, on the message's page and in the app's state. The time counts all phones of the school, sending hours and daily limits.
+- **Warning before a send that takes longer than an hour** (Send messages, a notice with SMS, publishing results), with the advice to add a second phone or an SMS company.
+- **Live site:** migration `2027_01_16_000001` adds `pace` and `limited_until` to `sms_phones`. Large sends through a school phone become slower than before, on purpose.
+
 ## SMS phone: no lost SMS, no lost connection (24 Dec 2026)
 
 Part 1 of the SMS gateway brief (website only). Works with the SMS app schools have installed now.

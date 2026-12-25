@@ -55,7 +55,8 @@ class SmsPhoneWaker
             return 0; // outside sending hours: the minute sweep wakes the phone when they start
         }
         $phones = SmsPhone::query()->where('provider_id', $providerId)->where('paused', false)->whereNotNull('push_token')
-            ->when(! $force, fn ($q) => $q->where(fn ($w) => $w->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(self::GAP_SECONDS))))->get();
+            ->when(! $force, fn ($q) => $q->where(fn ($w) => $w->whereNull('woken_at')->orWhere('woken_at', '<', now()->subSeconds(self::GAP_SECONDS))))->get()
+            ->filter(fn (SmsPhone $p) => $force || SmsPace::fits($p)); // at Android's limit: the minute sweep wakes it when there is room
         if ($phones->isEmpty()) {
             return 0;
         }
@@ -75,7 +76,7 @@ class SmsPhoneWaker
      * normally collecting by itself, so it is left alone, unless SMS have been waiting for
      * STUCK_SECONDS (it went back to sleep, or Android blocks its internet). A wake-up that got
      * no result is retried after 1, 2, 5, then every 15 minutes. SMS that wait after "no signal" on
-     * that phone do not wake it before their time.
+     * that phone do not wake it before their time, and a phone at Android's limit is left alone.
      */
     public function sweep(): int
     {
@@ -91,7 +92,8 @@ class SmsPhoneWaker
             ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute())->orWhereExists(fn ($w) => $waiting($w, self::STUCK_SECONDS)))
             ->whereExists(fn ($q) => $waiting($q))
             ->get()
-            ->filter(fn (SmsPhone $p) => $p->woken_at === null || $p->woken_at->lte(now()->subMinutes(self::SILENT_GAPS[min($p->silent_sweeps, count(self::SILENT_GAPS) - 1)])));
+            ->filter(fn (SmsPhone $p) => $p->woken_at === null || $p->woken_at->lte(now()->subMinutes(self::SILENT_GAPS[min($p->silent_sweeps, count(self::SILENT_GAPS) - 1)])))
+            ->filter(fn (SmsPhone $p) => SmsPace::fits($p));
         $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
             ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();
         $ids = $ids->reject(fn ($ph) => in_array($ph->provider_id, $quiet, true));

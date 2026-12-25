@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { dateRange, ExamForm, type ExamRow } from './index';
 
 type Paper = { id: number; class_id: number; class: string | null; subject_id: number; subject: string | null; optional: boolean; date: string | null; start_time: string | null; end_time: string | null; total_marks: number; pass_marks: number | null; room: string | null; entered: number; students: number; can_enter: boolean };
-type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; changed?: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number };
+type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; changed?: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number; slow: string | null };
 type Props = {
     resultSms: ResultSms | null;
     exam: ExamRow & { session: string | null };
@@ -103,7 +103,7 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
     const togglePublish = async () => {
         if (published) {
             if (await confirm({ title: 'Unpublish results?', description: 'Marks become editable again and report cards show as provisional.', confirmText: 'Unpublish' })) router.post(`${base}/unpublish`, {}, { preserveScroll: true });
-        } else if (await confirm({ title: 'Publish results?', description: `Marks are locked and report cards become final. Calculate results first so they include the latest marks.${resultSms?.enabled ? ` Parents get each child's result by SMS ${resultSms.delay ? `${resultSms.delay} minutes later (unpublish before then to stop it)` : 'straight away'}.` : ''}`, confirmText: 'Publish' })) router.post(`${base}/publish`, {}, { preserveScroll: true });
+        } else if (await confirm({ title: 'Publish results?', description: `Marks are locked and report cards become final. Calculate results first so they include the latest marks.${resultSms?.enabled ? ` Parents get each child's result by SMS ${resultSms.delay ? `${resultSms.delay} minutes later (unpublish before then to stop it)` : 'straight away'}.${resultSms.slow ? ` ${resultSms.slow}` : ''}` : ''}`, confirmText: 'Publish' })) router.post(`${base}/publish`, {}, { preserveScroll: true });
     };
 
     return (

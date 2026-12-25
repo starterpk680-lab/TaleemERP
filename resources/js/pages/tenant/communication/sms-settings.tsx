@@ -19,8 +19,8 @@ import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null };
-type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; can_wake?: boolean };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null; pace: number; limited_until: string | null };
+type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; slow: string | null; can_wake?: boolean };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
 
@@ -67,7 +67,8 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                     <p className="text-xs text-muted-foreground">
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>
-                    <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit}</p>
+                    <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit} · Speed: up to {ph.pace} SMS parts in 30 minutes</p>
+                    {ph.limited_until && !ph.paused && <p className="text-xs text-muted-foreground">Android’s SMS limit is reached. It sends again from {formatDate(ph.limited_until, true)}.</p>}
                     {!ph.paused && (
                         <>
                         <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
@@ -205,7 +206,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
                         </div>
                         {p.driver === 'taleem_phone' && (
                             <div className="mt-3 space-y-2">
-                                {p.waiting > 0 && <p className="text-small">{p.waiting} SMS waiting for the phone.</p>}
+                                {p.waiting > 0 && <p className="text-small">{p.slow ?? `${p.waiting} SMS waiting for the phone`}.{p.slow && <span className="block text-xs text-muted-foreground">Android lets one app send only about 30 SMS parts in 30 minutes. To finish sooner, connect a second phone or use an SMS company.</span>}</p>}
                                 {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} canWake={!!p.can_wake} />)}
                             </div>
                         )}

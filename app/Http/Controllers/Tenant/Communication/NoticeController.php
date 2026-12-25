@@ -14,6 +14,7 @@ use App\Models\Communication\Notice;
 use App\Modules\Communication\AudienceResolver;
 use App\Modules\Communication\MessagingService;
 use App\Modules\Communication\NotificationService;
+use App\Modules\Communication\SmsPace;
 use App\Support\LocalDate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +51,7 @@ class NoticeController extends Controller
             'classes' => $classes,
             'audiences' => Notice::AUDIENCES,
             'today' => $today,
+            'smsStart' => self::smsStart(),
             'smsReady' => $this->tenant->require()->hasModule('communication') && app(MessagingService::class)->activeSms() !== null && ($u->is_owner || $u->hasPermission('messages.bulk')),
             'multiBranch' => $this->tenant->require()->branches()->count() > 1,
             'can' => ['create' => $u->is_owner || $u->hasPermission('notices.create'), 'edit' => $u->is_owner || $u->hasPermission('notices.edit'), 'delete' => $u->is_owner || $u->hasPermission('notices.delete')],
@@ -110,13 +112,19 @@ class NoticeController extends Controller
         return $n;
     }
 
+    /** What comes before the title in the SMS. */
+    private static function smsStart(): string
+    {
+        return MessageTemplate::forKey('general')?->body_en ?: 'Dear {guardian_name}, {school_name}: ';
+    }
+
     private function sms(Notice $notice, Request $request): string
     {
         $u = $request->user();
         if (! ($u->is_owner || $u->hasPermission('messages.bulk')) || ! in_array($notice->audience, ['everyone', 'parents', 'classes'], true)) {
             return '';
         }
-        $tpl = (MessageTemplate::forKey('general')?->body_en ?: 'Dear {guardian_name}, {school_name}: ').$notice->title;
+        $tpl = self::smsStart().$notice->title;
         try {
             $rows = app(AudienceResolver::class)->resolve(['type' => 'parents', 'class_ids' => $notice->audience === 'classes' ? ($notice->class_ids ?? []) : [], 'one_per_phone' => true]);
             if ($rows->isEmpty()) {
@@ -124,7 +132,9 @@ class NoticeController extends Controller
             }
             $batch = app(MessagingService::class)->queue('Notice: '.$notice->title, 'sms', $rows->map(fn ($r) => $r + ['body' => MessagingService::render($tpl, $r['vars'])])->values()->all(), $u, 'notice');
 
-            return "SMS queued to {$batch->total} parents.";
+            $slow = ($p = app(MessagingService::class)->activeSms()) ? SmsPace::text($p) : null;
+
+            return "SMS queued to {$batch->total} parents.".($slow ? " {$slow}." : '');
         } catch (ValidationException $e) {
             return collect($e->errors())->flatten()->first() ?? '';
         }

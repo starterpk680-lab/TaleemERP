@@ -4,6 +4,7 @@ namespace App\Models\Communication;
 
 use App\Core\Push\PushService;
 use App\Core\Tenancy\BelongsToTenant;
+use App\Modules\Communication\SmsPace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class SmsPhone extends Model
 
     protected function casts(): array
     {
-        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
+        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'limited_until' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
     }
 
     public function provider(): BelongsTo
@@ -110,6 +111,12 @@ class SmsPhone extends Model
         foreach ($tokens as $token) {
             static::query()->withoutGlobalScopes()->where('push_token', $token)->update(['push_token' => null, 'dead_push_hash' => hash('sha256', $token)]);
         }
+    }
+
+    /** SMS parts in 30 minutes (see SmsPace). */
+    public function pace(): int
+    {
+        return $this->pace ?? SmsPace::PARTS;
     }
 
     public function sentTodayCount(): int

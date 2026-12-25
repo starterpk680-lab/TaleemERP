@@ -13,6 +13,7 @@ use App\Models\Communication\SmsPhone;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
+use App\Modules\Communication\SmsPace;
 use App\Modules\Platform\Services\AppReleases;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -285,11 +286,13 @@ class SmsSettingsController extends Controller
             'phones' => $p->driver === 'taleem_phone' ? SmsPhone::query()->where('provider_id', $p->id)->orderBy('id')->get()->map(fn (SmsPhone $ph) => [
                 'id' => $ph->id, 'name' => $ph->name, 'device' => $ph->device, 'sims' => $ph->sims ?? [], 'sim_slot' => $ph->sim_slot, 'battery' => $ph->battery, 'charging' => $ph->charging,
                 'network' => $ph->network, 'sms_allowed' => $ph->device['sms_allowed'] ?? null, 'online' => $ph->online(), 'sleeping' => $ph->sleeping(), 'last_seen_at' => $ph->last_seen_at?->toIso8601String(), 'sent_today' => $ph->sentTodayCount(), 'daily_limit' => $ph->daily_limit, 'paused' => $ph->paused,
+                'pace' => $ph->pace(), 'limited_until' => $ph->limited_until?->isFuture() ? $ph->limited_until->toIso8601String() : null,
                 'wake_ready' => filled($ph->push_token),
                 'bg_data' => $ph->device['bg_data'] ?? null,
                 'last_wake' => $ph->device['last_wake'] ?? null,
             ])->values() : [],
             'can_wake' => $p->driver === 'taleem_phone' && app(PushService::class)->configured(),
+            'slow' => SmsPace::text($p),
             'waiting' => $p->driver === 'taleem_phone' ? Message::query()->where('provider_id', $p->id)->where('status', 'queued')->notExpired()->count() : 0,
         ];
     }
