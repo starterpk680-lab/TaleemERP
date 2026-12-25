@@ -55,12 +55,16 @@ class SmsPushJobs
         }
 
         return DB::transaction(function () use ($phone, $left) {
+            $room = SmsPace::free(SmsPhone::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($phone->id));
             $rows = Message::query()->withoutGlobalScopes()->where('provider_id', $phone->provider_id)->where('status', 'queued')->where('channel', 'sms')->dueFor($phone->id)->notExpired()
                 ->orderBy('id')->limit(min(self::MAX_JOBS, $left))->lockForUpdate()->get();
             $jobs = [];
             $data = null;
             $until = now()->addSeconds(self::LIFETIME_SECONDS);
             foreach ($rows as $m) {
+                if (($room -= max(1, $m->segments)) < 0) {
+                    break; // Android's limit: the rest waits
+                }
                 $try = [...$jobs, ['id' => $m->id, 'to' => $m->to, 'body' => $m->body, 'sim_slot' => $phone->sim_slot]];
                 $end = $m->expires_at?->lt($until) ? $m->expires_at : $until; // the phone drops the wake-up when its first SMS is too late
                 $candidate = $this->encrypt($phone->push_key, ['jobs' => $try, 'exp' => $end->getTimestamp()]);

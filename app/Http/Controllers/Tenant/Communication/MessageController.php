@@ -11,6 +11,7 @@ use App\Models\Communication\MessageTemplate;
 use App\Models\Students\Student;
 use App\Modules\Communication\AudienceResolver;
 use App\Modules\Communication\MessagingService;
+use App\Modules\Communication\SmsPace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,7 @@ class MessageController extends Controller
             'count' => $rows->count(),
             'parts' => $parts,
             'cost' => $sms ? round($parts * $sms->cost_per_sms, 2) : null,
+            'slow' => SmsPace::warning($sms, $rows->count(), (int) $parts),
             'samples' => $rows->take(3)->values()->map(fn ($r, $i) => ['to' => PhoneNumber::display($r['to']), 'name' => $r['name'], 'body' => $rendered[$i], 'parts' => MessagingService::segments($rendered[$i])]),
             'unknown' => array_values(array_unique(array_filter(preg_match_all('/\{[a-z_]+\}/', $body, $m) ? $m[0] : [], fn ($p) => ! in_array($p, TemplateController::PLACEHOLDERS, true)))),
         ]);
@@ -67,7 +69,7 @@ class MessageController extends Controller
             return back()->withErrors(['audience' => 'Send to at most 5,000 people at a time. Choose fewer classes.']);
         }
         $batch = $this->messaging->queue($title ?: mb_substr($body, 0, 60), $channel, $rows->map(fn ($r) => $r + ['body' => MessagingService::render($body, $r['vars'])])->values()->all(), $request->user(), 'bulk', collect($a)->except('numbers')->all());
-        $this->toast($channel === 'sms' ? "{$batch->total} SMS queued. They go out within a minute or two." : "{$batch->total} WhatsApp messages ready. Open each one to send it from your phone or WhatsApp Web.");
+        $this->toast($channel === 'sms' ? "{$batch->total} SMS queued. ".(($slow = $this->slow()) ? $slow.'.' : 'They go out within a minute or two.') : "{$batch->total} WhatsApp messages ready. Open each one to send it from your phone or WhatsApp Web.");
 
         return redirect()->route('tenant.communication.outbox.show', ['institution' => $request->user()->institution->slug, 'batch' => $batch->id]);
     }
@@ -123,6 +125,7 @@ class MessageController extends Controller
                 'sent_at' => $m->sent_at?->toIso8601String(), 'delivered_at' => $m->delivered_at?->toIso8601String(), 'wa' => $m->channel === 'whatsapp' ? MessagingService::waLink($m->to, $m->body) : null,
             ]),
             'filters' => ['status' => $request->query('status')],
+            'slow' => $batch->channel === 'sms' && $counts->has('queued') ? $this->slow() : null,
             'canRetry' => $batch->channel === 'sms' && $this->messaging->retryable($batch)->exists() && $this->messaging->activeSms() !== null,
         ]);
     }
@@ -145,6 +148,11 @@ class MessageController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    private function slow(): ?string
+    {
+        return ($sms = $this->messaging->activeSms()) ? SmsPace::text($sms) : null;
     }
 
     private function validated(Request $request, bool $sending = false): array

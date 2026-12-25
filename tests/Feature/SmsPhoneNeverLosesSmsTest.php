@@ -166,11 +166,10 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
     public function test_a1_reasons_that_mean_try_later_never_fail_an_sms(): void
     {
         $token = $this->pair();
-        $later = [
-            ['reason' => 'no_signal'], ['reason' => 'radio_off'], ['reason' => 'no_permission'], ['reason' => 'limit'],
+        $later = [ // Android's limit has its own test: SmsPhonePaceTest
+            ['reason' => 'no_signal'], ['reason' => 'radio_off'], ['reason' => 'no_permission'],
             ['error' => self::NO_SIGNAL], ['error' => 'Airplane mode is on or the SIM is off.'],
             ['error' => 'SMS permission is off. Open the TaleemERP SMS app and allow SMS.'],
-            ['error' => "Android's SMS limit was reached. Allow unlimited SMS for TaleemERP SMS."],
         ];
         $ids = $this->queueSms(count($later));
         for ($try = 1; $try <= 6; $try++) {

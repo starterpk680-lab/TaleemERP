@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, MessageCircle, Send, Smartphone, Users } from 'lucide-react';
+import { AlertCircle, Clock, MessageCircle, Send, Smartphone, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { FormField } from '@/components/form/form-field';
@@ -28,7 +28,7 @@ type Props = {
     preset: { type: string | null; template: string | null };
 };
 type Audience = { type: 'parents' | 'defaulters' | 'staff' | 'custom'; class_ids: number[]; section_ids: number[]; min_due: string; overdue_only: boolean; teachers_only: boolean; one_per_phone: boolean; numbers: string };
-type Preview = { count: number; parts: number; cost: number | null; samples: { to: string; name: string | null; body: string; parts: number }[]; unknown: string[] };
+type Preview = { count: number; parts: number; cost: number | null; slow: string | null; samples: { to: string; name: string | null; body: string; parts: number }[]; unknown: string[] };
 
 export default function Compose({ classes, templates, placeholders, sms, hasFees, preset }: Props) {
     useBreadcrumbs([{ title: 'Send messages' }]);
@@ -78,7 +78,7 @@ export default function Compose({ classes, templates, placeholders, sms, hasFees
     const send = async () => {
         if (!preview?.count) return;
         const what = channel === 'sms' ? `${preview.count} SMS (${preview.parts} parts${preview.cost ? `, about ${formatMoney(preview.cost)}` : ''})` : `${preview.count} WhatsApp messages`;
-        if (!(await confirm({ title: `Send ${what}?`, description: channel === 'sms' ? 'Messages are queued and sent through your SMS gateway within a minute or two. This cannot be undone.' : 'You will get a list of WhatsApp links to open and send one by one.', confirmText: 'Send' }))) return;
+        if (!(await confirm({ title: `Send ${what}?`, description: channel === 'sms' ? `${preview.slow ?? 'Messages are queued and sent through your SMS gateway within a minute or two.'} This cannot be undone.` : 'You will get a list of WhatsApp links to open and send one by one.', confirmText: 'Send' }))) return;
         router.post(`${base}/send`, payload(), { onStart: () => setSending(true), onFinish: () => setSending(false), onError: (e) => setError(Object.values(e)[0] as string) });
     };
     const toggle = (key: 'class_ids' | 'section_ids', id: number) => setA((x) => ({ ...x, [key]: x[key].includes(id) ? x[key].filter((i) => i !== id) : [...x[key], id] }));
@@ -146,6 +146,7 @@ export default function Compose({ classes, templates, placeholders, sms, hasFees
                                         <div className="rounded-lg bg-muted/50 p-2"><div className="text-h3 font-semibold tabular-nums">{channel === 'sms' && preview.cost !== null && preview.cost > 0 ? formatMoney(preview.cost) : '—'}</div><div className="text-xs text-muted-foreground">est. cost</div></div>
                                     </div>
                                     {channel === 'sms' && sms && !sms.cost && <p className="text-xs text-muted-foreground">Set the price per SMS in SMS settings to see a cost estimate.</p>}
+                                    {channel === 'sms' && preview.slow && <Alert><Clock /><AlertDescription>{preview.slow}</AlertDescription></Alert>}
                                     {preview.unknown.length > 0 && <Alert variant="destructive"><AlertDescription>Unknown placeholder {preview.unknown.join(', ')} will be sent as typed.</AlertDescription></Alert>}
                                     {preview.samples.map((s, i) => (
                                         <div key={i} className="rounded-lg border bg-muted/20 p-3">

@@ -9,6 +9,7 @@ use App\Models\Communication\Message;
  *
  * No signal, airplane mode, no SMS permission or Android's SMS limit say nothing about the SMS:
  * it waits and is tried again (2, 5, 10, then every 15 minutes) and never fails because of them.
+ * After Android's limit it waits the 30 minutes that Android counts.
  *
  * "Not confirmed in time" is different: the SMS may have left. It also waits, but such a try
  * counts, and after three of them we stop, or a parent could be texted again and again. Until its
@@ -17,7 +18,10 @@ use App\Models\Communication\Message;
 class SmsTryLater
 {
     /** Reasons that never count as a try. */
-    public const WAITS = ['no_signal', 'radio_off', 'no_permission', 'limit'];
+    public const WAITS = ['no_signal', 'radio_off', 'no_permission', self::LIMIT];
+
+    /** Android's own SMS limit: the whole phone waits (SmsPhone::limited_until). */
+    public const LIMIT = 'limit';
 
     public const UNCONFIRMED = 'unconfirmed';
 
@@ -38,7 +42,7 @@ class SmsTryLater
             str_contains($e, 'signal') => 'no_signal',
             str_contains($e, 'airplane') => 'radio_off',
             str_contains($e, 'permission') => 'no_permission',
-            str_contains($e, 'sms limit') => 'limit',
+            str_contains($e, 'sms limit') => self::LIMIT,
             str_contains($e, 'did not confirm') => self::UNCONFIRMED,
             default => 'unknown',
         };
@@ -52,6 +56,11 @@ class SmsTryLater
             $m->forceFill(['status' => 'failed', 'attempts' => $attempts, 'error' => $reason === self::UNCONFIRMED
                 ? 'The phone tried 3 times but Android did not confirm it. The parent may have received this SMS.'
                 : 'Phone: '.($error ?? 'could not send it.')])->save();
+
+            return;
+        }
+        if ($reason === self::LIMIT) {
+            $m->forceFill([...self::queued($phoneId, SmsPace::MINUTES), 'error' => $error])->save();
 
             return;
         }

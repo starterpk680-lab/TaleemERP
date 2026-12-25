@@ -1,6 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Megaphone, Paperclip, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -16,18 +16,36 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/format';
+import { sendJson } from '@/lib/http';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
 import type { Paginated } from '@/types/pagination';
 
 type Notice = { id: number; title: string; body: string; audience: string; audience_label: string; class_ids: number[]; classes: string[]; is_pinned: boolean; is_urgent?: boolean; publish_on: string; expires_on: string | null; all_branches: boolean; state: 'live' | 'scheduled' | 'expired'; attachment: { name: string; url: string } | null; author: string | null; notified: number };
-type Props = { notices: Paginated<Notice>; classes: { id: number; name: string }[]; audiences: Record<string, string>; today: string; smsReady: boolean; multiBranch: boolean; can: { create: boolean; edit: boolean; delete: boolean } };
+type Props = { notices: Paginated<Notice>; classes: { id: number; name: string }[]; audiences: Record<string, string>; today: string; smsReady: boolean; smsStart: string; multiBranch: boolean; can: { create: boolean; edit: boolean; delete: boolean } };
 
-function NoticeForm({ notice, url, classes, audiences, today, smsReady, multiBranch, onClose }: { notice: Notice | null; url: string; onClose: () => void } & Pick<Props, 'classes' | 'audiences' | 'today' | 'smsReady' | 'multiBranch'>) {
+function NoticeForm({ notice, url, classes, audiences, today, smsReady, smsStart, multiBranch, onClose }: { notice: Notice | null; url: string; onClose: () => void } & Pick<Props, 'classes' | 'audiences' | 'today' | 'smsReady' | 'smsStart' | 'multiBranch'>) {
     const form = useForm<{ title: string; body: string; audience: string; class_ids: number[]; is_pinned: boolean; is_urgent: boolean; all_branches: boolean; publish_on: string; expires_on: string; attachment: File | null; send_sms: boolean; _method?: string }>({
         title: notice?.title ?? '', body: notice?.body ?? '', audience: notice?.audience ?? 'everyone', class_ids: notice?.class_ids ?? [], is_pinned: notice?.is_pinned ?? false, is_urgent: notice?.is_urgent ?? false,
         all_branches: notice?.all_branches ?? false, publish_on: notice?.publish_on ?? today, expires_on: notice?.expires_on ?? '', attachment: null, send_sms: false,
     });
+    // Before posting: say so when the school's phone needs more than an hour for these SMS.
+    const preview = `${tenantUrl(usePage().props.tenant?.slug ?? '', 'communication')}/preview`;
+    const [slow, setSlow] = useState<string | null>(null);
+    const { send_sms: withSms, title, audience } = form.data;
+    const classIds = form.data.class_ids.join(',');
+    const texts = withSms && !!title.trim() && ['everyone', 'parents', 'classes'].includes(audience);
+    useEffect(() => {
+        setSlow(null);
+        if (!texts) return;
+        let live = true;
+        const t = window.setTimeout(() => {
+            sendJson<{ slow: string | null }>(preview, 'POST', { audience: { type: 'parents', class_ids: audience === 'classes' ? classIds.split(',').filter(Boolean).map(Number) : [], one_per_phone: true }, body: (smsStart + title).slice(0, 1000), channel: 'sms' })
+                .then((r) => live && setSlow(r.slow))
+                .catch(() => undefined); // only a hint: posting works without it
+        }, 600);
+        return () => { live = false; window.clearTimeout(t); };
+    }, [texts, title, audience, classIds, smsStart, preview]);
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (notice) form.transform(({ attachment: _a, send_sms: _s, ...d }) => d);
@@ -63,6 +81,7 @@ function NoticeForm({ notice, url, classes, audiences, today, smsReady, multiBra
                         <label className="flex items-start gap-2"><Switch className="mt-0.5" checked={form.data.is_urgent} onCheckedChange={(v) => form.setData('is_urgent', v)} /> <span>Urgent <span className="block text-xs text-muted-foreground">Notify every phone at once (e.g. school closed today). Otherwise big schools are notified in waves over a few minutes.</span></span></label>
                         {multiBranch && <label className="flex items-center gap-2"><Switch checked={form.data.all_branches} onCheckedChange={(v) => form.setData('all_branches', v)} /> All branches</label>}
                         {!notice && smsReady && ['everyone', 'parents', 'classes'].includes(form.data.audience) && <label className="flex items-center gap-2"><Switch checked={form.data.send_sms} onCheckedChange={(v) => form.setData('send_sms', v)} /> Also SMS the title to parents (one per family, uses SMS credit)</label>}
+                        {slow && <p role="status" className="rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{slow}</p>}
                     </div>
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>{notice ? 'Save' : 'Post notice'}</Button></DialogFooter>
                 </form>

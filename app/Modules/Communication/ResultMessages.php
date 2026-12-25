@@ -137,7 +137,9 @@ class ResultMessages
             'last_at' => (clone $sent)->max('queued_at'),
             'delivered' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->whereIn('status', ['sent', 'delivered'])->count(),
             'failed' => $batchIds->isEmpty() ? 0 : (int) DB::table('messages')->whereIn('batch_id', $batchIds)->whereIn('status', ['failed', 'expired'])->count(),
-            'students' => ExamResult::query()->where('exam_id', $exam->id)->count(),
+            'students' => $students = ExamResult::query()->where('exam_id', $exam->id)->count(),
+            // Said before publishing; the parts are an estimate from the template.
+            'slow' => SmsPace::warning($this->messaging->activeSms(), $students, $students * MessagingService::segments($this->templates()['result_pass'])),
             'delay' => $this->delayMinutes(),
         ];
     }

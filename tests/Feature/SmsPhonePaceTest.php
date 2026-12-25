@@ -323,6 +323,12 @@ class SmsPhonePaceTest extends TestCase
         $this->assertStringContainsString('3 days', $this->preview(400)['slow']);
     }
 
+    public function test_a_notice_can_be_checked_before_it_is_posted(): void
+    {
+        $this->actingAs($this->owner)->get($this->tenantPath('notices'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('smsReady', true)->where('smsStart', fn ($s) => str_contains($s, '{')));
+    }
+
     private function tenantPath(string $path): string
     {
         return "/app/{$this->school->slug}/{$path}";
