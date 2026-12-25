@@ -15,6 +15,8 @@ use App\Modules\Cms\IndexNow;
 use App\Modules\Communication\AutoMessages;
 use App\Modules\Communication\ResultMessages;
 use App\Modules\Communication\SmsExpiry;
+use App\Modules\Communication\SmsPhoneAlerts;
+use App\Modules\Communication\SmsPhoneSelfTest;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Communication\SmsPushJobs;
 use App\Modules\Diary\DiaryService;
@@ -229,4 +231,7 @@ Schedule::call(fn () => DB::table('reminder_runs')->where('for_date', '<', now()
 
 // SMS the school's phone picked up but never confirmed (phone switched off mid-way) go back to the queue.
 Schedule::call(fn () => SmsExpiry::run())->name('sms-expire')->everyMinute()->withoutOverlapping(5);
+// SMS wait and the school's phone is silent: tell the owner, once. And a daily wake-up without an SMS.
+Schedule::call(fn () => app(SmsPhoneAlerts::class)->run())->name('sms-phone-alerts')->everyMinute()->withoutOverlapping(5);
+Schedule::call(fn () => app(SmsPhoneSelfTest::class)->run())->name('sms-phone-self-test')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::call(fn () => SmsPushJobs::takeBackSilent())->name('sms-phone-requeue')->everyFiveMinutes();

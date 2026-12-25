@@ -19,10 +19,36 @@ import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null; pace: number; limited_until: string | null; rate_count: number | null; rate_unit: 'hour' | 'minute' | null };
-type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; slow: string | null; slow_why: string | null; can_wake?: boolean };
+type PhoneStatus = 'connected' | 'ready' | 'unconfirmed' | 'not_answering' | 'blocked' | 'paused';
+/** One day of the daily self-test (a wake-up without an SMS). */
+type Check = { day: string; state: 'ok' | 'late' | 'missed' | 'none'; seconds: number | null };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null; pace: number; limited_until: string | null; rate_count: number | null; rate_unit: 'hour' | 'minute' | null; status: PhoneStatus; status_label: string; wakes_delayed: boolean; checks: Check[] };
+type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; silent: string | null; slow: string | null; slow_why: string | null; can_wake?: boolean };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
+
+/** Badge colour of each status. */
+const TONE: Record<PhoneStatus, string> = { connected: 'active', ready: 'active', unconfirmed: 'pending', not_answering: 'overdue', blocked: 'overdue', paused: 'inactive' };
+
+/** The last 14 daily self-tests as dots, with the words for people who cannot see the colours. */
+function SelfTests({ checks }: { checks: Check[] }) {
+    const done = checks.filter((c) => c.state !== 'none');
+    if (!done.length) return <p className="mt-1 text-xs text-muted-foreground">Daily self-test: not run yet. A wake-up without an SMS goes out each afternoon.</p>;
+    const text = (c: Check) => `${c.day}: ${c.state === 'ok' ? `answered in ${c.seconds} s` : c.state === 'late' ? `answered late, after ${Math.round((c.seconds ?? 0) / 60)} min` : c.state === 'missed' ? 'no answer' : 'no test'}`;
+    const last = done[done.length - 1];
+    return (
+        <div className="mt-1.5 text-xs text-muted-foreground">
+            <p>Daily self-test: {done.filter((c) => c.state === 'ok').length} of {done.length} answered in time. Last: {text(last)}.</p>
+            <ul className="mt-1.5 flex gap-1.5" aria-label="Daily self-tests of the last 14 days">
+                {checks.map((c) => (
+                    <li key={c.day} title={text(c)} className={cn('grid size-3 place-items-center rounded-full text-[9px] font-bold leading-none text-white', c.state === 'ok' ? 'bg-emerald-600' : c.state === 'late' ? 'bg-amber-500' : c.state === 'missed' ? 'bg-destructive' : 'border border-border bg-muted')}>
+                        <span className="sr-only">{text(c)}</span>{c.state === 'missed' && <span aria-hidden>×</span>}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
 
 /** The school's own phone: status, SIM choice, daily limit, pause and remove. */
 function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: boolean }) {
@@ -63,7 +89,7 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
         <div className="rounded-md border p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 font-medium">{ph.name} {ph.paused ? <StatusBadge status="inactive" label="Paused" /> : ph.online ? <StatusBadge status="active" label="Online" /> : ph.sleeping ? <StatusBadge status="pending" label="Asleep · wakes for SMS" /> : <StatusBadge status="overdue" label="Not seen" />}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-medium">{ph.name} <StatusBadge status={TONE[ph.status]} label={ph.status_label} /></p>
                     <p className="text-xs text-muted-foreground">
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>
@@ -71,7 +97,13 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                     {ph.limited_until && !ph.paused && <p className="text-xs text-muted-foreground">Android’s SMS limit is reached. The phone sends again from {formatDate(ph.limited_until, true)}.</p>}
                     {!ph.paused && (
                         <>
-                        <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'set up' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
+                        {canWake && ph.wake_ready && <SelfTests checks={ph.checks} />}
+                        {ph.wakes_delayed && (
+                            <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                                Wake-ups are being delayed by Android, so SMS can go out late. In the TaleemERP SMS app choose <span className="font-medium">Always on</span> and keep the phone on charge.
+                            </p>
+                        )}
                         {ph.last_wake && <p className="mt-1 text-xs text-muted-foreground">Last wake-up: {ph.last_wake}</p>}
                         {ph.bg_data === false && (
                             <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
@@ -117,7 +149,7 @@ function SpeedField({ ph, url }: { ph: Phone; url: string }) {
             <FormField label="Sending speed" htmlFor={`rate_${ph.id}`} error={form.errors.rate_count ?? form.errors.rate_unit}
                 hint="How many people get an SMS from this phone. Leave empty to send as fast as Android allows: 28 SMS parts in 30 minutes, so at most 56 an hour. A long or Urdu SMS has several parts.">
                 <div className="flex flex-wrap gap-2">
-                    <Input id={`rate_${ph.id}`} type="number" inputMode="numeric" min={1} max={form.data.rate_unit === 'minute' ? 28 : 56} className="w-24 flex-none" placeholder="No limit" value={form.data.rate_count} onChange={(e) => form.setData('rate_count', e.target.value)} />
+                    <Input id={`rate_${ph.id}`} type="number" inputMode="numeric" min={1} max={form.data.rate_unit === 'minute' ? 28 : 56} className="w-28 flex-none" placeholder="No limit" value={form.data.rate_count} onChange={(e) => form.setData('rate_count', e.target.value)} />
                     <NativeSelect aria-label="Per hour or per minute" className="w-40 flex-none" value={form.data.rate_unit} onChange={(e) => form.setData('rate_unit', e.target.value as 'hour' | 'minute')}>
                         <option value="hour">SMS an hour</option>
                         <option value="minute">SMS a minute</option>
@@ -231,6 +263,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
                         </div>
                         {p.driver === 'taleem_phone' && (
                             <div className="mt-3 space-y-2">
+                                {p.silent && <Alert variant="destructive"><AlertDescription><span><b>SMS are waiting and no phone answers.</b> {p.silent}</span></AlertDescription></Alert>}
                                 {p.waiting > 0 && <p className="text-small">{p.slow ?? `${p.waiting} SMS waiting for the phone`}.{p.slow && <span className="block text-xs text-muted-foreground">{p.slow_why}</span>}</p>}
                                 {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} canWake={!!p.can_wake} />)}
                             </div>

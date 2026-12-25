@@ -11,6 +11,8 @@ use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 use App\Models\Institution;
 use App\Modules\Communication\SmsPace;
+use App\Modules\Communication\SmsPhoneHealth;
+use App\Modules\Communication\SmsPhoneSelfTest;
 use App\Modules\Communication\SmsPhoneWaker;
 use App\Modules\Communication\SmsPushJobs;
 use App\Modules\Communication\SmsTryLater;
@@ -89,6 +91,10 @@ class GatewayController extends Controller
             'push_key' => ['nullable', 'string', 'size:44'],
             // SMS parts in 30 minutes the app works with (SmsPace); more than 28 is not used.
             'sms_pace' => ['nullable', 'integer', 'between:10,'.SmsPace::MAX_PARTS],
+            // Wake-ups of the last 7 days, and how many Google delivered with a lower priority (late).
+            'wakes' => ['nullable', 'array'], 'wakes.total' => ['required_with:wakes', 'integer', 'between:0,100000'], 'wakes.lowered' => ['required_with:wakes', 'integer', 'between:0,100000'],
+            // The daily self-test this phone was just woken by (SmsPhoneSelfTest).
+            'wake_check' => ['nullable', 'integer', 'min:1'],
         ]);
         if (isset($data['push_key']) && SmsPushJobs::validKey($data['push_key']) && $phone->push_key !== $data['push_key']) {
             $phone->forceFill(['push_key' => $data['push_key']]);
@@ -105,13 +111,14 @@ class GatewayController extends Controller
         $phone->markSeen()->forceFill(array_filter([
             'battery' => $data['battery'] ?? null, 'charging' => $data['charging'] ?? null, 'network' => $data['network'] ?? null,
             'sims' => $data['sims'] ?? null,
-            'device' => isset($data['app_version']) || isset($data['sms_allowed']) || isset($data['bg_data']) || isset($data['last_wake'])
+            'device' => isset($data['app_version']) || isset($data['sms_allowed']) || isset($data['bg_data']) || isset($data['last_wake']) || isset($data['wakes'])
                 ? array_filter([
                     ...($phone->device ?? []),
-                    ...array_filter(['app_version' => $data['app_version'] ?? null, 'sms_allowed' => $data['sms_allowed'] ?? null, 'bg_data' => $data['bg_data'] ?? null, 'last_wake' => $data['last_wake'] ?? null], fn ($v) => $v !== null),
+                    ...array_filter(['app_version' => $data['app_version'] ?? null, 'sms_allowed' => $data['sms_allowed'] ?? null, 'bg_data' => $data['bg_data'] ?? null, 'last_wake' => $data['last_wake'] ?? null, 'wakes' => $data['wakes'] ?? null], fn ($v) => $v !== null),
                 ], fn ($v) => $v !== null)
                 : null,
         ], fn ($v) => $v !== null))->save();
+        SmsPhoneSelfTest::answered($phone, $data['wake_check'] ?? null, isset($phone->device['wakes']));
 
         return response()->json($this->state($phone));
     }
@@ -291,6 +298,9 @@ class GatewayController extends Controller
             // The website can wake a sleeping phone (Firebase is set up), so the app may sleep. Not while
             // its address is dead: app versions that do not know push_token_bad then at least stay on.
             'can_wake' => app(SmsPhoneWaker::class)->available() && ! $phone->needsNewPushToken(),
+            // Was the last wake-up answered in time? null = never tried. "Asleep and ready" needs true.
+            'wake_ok' => $phone->wake_ok,
+            'wake_ok_label' => $phone->wake_answered_at ? SmsPhoneHealth::time($phone->wake_answered_at) : null,
             // Google called this phone's Firebase address dead: the app should delete it and get a new one.
             'push_token_bad' => $phone->needsNewPushToken(),
         ];

@@ -150,6 +150,9 @@ class SmsPhoneWaker
         if ($gone) {
             SmsPhone::forgetPushTokens(array_unique($gone));
         }
+        if ($sent > 0) {
+            SmsPhone::noteWake($phones->reject(fn (SmsPhone $p) => in_array($p->push_token, $gone, true))->pluck('id')->all());
+        }
 
         return $sent;
     }

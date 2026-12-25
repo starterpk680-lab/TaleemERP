@@ -24,9 +24,12 @@ class SmsPhone extends Model
     /** After this many unanswered wake-ups with SMS inside, the SMS wait on the website instead. */
     public const MAX_UNANSWERED_SMS_WAKES = 2;
 
+    /** Contact within this long after a wake-up is its answer; later, someone opened the app or it checked in by itself. */
+    public const WAKE_ANSWER_MINUTES = 5;
+
     protected function casts(): array
     {
-        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'limited_until' => 'datetime', 'sent_day' => 'date', 'push_key' => 'encrypted'];
+        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'limited_until' => 'datetime', 'silent_since' => 'datetime', 'wake_answered_at' => 'datetime', 'wake_ok' => 'boolean', 'sent_day' => 'date', 'push_key' => 'encrypted'];
     }
 
     public function provider(): BelongsTo
@@ -61,7 +64,22 @@ class SmsPhone extends Model
     /** Any contact from the phone: it is awake and answers its wake-ups. Not saved yet. */
     public function markSeen(): static
     {
+        if ($this->silent_since !== null) {
+            $ok = $this->silent_since->gt(now()->subMinutes(self::WAKE_ANSWER_MINUTES));
+            $this->forceFill(['silent_since' => null, 'wake_ok' => $ok, ...($ok ? ['wake_answered_at' => now()] : [])]);
+        }
+
         return $this->forceFill(['last_seen_at' => now(), 'sms_woken_at' => null, 'unanswered_sms_wakes' => 0, 'silent_sweeps' => 0]);
+    }
+
+    /**
+     * Google accepted a wake-up for these phones: from now on they owe an answer.
+     *
+     * @param  array<int>  $ids
+     */
+    public static function noteWake(array $ids): void
+    {
+        static::query()->withoutGlobalScopes()->whereKey($ids)->whereNull('silent_since')->update(['silent_since' => now()]);
     }
 
     /**
