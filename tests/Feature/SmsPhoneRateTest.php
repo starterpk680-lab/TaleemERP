@@ -185,7 +185,8 @@ class SmsPhoneRateTest extends TestCase
         $phone = $this->pair(extra: ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32))]);
         $this->rate(4, 'hour');
         $this->queueSms(9);
-        $this->app->terminate();
+        $this->travel(61)->seconds();
+        app(SmsPhoneWaker::class)->sweep();
         $held = fn () => $this->inTenant(fn () => Message::query()->where('status', 'sending')->pluck('id')->all());
         $this->assertCount(4, $held());
         $this->report($phone, $held(), 'sent');

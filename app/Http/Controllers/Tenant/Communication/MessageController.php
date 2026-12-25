@@ -126,6 +126,7 @@ class MessageController extends Controller
             ]),
             'filters' => ['status' => $request->query('status')],
             'slow' => $batch->channel === 'sms' && $counts->has('queued') ? $this->slow() : null,
+            'slowWhy' => $batch->channel === 'sms' && $counts->has('queued') && ($sms = $this->messaging->activeSms()) ? SmsPace::why($sms) : null,
             'canRetry' => $batch->channel === 'sms' && $this->messaging->retryable($batch)->exists() && $this->messaging->activeSms() !== null,
         ]);
     }

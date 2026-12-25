@@ -13,13 +13,13 @@ import type { Paginated } from '@/types/pagination';
 import { sources } from './outbox';
 
 type Msg = { id: number; to: string; name: string | null; body: string; parts: number; status: string; error: string | null; sent_at: string | null; delivered_at: string | null; wa: string | null };
-type Props = { batch: { id: number; title: string; channel: 'sms' | 'whatsapp'; source: string; total: number; parts: number; cost: number; status: string; created_at: string | null; by: string | null }; counts: Record<string, number>; messages: Paginated<Msg>; filters: { status: string | null }; canRetry: boolean; slow: string | null };
+type Props = { batch: { id: number; title: string; channel: 'sms' | 'whatsapp'; source: string; total: number; parts: number; cost: number; status: string; created_at: string | null; by: string | null }; counts: Record<string, number>; messages: Paginated<Msg>; filters: { status: string | null }; canRetry: boolean; slow: string | null; slowWhy: string | null };
 
 const label: Record<string, [string, string]> = {
     queued: ['Queued', 'text-muted-foreground'], sending: ['Sending', 'text-muted-foreground'], sent: ['Sent', 'text-info'], delivered: ['Delivered', 'text-success'], failed: ['Failed', 'text-destructive'], expired: ['Not sent: too late', 'text-destructive'], manual: ['Opened in WhatsApp', 'text-success'],
 };
 
-export default function Batch({ batch, counts, messages, filters, canRetry, slow }: Props) {
+export default function Batch({ batch, counts, messages, filters, canRetry, slow, slowWhy }: Props) {
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, 'communication');
     useBreadcrumbs([{ title: 'Outbox', href: `${base}/outbox` }, { title: batch.title }]);
@@ -30,7 +30,7 @@ export default function Batch({ batch, counts, messages, filters, canRetry, slow
     // Refresh while SMS are going out.
     useEffect(() => {
         if (wa || !pending) return;
-        const t = window.setInterval(() => router.reload({ only: ['batch', 'counts', 'messages', 'canRetry', 'slow'] }), 8000);
+        const t = window.setInterval(() => router.reload({ only: ['batch', 'counts', 'messages', 'canRetry', 'slow', 'slowWhy'] }), 8000);
         return () => window.clearInterval(t);
     }, [wa, pending]);
 
@@ -55,7 +55,7 @@ export default function Batch({ batch, counts, messages, filters, canRetry, slow
                     </div>
                 </div>
                 {wa && <Alert><MessageCircle /><AlertDescription><span>Press <b>Open</b> to start each chat in WhatsApp with the message filled in, then press Send there. TaleemERP cannot see whether you actually sent it.</span></AlertDescription></Alert>}
-                {!wa && pending > 0 && <Alert><AlertDescription>{slow ? `${slow}. Android lets one phone send only about 30 SMS parts in 30 minutes.` : `${pending} still sending. The server sends in short bursts every minute.`}</AlertDescription></Alert>}
+                {!wa && pending > 0 && <Alert><AlertDescription>{slow ? `${slow}. ${slowWhy ?? ''}` : `${pending} still sending. The server sends in short bursts every minute.`}</AlertDescription></Alert>}
                 <div className="flex flex-wrap gap-1.5">
                     {tabs.map(([k, l]) => <button key={k ?? 'all'} type="button" onClick={() => router.get(`${base}/outbox/${batch.id}`, { status: k ?? undefined }, { preserveState: true })} className={cn('rounded-full border px-3 py-1 text-small', (filters.status ?? null) === k ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>{l}</button>)}
                 </div>

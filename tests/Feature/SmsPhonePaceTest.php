@@ -225,15 +225,14 @@ class SmsPhonePaceTest extends TestCase
 
     /* ------------------------------------------------------------ an app that counts itself */
 
-    public function test_the_phones_own_count_and_raised_speed_are_used(): void
+    public function test_the_phones_own_count_and_lower_speed_are_used(): void
     {
         $phone = $this->pair();
         $this->queueSms(100);
         $this->assertCount(4, $this->jobs($phone, ['parts' => 4]));
         $this->assertSame([], $this->jobs($phone, ['parts' => 0]));
-        $this->api($phone, 'heartbeat', ['sms_pace' => 60])->assertOk();
-        $this->assertCount(20, $this->jobs($phone, ['parts' => 56]));
-        $this->assertSame(36, $this->sendAll($phone), 'without its count the website uses the raised speed: 60 minus 24');
+        $this->api($phone, 'heartbeat', ['sms_pace' => 20])->assertOk();
+        $this->assertCount(16, $this->jobs($phone), 'without its count the website uses the phone\'s lower speed: 20 minus 4');
         $this->api($phone, 'heartbeat', ['sms_pace' => 5000])->assertStatus(422);
     }
 

@@ -55,9 +55,14 @@ class SmsPushJobs
         }
 
         return DB::transaction(function () use ($phone, $left) {
-            $room = SmsPace::free(SmsPhone::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($phone->id));
+            $locked = SmsPhone::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($phone->id);
+            $room = SmsPace::free($locked);
+            $people = SmsPace::people($locked);
+            if ($people < 1) {
+                return null;
+            }
             $rows = Message::query()->withoutGlobalScopes()->where('provider_id', $phone->provider_id)->where('status', 'queued')->where('channel', 'sms')->dueFor($phone->id)->notExpired()
-                ->orderBy('id')->limit(min(self::MAX_JOBS, $left))->lockForUpdate()->get();
+                ->orderBy('id')->limit(min(self::MAX_JOBS, $left, $people))->lockForUpdate()->get();
             $jobs = [];
             $data = null;
             $until = now()->addSeconds(self::LIFETIME_SECONDS);

@@ -14,7 +14,7 @@ class SmsPhone extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['provider_id', 'name', 'device', 'sims', 'sim_slot', 'daily_limit', 'paused'];
+    protected $fillable = ['provider_id', 'name', 'device', 'sims', 'sim_slot', 'daily_limit', 'paused', 'rate_count', 'rate_unit'];
 
     protected $hidden = ['token_hash', 'push_token', 'push_key', 'dead_push_hash'];
 
@@ -113,10 +113,10 @@ class SmsPhone extends Model
         }
     }
 
-    /** SMS parts in 30 minutes (see SmsPace). */
+    /** SMS parts in 30 minutes (see SmsPace). Never more than the safe number, whatever an app says. */
     public function pace(): int
     {
-        return $this->pace ?? SmsPace::PARTS;
+        return min($this->pace ?? SmsPace::PARTS, SmsPace::PARTS);
     }
 
     public function sentTodayCount(): int

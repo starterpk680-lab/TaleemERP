@@ -19,8 +19,8 @@ import { tenantUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 type Driver = 'http' | 'android_gateway' | 'taleem_phone';
-type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null; pace: number; limited_until: string | null };
-type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; slow: string | null; can_wake?: boolean };
+type Phone = { id: number; name: string; device: { brand?: string; model?: string; android?: string; app_version?: string } | null; sims: { slot: number; carrier?: string | null; number?: string | null }[]; sim_slot: number | null; battery: number | null; charging: boolean; network: string | null; sms_allowed: boolean | null; online: boolean; sleeping?: boolean; last_seen_at: string | null; sent_today: number; daily_limit: number; paused: boolean; wake_ready?: boolean; bg_data?: boolean | null; last_wake?: string | null; pace: number; limited_until: string | null; rate_count: number | null; rate_unit: 'hour' | 'minute' | null };
+type Provider = { id: number; name: string; driver: Driver; driver_label: string; is_active: boolean; cost_per_sms: number; config: Record<string, string | boolean | string[] | null>; webhook_url: string; last_tested_at: string | null; last_test_result: string | null; phones: Phone[]; waiting: number; slow: string | null; slow_why: string | null; can_wake?: boolean };
 type Pairing = { provider: number; code: string; school: string; link: string; qr: string; expires: string };
 type Props = { providers: Provider[]; drivers: Record<string, string>; cloudUrl: string; smsEnabled: boolean; smsAppUrl: string | null; pairing: Pairing | null };
 
@@ -67,8 +67,8 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                     <p className="text-xs text-muted-foreground">
                         {[ph.device?.android && `Android ${ph.device.android}`, ph.battery !== null && `Battery ${ph.battery}%${ph.charging ? ' (charging)' : ''}`, ph.network, ph.last_seen_at && `seen ${formatDate(ph.last_seen_at, true)}`, ph.device?.app_version && `app ${ph.device.app_version}`].filter(Boolean).join(' · ')}
                     </p>
-                    <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit} · Speed: up to {ph.pace} SMS parts in 30 minutes</p>
-                    {ph.limited_until && !ph.paused && <p className="text-xs text-muted-foreground">Android’s SMS limit is reached. It sends again from {formatDate(ph.limited_until, true)}.</p>}
+                    <p className="text-xs text-muted-foreground">Sent today: {ph.sent_today} of {ph.daily_limit} · Speed: {ph.rate_count ? `up to ${ph.rate_count} SMS ${ph.rate_unit === 'minute' ? 'a minute' : 'an hour'}` : `up to ${ph.pace} SMS parts in 30 minutes (Android’s limit)`}</p>
+                    {ph.limited_until && !ph.paused && <p className="text-xs text-muted-foreground">Android’s SMS limit is reached. The phone sends again from {formatDate(ph.limited_until, true)}.</p>}
                     {!ph.paused && (
                         <>
                         <p className="mt-1 text-xs text-muted-foreground">Wake-ups: {!canWake ? <span className="font-medium text-amber-700">not set up on this website, so the phone must stay on all the time</span> : ph.wake_ready ? 'ready' : <span className="font-medium text-amber-700">phone not signed up yet (open the SMS app once)</span>}</p>
@@ -99,8 +99,33 @@ function PhoneCard({ ph, base, canWake }: { ph: Phone; base: string; canWake: bo
                 <FormField label="Most SMS per day" htmlFor={`lim_${ph.id}`} hint="Stay inside your SIM package so the network does not block the SIM.">
                     <Input id={`lim_${ph.id}`} type="number" min={10} max={5000} defaultValue={ph.daily_limit} onBlur={(e) => Number(e.target.value) !== ph.daily_limit && put({ daily_limit: Number(e.target.value) })} />
                 </FormField>
+                <SpeedField ph={ph} url={`${base}/${ph.id}`} />
             </div>
         </div>
+    );
+}
+
+/** How many people may get an SMS from this phone in an hour or a minute. Only slower than Android's limit, never faster. */
+function SpeedField({ ph, url }: { ph: Phone; url: string }) {
+    const form = useForm({ rate_count: ph.rate_count ? String(ph.rate_count) : '', rate_unit: ph.rate_unit ?? 'hour' });
+    const save = (e: FormEvent) => {
+        e.preventDefault();
+        form.put(url, { preserveScroll: true, onSuccess: () => form.setDefaults() });
+    };
+    return (
+        <form onSubmit={save} noValidate className="sm:col-span-2">
+            <FormField label="Sending speed" htmlFor={`rate_${ph.id}`} error={form.errors.rate_count ?? form.errors.rate_unit}
+                hint="How many people get an SMS from this phone. Leave empty to send as fast as Android allows: 28 SMS parts in 30 minutes, so at most 56 an hour. A long or Urdu SMS has several parts.">
+                <div className="flex flex-wrap gap-2">
+                    <Input id={`rate_${ph.id}`} type="number" inputMode="numeric" min={1} max={form.data.rate_unit === 'minute' ? 28 : 56} className="w-24 flex-none" placeholder="No limit" value={form.data.rate_count} onChange={(e) => form.setData('rate_count', e.target.value)} />
+                    <NativeSelect aria-label="Per hour or per minute" className="w-40 flex-none" value={form.data.rate_unit} onChange={(e) => form.setData('rate_unit', e.target.value as 'hour' | 'minute')}>
+                        <option value="hour">SMS an hour</option>
+                        <option value="minute">SMS a minute</option>
+                    </NativeSelect>
+                    <Button type="submit" variant="outline" loading={form.processing} disabled={!form.isDirty}>Save speed</Button>
+                </div>
+            </FormField>
+        </form>
     );
 }
 
@@ -206,7 +231,7 @@ export default function SmsSettings({ providers, cloudUrl, smsEnabled, smsAppUrl
                         </div>
                         {p.driver === 'taleem_phone' && (
                             <div className="mt-3 space-y-2">
-                                {p.waiting > 0 && <p className="text-small">{p.slow ?? `${p.waiting} SMS waiting for the phone`}.{p.slow && <span className="block text-xs text-muted-foreground">Android lets one app send only about 30 SMS parts in 30 minutes. To finish sooner, connect a second phone or use an SMS company.</span>}</p>}
+                                {p.waiting > 0 && <p className="text-small">{p.slow ?? `${p.waiting} SMS waiting for the phone`}.{p.slow && <span className="block text-xs text-muted-foreground">{p.slow_why}</span>}</p>}
                                 {p.phones.length === 0 ? <p className="text-small text-muted-foreground">No phone connected yet. Install the TaleemERP SMS Phone app on a phone with a SIM, then click “Connect a phone”.</p> : p.phones.map((ph) => <PhoneCard key={ph.id} ph={ph} base={phonesUrl} canWake={!!p.can_wake} />)}
                             </div>
                         )}

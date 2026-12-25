@@ -12,8 +12,11 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Android lets one app send about 30 SMS in 30 minutes, and every part of a long SMS counts
  * (Urdu: 67 letters a part). Above that it asks a question on the phone's screen, and nobody is
- * there to answer. So a phone gets no more than 28 parts in any 30 minutes, or what was chosen in
- * the app. Counting here also protects app versions that do not count themselves.
+ * there to answer. So a phone gets no more than 28 parts in any 30 minutes. Counting here also
+ * protects app versions that do not count themselves.
+ *
+ * A school can make a phone slower (SMS settings: so many SMS an hour or a minute). That counts
+ * people, not parts, and never goes above Android's limit.
  */
 class SmsPace
 {
@@ -26,6 +29,24 @@ class SmsPace
     /** A send that takes longer than this is announced before. */
     public const WARN_MINUTES = 60;
 
+    /** The most a school can choose: more would never be reached. */
+    public const MAX_RATE = ['hour' => self::PARTS * 60 / self::MINUTES, 'minute' => self::PARTS];
+
+    /** SMS (people) the school's own speed still allows this phone now; without one, no limit here. */
+    public static function people(SmsPhone $phone): int
+    {
+        $rate = $phone->rate_count;
+        if (! $rate) {
+            return PHP_INT_MAX;
+        }
+        if ($phone->rate_unit === 'hour') {
+            return max(0, $rate - self::counted($phone, 3600)->count());
+        }
+
+        // Spread over the minute, a quarter at a time: then the phone does not fall asleep in between.
+        return max(0, min($rate - self::counted($phone, 60)->count(), (int) ceil($rate / 4) - self::counted($phone, 15)->count()));
+    }
+
     /** Parts this phone may be given now. */
     public static function free(SmsPhone $phone): int
     {
@@ -35,7 +56,7 @@ class SmsPace
     /** The next SMS for this phone can go now (or nothing waits). Without it a wake-up would be for nothing. */
     public static function fits(SmsPhone $phone): bool
     {
-        if ($phone->limited_until?->isFuture()) {
+        if ($phone->limited_until?->isFuture() || self::people($phone) < 1) {
             return false;
         }
         $next = self::waiting($phone->provider_id)->dueFor($phone->id)->orderBy('id')->value('segments');
@@ -43,7 +64,7 @@ class SmsPace
         return $next === null || max(1, (int) $next) <= self::free($phone);
     }
 
-    /** SMS wait because of the limit: how many, and until about when. Null when they go out straight away. */
+    /** SMS wait because of a limit: how many, and until about when. Null when they go out straight away. */
     public static function slow(MessageProvider $provider): ?array
     {
         $f = self::forecast($provider);
@@ -59,6 +80,16 @@ class SmsPace
         return $f ? "Sending slowly: {$f['waiting']} waiting, ".($f['label'] ? "done at about {$f['label']}" : 'more than the phone can send in '.SmsExpiry::DAYS.' days') : null;
     }
 
+    /** What makes it slow, for under that line. */
+    public static function why(MessageProvider $provider): ?string
+    {
+        return match (self::slow($provider)['by'] ?? null) {
+            null => null,
+            'school' => 'This is the speed set in SMS settings. To finish sooner, choose a higher speed or connect a second phone.',
+            default => 'Android lets one app send only about 30 SMS parts in 30 minutes. To finish sooner, connect a second phone or use an SMS company.',
+        };
+    }
+
     /** What to say before a large send, or null when it takes no more than an hour (or an SMS company sends it). */
     public static function warning(?MessageProvider $provider, int $sms, int $parts): ?string
     {
@@ -68,6 +99,9 @@ class SmsPace
         }
         $end = $f['label'] ? "It will be done at about {$f['label']}." : 'That is more than can be sent in '.SmsExpiry::DAYS.' days, and SMS that wait longer are not sent.';
         $who = $f['phones'] === 1 ? 'your SMS phone' : "your {$f['phones']} SMS phones";
+        if ($f['by'] === 'school') {
+            return "This takes longer than an hour, because {$who} may send only {$f['sms_per_hour']} SMS an hour. {$end} To finish sooner, choose a higher speed in SMS settings or connect a second phone.";
+        }
 
         return "This takes longer than an hour, because Android lets {$who} send only about {$f['per_hour']} SMS parts an hour. {$end} To finish sooner, connect a second phone or use an SMS company (SMS settings).";
     }
@@ -78,9 +112,9 @@ class SmsPace
         return (int) self::counted($phone)->sum('segments');
     }
 
-    private static function counted(SmsPhone $phone): Builder
+    private static function counted(SmsPhone $phone, int $seconds = self::MINUTES * 60): Builder
     {
-        $since = now()->subMinutes(self::MINUTES);
+        $since = now()->subSeconds($seconds);
 
         return Message::query()->withoutGlobalScopes()->where('sms_phone_id', $phone->id)->where(fn ($q) => $q->where('status', 'sending')
             ->orWhere(fn ($w) => $w->whereIn('status', ['sent', 'delivered'])->where('sent_at', '>', $since))
@@ -93,9 +127,9 @@ class SmsPace
     }
 
     /**
-     * Plays the next days forward in steps of 30 minutes per phone, with sending hours and daily limits.
+     * Plays the next days forward in steps of 30 minutes per phone, with sending hours, daily limits and the school's own speed.
      *
-     * @return array{waiting: int, paced: bool, minutes: int, label: string|null, per_hour: int, phones: int}|null
+     * @return array{waiting: int, paced: bool, minutes: int, label: string|null, by: string, per_hour: int, sms_per_hour: int, phones: int}|null
      */
     private static function forecast(MessageProvider $provider, int $moreSms = 0, int $moreParts = 0): ?array
     {
@@ -114,18 +148,23 @@ class SmsPace
         $perSms = $parts / $sms;
         $now = CarbonImmutable::now();
         $end = $now->addDays(SmsExpiry::DAYS);
-        $out = ['waiting' => $sms, 'per_hour' => (int) $phones->sum(fn (SmsPhone $p) => $p->pace()) * 60 / self::MINUTES, 'phones' => $phones->count()];
+        // Parts per 30 minutes: Android's limit, or the school's own speed when that is slower.
+        $pace = fn (SmsPhone $p) => $p->rate_count ? min($p->pace(), $perSms * $p->rate_count * ($p->rate_unit === 'hour' ? self::MINUTES / 60 : self::MINUTES)) : $p->pace();
+        $perHour = $phones->sum($pace) * 60 / self::MINUTES;
+        $own = $phones->contains(fn (SmsPhone $p) => $pace($p) < $p->pace());
+        $out = ['waiting' => $sms, 'by' => $own ? 'school' : 'android', 'per_hour' => (int) round($perHour), 'sms_per_hour' => max(1, (int) round($perHour / $perSms)), 'phones' => $phones->count()];
         // Per phone: when it sends next, how many parts then, and how many SMS are left of its day.
-        $lines = $phones->map(function (SmsPhone $p) use ($now) {
+        $lines = $phones->map(function (SmsPhone $p) use ($now, $pace, $perSms) {
             $free = self::free($p);
-            $last = $free < $p->pace() ? self::counted($p)->max('sent_at') : null;
+            $people = $p->rate_unit === 'minute' ? $p->rate_count * self::MINUTES : self::people($p);
+            $last = $free < $p->pace() || ($p->rate_unit === 'hour' && $people < $p->rate_count) ? self::counted($p)->max('sent_at') : null;
 
-            return ['pace' => $p->pace(), 'at' => $now, 'cap' => $free, 'limit' => max(1, $p->daily_limit), 'left' => max(0, $p->daily_limit - $p->sentTodayCount()), 'day' => $now->startOfDay(),
+            return ['pace' => $pace($p), 'at' => $now, 'cap' => min($free, $people * $perSms), 'minute' => $p->rate_unit === 'minute' ? $p->rate_count : null, 'limit' => max(1, $p->daily_limit), 'left' => max(0, $p->daily_limit - $p->sentTodayCount()), 'day' => $now->startOfDay(),
                 'next' => $p->limited_until?->isFuture() ? CarbonImmutable::instance($p->limited_until) : CarbonImmutable::parse($last ?? $now)->addMinutes(self::MINUTES)];
         })->values()->all();
         $paced = $parts > array_sum(array_column($lines, 'cap'));
         $done = $now;
-        while ($parts > 0) {
+        while ($parts > 0.001) { // a school's speed can be half an SMS per step
             usort($lines, fn ($a, $b) => $a['at'] <=> $b['at']);
             $l = &$lines[0];
             $at = $l['at'];
@@ -147,12 +186,17 @@ class SmsPace
                 if ($n > 0) {
                     $parts -= $n;
                     $l['left'] -= (int) ceil($n / $perSms);
-                    $done = $at;
+                    $done = $l['minute'] ? $at->addMinutes((int) ceil($n / $perSms / $l['minute']) - 1) : $at;
                 }
                 $l['at'] = $l['next']->gt($at) ? $l['next'] : $at->addMinutes(self::MINUTES);
                 $l['cap'] = $l['pace'];
             }
             unset($l);
+        }
+
+        if (! $paced && $now->diffInMinutes($done) > 2 && array_filter(array_column($lines, 'minute')) && ! $provider->quietUntil()) {
+            $paced = true; // so many a minute, for some minutes
+            $out['by'] = 'school';
         }
 
         return $out + ['paced' => $paced, 'minutes' => (int) $now->diffInMinutes($done), 'label' => self::label($done->addMinutes(2))];
