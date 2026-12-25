@@ -23,7 +23,7 @@ class TaleemPhoneDriver implements MessageDriver
     public function send(string $to, string $body): SendResult
     {
         $m = new Message(['to' => $to, 'body' => $body]);
-        $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => MessagingService::segments($body), 'status' => 'queued', 'expires_at' => SmsExpiry::at('test')])->save();
+        $m->forceFill(['institution_id' => $this->provider->institution_id, 'provider_id' => $this->provider->id, 'channel' => 'sms', 'recipient_type' => 'custom', 'segments' => MessagingService::segments($body), 'status' => 'queued', 'expires_at' => SmsExpiry::at('test', $this->provider)])->save();
 
         if ($at = $this->provider->quietUntil()) {
             return SendResult::ok('queued-'.$m->id, 'Test SMS queued. It is outside the school\'s sending hours, so the phone sends it at '.$at->setTimezone(config('taleem.timezone', 'Asia/Karachi'))->format('g:i A').'.');

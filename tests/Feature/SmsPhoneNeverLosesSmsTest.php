@@ -321,14 +321,20 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
             ->assertInertia(fn ($p) => $p->where('counts.expired', 1)->where('canRetry', false)->where('messages.data.0.status', 'expired'));
     }
 
-    public function test_a3_any_other_sms_stops_after_3_days(): void
+    public function test_a3_a_fee_reminder_stops_after_3_days_and_others_after_24_hours(): void
     {
         $token = $this->pair();
         $ids = [...$this->queueSms(1, 'fee_reminder'), ...$this->queueSms(1), ...$this->queueSms(1, 'result')];
         // The test SMS from the settings page is made another way.
         $this->inTenant(fn () => MessagingService::driver($this->provider)->send('+923001110009', 'Test'));
-        $this->travel(3 * 24 * 60 - 1)->minutes();
+        $this->travel(24 * 60 - 1)->minutes();
         $this->assertCount(4, $got = $this->collect($token), 'one minute before');
+        $this->report($token, $got, 'not_tried');
+        $this->travel(5)->minutes();
+        $this->assertSame([$ids[0]], $got = $this->collect($token), 'the fee reminder');
+        $this->report($token, $got, 'not_tried');
+        $this->travel(2 * 24 * 60 - 5)->minutes();
+        $this->assertSame([$ids[0]], $got = $this->collect($token), 'one minute before');
         $this->report($token, $got, 'not_tried');
         $this->travel(5)->minutes();
         $this->assertSame([], $this->collect($token));

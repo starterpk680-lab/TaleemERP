@@ -97,13 +97,19 @@ class SmsPace
         if (! $f || ! $f['paced'] || ($f['label'] && $f['minutes'] <= self::WARN_MINUTES)) {
             return null;
         }
-        $end = $f['label'] ? "It will be done at about {$f['label']}." : 'That is more than can be sent in '.SmsExpiry::DAYS.' days, and SMS that wait longer are not sent.';
+        $end = $f['label'] ? "It will be done at about {$f['label']}." : 'That is more than can be sent in '.SmsExpiry::DAYS.' days, and the last SMS may then be too late and are not sent.';
         $who = $f['phones'] === 1 ? 'your SMS phone' : "your {$f['phones']} SMS phones";
         if ($f['by'] === 'school') {
             return "This takes longer than an hour, because {$who} may send only {$f['sms_per_hour']} SMS an hour. {$end} To finish sooner, choose a higher speed in SMS settings or connect a second phone.";
         }
 
         return "This takes longer than an hour, because Android lets {$who} send only about {$f['per_hour']} SMS parts an hour. {$end} To finish sooner, connect a second phone or use an SMS company (SMS settings).";
+    }
+
+    /** Minutes until the phone should be done when these SMS are added; 0 for an SMS company. At most SmsExpiry::DAYS. */
+    public static function minutes(MessageProvider $provider, int $sms, int $parts): int
+    {
+        return min(SmsExpiry::DAYS * 24 * 60, self::forecast($provider, $sms, $parts)['minutes'] ?? 0);
     }
 
     /** Parts Android counted in the last 30 minutes, also failed ones, and those the phone holds now. */
