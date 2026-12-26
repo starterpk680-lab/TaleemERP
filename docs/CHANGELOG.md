@@ -1,5 +1,14 @@
 # Changelog
 
+## SMS phone: the app says which SMS it still has (26 Dec 2026)
+
+- **`held` in `/gateway/jobs`:** the ids of the SMS the phone still has (waiting from a wake-up, being sent, or not reported yet). Every other SMS that is "sending" on this phone goes back into the queue at once, and the phone gets it in the same answer. An SMS inside a wake-up that could not be opened now goes out within seconds, not after 2 minutes.
+- An SMS the phone says it has is never handed to it again.
+- Apps that do not send `held` work as before (2 minutes).
+- **Two phones in one school:** a wake-up can be on its way for up to 20 minutes. Until then only the phone it was sent to gets that SMS back, or both phones could send it.
+- When Google refuses a wake-up, SMS the phone collected in the meantime are no longer put back into the queue.
+- No migration.
+
 ## SMS phone: an SMS inside a wake-up no longer waits for the next one (26 Dec 2026)
 
 Found on a real phone. An SMS that travels inside a wake-up is marked "sending". When the app could not open it, the phone asked for SMS, was told "nothing yet" (such an SMS is kept back for 2 minutes) and went to sleep; the every-minute check only looked for "queued", so nothing woke the phone again. Website only; works with the SMS app schools have installed now.

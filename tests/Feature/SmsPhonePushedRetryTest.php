@@ -48,6 +48,18 @@ class SmsPhonePushedRetryTest extends TestCase
 
     private bool $googleUp = true;
 
+    /** Happens while the website waits for Google's answer. */
+    private ?\Closure $whileGoogle = null;
+
+    /** The next version of the app: it names the SMS it still has, and does not send a collected one again from a late wake-up. */
+    private bool $tellsHeld = false;
+
+    /** Seconds a wake-up is on its way. */
+    private int $delay = 0;
+
+    /** @var array<int, true> ids this phone was handed by /jobs */
+    private array $collected = [];
+
     /** "Always on": it never sleeps. */
     private bool $alwaysOn = false;
 
@@ -80,6 +92,7 @@ class SmsPhonePushedRetryTest extends TestCase
         Cache::forever('fcm:access-token', 'test-access');
         Http::swap(new Factory);
         Http::fake(['fcm.googleapis.com/*' => function ($request) {
+            ($this->whileGoogle)?->__invoke();
             if (! $this->googleUp) {
                 return Http::response('', 503);
             }
@@ -157,10 +170,13 @@ class SmsPhonePushedRetryTest extends TestCase
 
             return;
         }
-        while ($push = $this->pushes[$this->read] ?? null) {
+        while (($push = $this->pushes[$this->read] ?? null) && $this->seconds() >= $push['at'] + $this->delay) {
             $this->read++;
             if ($push['type'] === 'sms_jobs' && $this->opens) {
                 foreach (app(SmsPushJobs::class)->decrypt($this->key, $push['data']['n'], $push['data']['c'])['jobs'] as $job) {
+                    if ($this->tellsHeld && isset($this->collected[$job['id']])) {
+                        continue;
+                    }
                     $this->kept[$job['id']] ??= $this->seconds() + $this->startsLate;
                 }
                 if ($this->startsLate) {
@@ -186,8 +202,10 @@ class SmsPhonePushedRetryTest extends TestCase
                 $this->api('report', ['results' => $this->outbox]);
                 $this->outbox = [];
             }
-            $jobs = $this->api('jobs', ['limit' => 10, 'parts' => 28])->json('jobs');
+            $held = $this->tellsHeld ? ['held' => [...array_keys($this->kept), ...array_column($this->outbox, 'id')]] : [];
+            $jobs = $this->api('jobs', ['limit' => 10, 'parts' => 28, ...$held])->json('jobs');
             foreach ($jobs as $job) {
+                $this->collected[$job['id']] = true;
                 $this->text($job['id']);
             }
         } while ($jobs);
@@ -417,5 +435,141 @@ class SmsPhonePushedRetryTest extends TestCase
         $this->assertSame([$id => 1], $this->texts);
         $this->assertNull($other->fresh()->plain_until);
         $this->assertNotNull(SmsPhone::query()->withoutGlobalScopes()->find($this->sms($id)->sms_phone_id)->plain_until);
+    }
+
+    /* ------------------------------------------------------------ an app that says which SMS it has (`held`) */
+
+    /** @return list<int> */
+    private function ask(array $with, ?string $token = null): array
+    {
+        $this->token = $token ?? $this->token;
+
+        return array_column($this->api('jobs', ['limit' => 10, ...$with])->json('jobs'), 'id');
+    }
+
+    private function secondPhone(): string
+    {
+        $token = 'gw_'.str_repeat('b', 48);
+        $this->inTenant(fn () => (new SmsPhone(['provider_id' => $this->provider->id, 'name' => 'Second', 'device' => [], 'sims' => []]))
+            ->forceFill(['token_hash' => SmsPhone::hashToken($token), 'last_seen_at' => now()->subHour()])->save());
+
+        return $token;
+    }
+
+    public function test_held_four_test_sms_go_out_within_seconds_and_never_twice(): void
+    {
+        $this->tellsHeld = true;
+        $ids = [];
+        for ($i = 0; $i < 4; $i++) {
+            $ids[] = $id = $this->sendTest();
+            $from = $this->seconds();
+            $this->pass(180);
+            $this->assertLessThanOrEqual(5, $this->sentAt[$id] - $from, 'SMS '.($i + 1));
+        }
+        $this->pass(3600);
+        $this->assertSame(array_fill_keys($ids, 1), $this->texts);
+        $this->assertNotContains('sms_wake', array_column($this->pushes, 'type'), 'no second wake-up needed');
+    }
+
+    public function test_held_missing_sms_come_back_at_once_and_an_old_app_waits_two_minutes(): void
+    {
+        $id = $this->sendTest();
+        $this->travel(3)->seconds();
+        $this->assertSame([], $this->ask([]), 'an old app says nothing about it');
+        $this->assertSame([], $this->ask(['held' => null]));
+        $this->assertSame([], $this->ask(['held' => [$id]]), 'the phone has it');
+        $this->assertSame([$id], $this->ask(['held' => []]));
+        $this->assertSame('sending', $this->sms($id)->status);
+
+        $this->travel(5)->minutes();
+        $this->assertSame([], $this->ask(['held' => [$id]]), 'still there: not handed out again, however long it takes');
+        $this->assertSame([$id], $this->ask([]), 'an old app gets it after two minutes');
+    }
+
+    public function test_held_what_the_phone_cannot_take_now_goes_back_into_the_queue(): void
+    {
+        $id = $this->sendTest();
+        $this->assertSame([], $this->ask(['held' => [], 'parts' => 0]));
+        $this->assertSame('queued', $this->sms($id)->status);
+        $this->assertNull($this->sms($id)->sms_phone_id);
+
+        $this->assertSame([$id], $this->ask(['held' => []]));
+        $this->inTenant(fn () => SmsPhone::query()->update(['paused' => true]));
+        $this->assertSame([], $this->ask(['held' => []]));
+        $this->assertSame('queued', $this->sms($id)->status, 'also from a paused phone');
+    }
+
+    /** The wake-up may still reach the first phone, and that phone would send it: a second one must not get it before. */
+    public function test_held_another_phone_gets_it_only_when_the_wake_up_can_no_longer_arrive(): void
+    {
+        [$first, $second] = [$this->token, $this->secondPhone()];
+        $id = $this->sendTest();
+        $this->assertSame([], $this->ask(['held' => [], 'parts' => 0], $first));
+        $this->assertSame([], $this->ask(['held' => []], $second));
+        $this->assertSame([$id], $this->ask(['held' => []], $first), 'the first phone gets it at once');
+        $this->travel(SmsPushJobs::LIFETIME_SECONDS + 60)->seconds();
+        $this->assertSame([], $this->ask(['held' => [], 'parts' => 0], $first));
+        $this->assertSame([$id], $this->ask(['held' => []], $second));
+
+        // Collected by the second phone, never inside a wake-up, and lost there: anyone may have it at once.
+        $this->assertSame([], $this->ask(['held' => [], 'parts' => 0], $second));
+        $this->assertSame([$id], $this->ask(['held' => []], $first));
+    }
+
+    public function test_held_an_sms_the_phone_has_is_not_handed_to_it_again_from_the_queue(): void
+    {
+        $id = $this->sendTest();
+        $this->travel(31)->minutes();
+        SmsPushJobs::takeBackSilent();
+        $this->assertSame('queued', $this->sms($id)->status);
+        $this->assertSame([], $this->ask(['held' => [$id]]));
+        $this->api('report', ['results' => [['id' => $id, 'status' => 'sent']]]);
+        $this->assertSame('sent', $this->sms($id)->status);
+    }
+
+    public function test_held_a_wake_up_google_refuses_does_not_take_back_what_the_phone_collected_meanwhile(): void
+    {
+        $this->googleUp = false;
+        $got = [];
+        $this->whileGoogle = function () use (&$got) {
+            $this->whileGoogle = null;
+            $this->travel(4)->seconds();
+            $got = $this->ask(['held' => []]);
+        };
+        $id = $this->sendTest();
+        $this->assertSame([$id], $got);
+        $this->assertSame('sending', $this->sms($id)->status, 'the phone is sending it');
+    }
+
+    public function test_held_says_nothing_about_the_sms_of_another_phone(): void
+    {
+        [$first, $second] = [$this->token, $this->secondPhone()];
+        $id = $this->sendTest();
+        $this->assertSame([], $this->ask(['held' => []], $second));
+        $this->assertSame('sending', $this->sms($id)->status);
+        $this->assertNotSame([], $this->ask(['held' => ['x', null, -1, [1]]], $first), 'nonsense in the list is ignored');
+    }
+
+    public function test_held_whatever_happens_each_sms_goes_out_exactly_once(): void
+    {
+        mt_srand(58);
+        $this->tellsHeld = true;
+        $ids = [];
+        for ($i = 0; $i < 60; $i++) {
+            $this->on = mt_rand(1, 4) > 1;
+            $this->opens = mt_rand(0, 1) === 1;
+            $this->alwaysOn = mt_rand(0, 3) === 0;
+            $this->startsLate = [0, 0, 90, 400][mt_rand(0, 3)];
+            $this->delay = [0, 0, 10, 300][mt_rand(0, 3)];
+            if (mt_rand(0, 2) > 0) {
+                $ids[] = $this->sendTest();
+            }
+            $this->pass(5 * mt_rand(1, 60));
+        }
+        [$this->on, $this->delay] = [true, 0];
+        $this->pass(3600);
+        ksort($this->texts);
+        $this->assertSame(array_fill_keys($ids, 1), $this->texts);
+        $this->assertSame(['sent'], $this->inTenant(fn () => Message::query()->distinct()->pluck('status')->all()));
     }
 }

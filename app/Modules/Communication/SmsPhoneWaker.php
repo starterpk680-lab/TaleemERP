@@ -149,7 +149,7 @@ class SmsPhoneWaker
                 if ($r['sent'] > 0) {
                     $carrier->noteSmsWake();
                 } else {
-                    $this->jobs->giveBack($carrier, $handed['ids']); // not stuck: collected the normal way
+                    $this->jobs->giveBack($carrier, $handed['ids'], $handed['at']); // not stuck: collected the normal way
                     $plain[] = $carrier->push_token;
                 }
             }
