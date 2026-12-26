@@ -134,6 +134,7 @@ class GatewayController extends Controller
             $phone->forceFill(['limited_until' => null]);
         }
         $phone->markSeen()->save();
+        SmsPushJobs::noteUnopened([$phone->id]); // before it is handed those SMS again
         $left = $phone->daily_limit - $phone->sentTodayCount();
         $quiet = MessageProvider::query()->find($phone->provider_id)?->quietUntil();
         if ($phone->paused || $left <= 0 || $quiet) { // outside sending hours: SMS wait until they start
@@ -149,13 +150,14 @@ class GatewayController extends Controller
             // ledger reports any it already sent instead of texting twice.
             $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')->notExpired()
                 ->where(fn ($q) => $q->where(fn ($w) => $w->where('status', 'queued')->dueFor($phone->id))
-                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<', now()->subMinutes(2))))
+                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<=', now()->subMinutes(SmsPushJobs::REPORT_MINUTES))))
                 ->orderBy('id')->limit(min($limit, $left))->lockForUpdate()->get()
                 // The school's speed and Android's limit. SMS the phone already holds are counted in what the website knows.
                 ->takeWhile(function (Message $m) use (&$room, &$people, $parts) {
                     return ($people -= $m->status === 'sending' ? 0 : 1) >= 0 && ($room -= $parts === null && $m->status === 'sending' ? 0 : max(1, $m->segments)) >= 0;
                 });
             if ($rows->isNotEmpty()) {
+                Message::query()->whereIn('id', $rows->where('status', 'queued')->pluck('id'))->update(['pushed_at' => null]); // collected, not pushed
                 Message::query()->whereIn('id', $rows->pluck('id'))->update(['status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'updated_at' => now()]);
             }
 

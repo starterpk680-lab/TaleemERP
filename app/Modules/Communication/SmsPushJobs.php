@@ -4,6 +4,8 @@ namespace App\Modules\Communication;
 
 use App\Models\Communication\Message;
 use App\Models\Communication\SmsPhone;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +31,18 @@ class SmsPushJobs
     public const LIFETIME_SECONDS = 20 * 60;
 
     public const AAD = 'taleem-sms-v1';
+
+    /** Without a report for this long, the phone may be handed the SMS again and is woken for it. */
+    public const REPORT_MINUTES = 2;
+
+    /** Then again after 5 minutes, then every 15 (minutes since the first wake-up: 2, 7, 22, 37…). */
+    private const AGAIN = [5, 15];
+
+    /** A phone that did not open the SMS inside a wake-up gets only plain ones for this long. */
+    public const PLAIN_HOURS = 24;
+
+    /** Contact this recent proves nothing: the phone sends its kept reports a moment after it. */
+    private const CONTACT_SECONDS = 30;
 
     /** A valid key: base64 of 32 random bytes. */
     public static function validKey(?string $key): bool
@@ -86,7 +100,7 @@ class SmsPushJobs
             $ids = array_column($jobs, 'id');
             // Not an attempt yet: that is counted when the phone says it tried.
             Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->update([
-                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'updated_at' => now(),
+                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'pushed_at' => now(), 'updated_at' => now(),
             ]);
 
             return ['data' => ['type' => 'sms_jobs', 'v' => '1', 'n' => $data['n'], 'c' => $data['c']], 'ids' => $ids];
@@ -98,6 +112,59 @@ class SmsPushJobs
     {
         Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->where('status', 'sending')->where('sms_phone_id', $phone->id)
             ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'updated_at' => now()]);
+    }
+
+    /**
+     * Phones that were in contact after a wake-up with SMS inside, but did not report those SMS within
+     * two minutes: they could not open them, or Android did not let them send. For a day they get plain
+     * wake-ups and collect their SMS, which works. A phone without any contact is not meant: it may be
+     * off, or send and report later. Returns the ids of the phones that changed.
+     *
+     * @param  array<int>  $phoneIds
+     * @return list<int>
+     */
+    public static function noteUnopened(array $phoneIds): array
+    {
+        $ids = SmsPhone::query()->withoutGlobalScopes()->whereKey($phoneIds)
+            ->where(fn ($q) => $q->whereNull('plain_until')->orWhere('plain_until', '<=', now()))
+            ->where('sms_contact_at', '<=', now()->subSeconds(self::CONTACT_SECONDS))
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.sms_phone_id', 'sms_phones.id')->where('messages.status', 'sending')
+                ->where('messages.pushed_at', '<=', now()->subMinutes(self::REPORT_MINUTES))->whereColumn('messages.pushed_at', '<=', 'sms_phones.sms_contact_at'))
+            ->pluck('id')->all();
+        if ($ids) {
+            SmsPhone::query()->withoutGlobalScopes()->whereKey($ids)->update(['plain_until' => now()->addHours(self::PLAIN_HOURS)]);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Phones that must be woken again, because an SMS that travelled inside a wake-up is not reported:
+     * after 2 minutes, 5 minutes later, then every 15 minutes. Any other wake-up since then counts too.
+     *
+     * @return Collection<int, SmsPhone>
+     */
+    public static function unreported(): Collection
+    {
+        $pushed = Message::query()->withoutGlobalScopes()->where('status', 'sending')->whereNotNull('pushed_at')->whereNotNull('sms_phone_id')
+            ->where('claimed_at', '<=', now()->subMinutes(self::REPORT_MINUTES))->notExpired()->toBase()->distinct()->get(['sms_phone_id', 'pushed_at'])->groupBy('sms_phone_id');
+        if ($pushed->isEmpty()) {
+            return collect();
+        }
+
+        return SmsPhone::query()->withoutGlobalScopes()->whereKey($pushed->keys())->where('paused', false)->whereNotNull('push_token')->get()
+            ->filter(fn (SmsPhone $p) => ! $p->limited_until?->isFuture()
+                && $pushed[$p->id]->contains(fn (object $m) => $p->woken_at === null || $p->woken_at->lt(self::lastTry(CarbonImmutable::parse($m->pushed_at)))))
+            ->toBase();
+    }
+
+    /** The latest moment until now at which an unreported SMS was due for another wake-up. */
+    private static function lastTry(CarbonImmutable $pushed): CarbonImmutable
+    {
+        [$second, $every] = self::AGAIN;
+        $minutes = (int) $pushed->diffInMinutes(now()) - self::REPORT_MINUTES;
+
+        return $pushed->addMinutes(self::REPORT_MINUTES + ($minutes < $second ? 0 : $second + $every * intdiv($minutes - $second, $every)));
     }
 
     /**

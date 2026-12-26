@@ -498,14 +498,16 @@ class SmsPhoneNeverLosesSmsTest extends TestCase
         $this->assertCount(4, $this->pushes);
     }
 
-    /** Such a phone sends from the wake-up but cannot answer: a plain wake-up would be useless to it. */
+    /** Such a phone sends from the wake-up but cannot answer. Plain wake-ups come only between, for an SMS it did not report. */
     public function test_a2_a_phone_whose_background_internet_is_blocked_still_gets_the_sms_inside(): void
     {
         $this->useFirebase();
         $this->pair('Data Saver', ['push_token' => 'tok', 'push_key' => base64_encode(random_bytes(32)), 'device' => ['bg_data' => false]]);
         $this->queueSms(1);
         $this->minutesPass(150);
-        $this->assertSame(['sms_jobs'], array_values(array_unique(array_column(array_column($this->pushes, 'data'), 'type'))));
+        $inside = array_column(array_filter($this->pushes, fn ($p) => $p['data']['type'] === 'sms_jobs'), 'at');
+        $this->assertGreaterThanOrEqual(4, count($inside), 'inside again each time it is back in the queue, however often it was not answered');
+        $this->assertSame('sms_jobs', $this->pushes[0]['data']['type']);
         $this->assertArrayNotHasKey('failed', $this->statuses());
     }
 
