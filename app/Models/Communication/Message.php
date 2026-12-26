@@ -17,7 +17,7 @@ class Message extends Model
 
     protected function casts(): array
     {
-        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'next_try_at' => 'datetime', 'expires_at' => 'datetime'];
+        return ['sent_at' => 'datetime', 'delivered_at' => 'datetime', 'next_try_at' => 'datetime', 'expires_at' => 'datetime', 'pushed_at' => 'datetime'];
     }
 
     /** Still worth sending (see SmsExpiry). */

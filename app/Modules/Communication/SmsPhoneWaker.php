@@ -77,6 +77,11 @@ class SmsPhoneWaker
      * STUCK_SECONDS (it went back to sleep, or Android blocks its internet). A wake-up that got
      * no result is retried after 1, 2, 5, then every 15 minutes. SMS that wait after "no signal" on
      * that phone do not wake it before their time, and a phone at Android's limit is left alone.
+     *
+     * SMS that travelled inside a wake-up and are not reported are no longer "waiting", but the phone
+     * may never have opened them: it is woken for those too, on a clock of their own
+     * (SmsPushJobs::unreported), without SMS inside. It then collects them; an SMS it did send is only
+     * reported again.
      */
     public function sweep(): int
     {
@@ -94,14 +99,22 @@ class SmsPhoneWaker
             ->get()
             ->filter(fn (SmsPhone $p) => $p->woken_at === null || $p->woken_at->lte(now()->subMinutes(self::SILENT_GAPS[min($p->silent_sweeps, count(self::SILENT_GAPS) - 1)])))
             ->filter(fn (SmsPhone $p) => SmsPace::fits($p));
-        $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $ids->pluck('provider_id')->unique())->get()
+        $again = SmsPushJobs::unreported();
+        $phones = $ids->toBase()->merge($again)->unique('id')->values();
+        $quiet = MessageProvider::query()->withoutGlobalScopes()->whereIn('id', $phones->pluck('provider_id')->unique())->get()
             ->filter(fn (MessageProvider $p) => $p->quietUntil() !== null)->modelKeys();
-        $ids = $ids->reject(fn ($ph) => in_array($ph->provider_id, $quiet, true));
-        if ($ids->isEmpty()) {
+        $phones = $phones->reject(fn (SmsPhone $p) => in_array($p->provider_id, $quiet, true));
+        if ($phones->isEmpty()) {
             return 0;
         }
-        SmsPhone::query()->withoutGlobalScopes()->whereKey($ids->pluck('id'))->update(['woken_at' => now()]);
-        $sent = $this->deliver($ids);
+        SmsPhone::query()->withoutGlobalScopes()->whereKey($phones->pluck('id'))->update(['woken_at' => now()]);
+        $sent = $this->deliver($phones, $again->pluck('id')->all());
+        if ($sent === 0) { // Google cannot be reached: the next minute tries again
+            foreach ($phones->whereIn('id', $again->pluck('id')) as $p) {
+                SmsPhone::query()->withoutGlobalScopes()->whereKey($p->id)->update(['woken_at' => $p->woken_at]);
+            }
+        }
+        $ids = $ids->reject(fn (SmsPhone $p) => in_array($p->provider_id, $quiet, true));
         if ($sent > 0) { // when Google cannot be reached, the phone is not the silent one
             SmsPhone::query()->withoutGlobalScopes()->whereKey($ids->pluck('id'))->update(['silent_sweeps' => DB::raw('LEAST(silent_sweeps + 1, 1000)')]);
         }
@@ -116,14 +129,18 @@ class SmsPhoneWaker
      * collects SMS over the internet. Returns how many pushes Google accepted.
      *
      * @param  Collection<int, SmsPhone>  $phones
+     * @param  array<int>  $again  phones woken again for SMS they already have: without SMS inside, unless their internet is blocked
      */
-    private function deliver(Collection $phones): int
+    private function deliver(Collection $phones, array $again = []): int
     {
+        $unopened = SmsPushJobs::noteUnopened($phones->pluck('id')->all());
+        $inside = fn (SmsPhone $p) => SmsPushJobs::validKey($p->push_key) && ! in_array($p->id, $unopened, true)
+            && (! in_array($p->id, $again, true) || ($p->device['bg_data'] ?? null) === false);
         $sent = 0;
         $gone = [];
         $plain = [];
         foreach ($phones->groupBy('provider_id') as $group) {
-            $carrier = $group->filter(fn (SmsPhone $p) => SmsPushJobs::validKey($p->push_key))->sortByDesc(fn (SmsPhone $p) => $p->last_seen_at?->getTimestamp() ?? 0)->first();
+            $carrier = $group->filter($inside)->sortByDesc(fn (SmsPhone $p) => $p->last_seen_at?->getTimestamp() ?? 0)->first();
             $handed = $carrier ? $this->jobs->handOut($carrier) : null;
             if ($handed) {
                 $r = $this->push->sendData([$carrier->push_token], $handed['data'], SmsPushJobs::LIFETIME_SECONDS);

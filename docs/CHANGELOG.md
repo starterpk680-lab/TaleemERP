@@ -1,5 +1,15 @@
 # Changelog
 
+## SMS phone: an SMS inside a wake-up no longer waits for the next one (26 Dec 2026)
+
+Found on a real phone. An SMS that travels inside a wake-up is marked "sending". When the app could not open it, the phone asked for SMS, was told "nothing yet" (such an SMS is kept back for 2 minutes) and went to sleep; the every-minute check only looked for "queued", so nothing woke the phone again. Website only; works with the SMS app schools have installed now.
+
+- **Woken again.** No report 2 minutes after a wake-up with SMS inside: a plain wake-up, 5 minutes later another, then every 15 minutes. The phone then collects the SMS; one that it did send is only reported again, never sent twice.
+- **Phones that cannot open them.** A phone that was in contact after such a wake-up but did not report the SMS within 2 minutes gets only plain wake-ups for 24 hours (`sms_phones.plain_until`), so its next SMS go out within seconds. After that the website tries once more with the SMS inside.
+- A phone without any contact is not judged: it may be off, or have sent the SMS and report later. Contact of the last 30 seconds is not judged either, because the app sends its kept reports just after it.
+- No extra wake-up for a paused phone, at Android's limit, outside sending hours, or for an SMS that is too late.
+- Migration `2027_01_21_000001`: `messages.pushed_at`, `sms_phones.sms_contact_at`, `sms_phones.plain_until`.
+
 ## Home page: sliding phones with the app's screens (25 Dec 2026)
 
 - **New section after the first screen:** the app's real screens in phones that slide by themselves (every 5 seconds), by swiping, with arrows, dots or the keyboard. The panel changes colour and text with each slide. 8 slides: owner, notices in Urdu, attendance, fee, parent, chat in Urdu, results, diary.

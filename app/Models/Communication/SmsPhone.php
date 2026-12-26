@@ -29,7 +29,7 @@ class SmsPhone extends Model
 
     protected function casts(): array
     {
-        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'limited_until' => 'datetime', 'silent_since' => 'datetime', 'wake_answered_at' => 'datetime', 'wake_ok' => 'boolean', 'sent_day' => 'date', 'push_key' => 'encrypted'];
+        return ['device' => 'array', 'sims' => 'array', 'charging' => 'boolean', 'paused' => 'boolean', 'last_seen_at' => 'datetime', 'woken_at' => 'datetime', 'sms_woken_at' => 'datetime', 'sms_contact_at' => 'datetime', 'plain_until' => 'datetime', 'limited_until' => 'datetime', 'silent_since' => 'datetime', 'wake_answered_at' => 'datetime', 'wake_ok' => 'boolean', 'sent_day' => 'date', 'push_key' => 'encrypted'];
     }
 
     public function provider(): BelongsTo
@@ -68,6 +68,9 @@ class SmsPhone extends Model
             $ok = $this->silent_since->gt(now()->subMinutes(self::WAKE_ANSWER_MINUTES));
             $this->forceFill(['silent_since' => null, 'wake_ok' => $ok, ...($ok ? ['wake_answered_at' => now()] : [])]);
         }
+        if ($this->sms_woken_at !== null) { // the first contact after a wake-up with SMS inside (SmsPushJobs::noteUnopened)
+            $this->forceFill(['sms_contact_at' => now()]);
+        }
 
         return $this->forceFill(['last_seen_at' => now(), 'sms_woken_at' => null, 'unanswered_sms_wakes' => 0, 'silent_sweeps' => 0]);
     }
@@ -87,9 +90,14 @@ class SmsPhone extends Model
      * unanswered (it is probably off): its SMS wait on the website until it comes back. The last
      * one gets two minutes, because a phone that is busy sending answers a little later. A phone
      * whose background internet is blocked cannot answer, but does send what is inside.
+     * And for 24 hours not to a phone that answered but did not send them (plain_until).
      */
     public function takesSmsInWake(): bool
     {
+        if ($this->plain_until?->isFuture()) {
+            return false;
+        }
+
         return ($this->device['bg_data'] ?? null) === false
             || $this->unanswered_sms_wakes < self::MAX_UNANSWERED_SMS_WAKES
             || $this->sms_woken_at === null || $this->sms_woken_at->gt(now()->subMinutes(self::ANSWER_MINUTES));

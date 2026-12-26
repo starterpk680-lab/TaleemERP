@@ -408,6 +408,10 @@ class SmsPhoneGatewayTest extends TestCase
         $this->phone($token)->postJson('/api/v1/gateway/jobs')->assertJsonCount(2, 'jobs');
         $this->phone($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $ids[0], 'status' => 'sent'], ['id' => $ids[1], 'status' => 'sent']]])->assertOk();
 
+        // It was in contact and did not send what was inside: plain wake-ups for a day (SmsPhonePushedRetryTest). Not here.
+        $this->assertNotNull($this->inTenant(fn () => SmsPhone::query()->value('plain_until')));
+        $this->inTenant(fn () => SmsPhone::query()->update(['plain_until' => null]));
+
         // Google down: the SMS are given back, not stuck, and a plain wake-up is tried.
         Cache::put('fcm:access-token', 'test-access', 600); // the fake sign-in expired during travel()
         $googleUp = false;
