@@ -5,6 +5,7 @@ namespace App\Modules\Communication;
 use App\Models\Communication\Message;
 use App\Models\Communication\SmsPhone;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -56,7 +57,7 @@ class SmsPushJobs
      * Claims up to MAX_JOBS waiting SMS for this phone and returns the push data
      * (['type' => 'sms_jobs', ...]) and the claimed ids, or null when nothing fits or is due.
      *
-     * @return array{data: array<string, string>, ids: list<int>}|null
+     * @return array{data: array<string, string>, ids: list<int>, at: CarbonInterface}|null
      */
     public function handOut(SmsPhone $phone): ?array
     {
@@ -98,19 +99,41 @@ class SmsPushJobs
                 return null;
             }
             $ids = array_column($jobs, 'id');
+            $at = now();
             // Not an attempt yet: that is counted when the phone says it tried.
             Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->update([
-                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => now(), 'pushed_at' => now(), 'updated_at' => now(),
+                'status' => 'sending', 'sms_phone_id' => $phone->id, 'claimed_at' => $at, 'pushed_at' => $at, 'updated_at' => now(),
             ]);
 
-            return ['data' => ['type' => 'sms_jobs', 'v' => '1', 'n' => $data['n'], 'c' => $data['c']], 'ids' => $ids];
+            return ['data' => ['type' => 'sms_jobs', 'v' => '1', 'n' => $data['n'], 'c' => $data['c']], 'ids' => $ids, 'at' => $at];
         });
     }
 
-    /** The push did not reach Google: put the SMS back so they are not stuck. */
-    public function giveBack(SmsPhone $phone, array $ids): void
+    /**
+     * The app said which SMS it still has. The others that are "sending" on it are not there (a wake-up it
+     * could not open, an answer that was lost): back into the queue at once.
+     *
+     * One exception: the wake-up may still be on its way, and then this phone sends it after all. So for
+     * as long as it can arrive no other phone of the school gets that SMS; this one can have it at once.
+     *
+     * @param  list<int>  $held
+     */
+    public static function giveBackMissing(SmsPhone $phone, array $held): int
     {
-        Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->where('status', 'sending')->where('sms_phone_id', $phone->id)
+        return DB::transaction(function () use ($phone, $held) {
+            SmsPhone::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($phone->id);
+            $alone = ! SmsPhone::query()->withoutGlobalScopes()->where('provider_id', $phone->provider_id)->whereKeyNot($phone->id)->exists();
+
+            return Message::query()->withoutGlobalScopes()->where('sms_phone_id', $phone->id)->where('status', 'sending')->whereNotIn('id', $held)
+                ->when(! $alone, fn ($q) => $q->where(fn ($w) => $w->whereNull('pushed_at')->orWhere('pushed_at', '<=', now()->subSeconds(self::LIFETIME_SECONDS))))
+                ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'updated_at' => now()]);
+        });
+    }
+
+    /** The push did not reach Google: put the SMS back so they are not stuck. Not those the phone collected since [at]. */
+    public function giveBack(SmsPhone $phone, array $ids, CarbonInterface $at): void
+    {
+        Message::query()->withoutGlobalScopes()->whereIn('id', $ids)->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<=', $at)
             ->update(['status' => 'queued', 'sms_phone_id' => null, 'claimed_at' => null, 'updated_at' => now()]);
     }
 
@@ -121,14 +144,15 @@ class SmsPushJobs
      * off, or send and report later. Returns the ids of the phones that changed.
      *
      * @param  array<int>  $phoneIds
+     * @param  list<int>  $held  SMS the phone says it has: it did open those
      * @return list<int>
      */
-    public static function noteUnopened(array $phoneIds): array
+    public static function noteUnopened(array $phoneIds, array $held = []): array
     {
         $ids = SmsPhone::query()->withoutGlobalScopes()->whereKey($phoneIds)
             ->where(fn ($q) => $q->whereNull('plain_until')->orWhere('plain_until', '<=', now()))
             ->where('sms_contact_at', '<=', now()->subSeconds(self::CONTACT_SECONDS))
-            ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.sms_phone_id', 'sms_phones.id')->where('messages.status', 'sending')
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('messages')->whereColumn('messages.sms_phone_id', 'sms_phones.id')->where('messages.status', 'sending')->whereNotIn('messages.id', $held)
                 ->where('messages.pushed_at', '<=', now()->subMinutes(self::REPORT_MINUTES))->whereColumn('messages.pushed_at', '<=', 'sms_phones.sms_contact_at'))
             ->pluck('id')->all();
         if ($ids) {

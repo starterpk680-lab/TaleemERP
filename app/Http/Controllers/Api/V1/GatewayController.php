@@ -130,27 +130,34 @@ class GatewayController extends Controller
         $limit = max(1, min(20, $request->integer('limit', 10)));
         // An app that counts itself says how many SMS parts it may send now; it knows best.
         $parts = $request->validate(['parts' => ['nullable', 'integer', 'min:0']])['parts'] ?? null;
+        // The SMS a newer app still has (waiting, being sent, or not reported yet); null when it does not say.
+        $held = is_array($request->input('held')) ? array_values(array_filter($request->input('held'), 'is_int')) : null;
         if ($parts > 0) {
             $phone->forceFill(['limited_until' => null]);
         }
         $phone->markSeen()->save();
-        SmsPushJobs::noteUnopened([$phone->id]); // before it is handed those SMS again
+        SmsPushJobs::noteUnopened([$phone->id], $held ?? []); // before it is handed those SMS again
+        if ($held !== null) {
+            SmsPushJobs::giveBackMissing($phone, $held);
+        }
         $left = $phone->daily_limit - $phone->sentTodayCount();
         $quiet = MessageProvider::query()->find($phone->provider_id)?->quietUntil();
         if ($phone->paused || $left <= 0 || $quiet) { // outside sending hours: SMS wait until they start
             return response()->json(['jobs' => [], ...$this->state($phone)]);
         }
 
-        $claimed = DB::transaction(function () use ($phone, $limit, $left, $parts) {
+        $claimed = DB::transaction(function () use ($phone, $limit, $left, $parts, $held) {
             $locked = SmsPhone::query()->lockForUpdate()->findOrFail($phone->id);
             $room = $parts ?? SmsPace::free($locked);
             $people = SmsPace::people($locked); // the school's own speed; the app does not know it
             // Also SMS this phone was given inside a wake-up more than 2 minutes ago and has not
             // reported (the push was lost or could not be read): handed out again; the app's sent
-            // ledger reports any it already sent instead of texting twice.
-            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')->notExpired()
+            // ledger reports any it already sent instead of texting twice. An app that says what it
+            // has gets the others without waiting, and never one that it has.
+            $rows = Message::query()->where('provider_id', $phone->provider_id)->where('channel', 'sms')->notExpired()->whereNotIn('id', $held ?? [])
                 ->where(fn ($q) => $q->where(fn ($w) => $w->where('status', 'queued')->dueFor($phone->id))
-                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)->where('claimed_at', '<=', now()->subMinutes(SmsPushJobs::REPORT_MINUTES))))
+                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('sms_phone_id', $phone->id)
+                        ->when($held === null, fn ($w) => $w->where('claimed_at', '<=', now()->subMinutes(SmsPushJobs::REPORT_MINUTES)))))
                 ->orderBy('id')->limit(min($limit, $left))->lockForUpdate()->get()
                 // The school's speed and Android's limit. SMS the phone already holds are counted in what the website knows.
                 ->takeWhile(function (Message $m) use (&$room, &$people, $parts) {
