@@ -1,0 +1,214 @@
+/*
+ * Public marketing site styles (homepage). Uses the same design tokens as the
+ * app (resources/css/app.css). Motion uses transform/opacity only and is
+ * disabled for prefers-reduced-motion.
+ */
+@reference './app.css';
+
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+html:has(body.marketing), body.marketing { overflow-x: clip; }
+
+.mk-eyebrow {
+    @apply inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-primary uppercase;
+}
+
+.mk-gradient-text {
+    background: linear-gradient(100deg, var(--primary) 0%, color-mix(in oklab, var(--primary) 55%, var(--secondary)) 55%, var(--secondary) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.mk-hero-bg {
+    background:
+        radial-gradient(60rem 30rem at 85% -10%, color-mix(in oklab, var(--primary) 16%, transparent), transparent 70%),
+        radial-gradient(40rem 24rem at 0% 20%, color-mix(in oklab, var(--secondary) 10%, transparent), transparent 70%);
+}
+.mk-hero-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(to right, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, black, transparent 75%);
+}
+
+/* ---------------- Header ---------------- */
+.mk-header { background: transparent; border-bottom: 1px solid transparent; }
+.mk-header.is-scrolled,
+.mk-header.menu-open {
+    background: color-mix(in oklab, var(--background) 82%, transparent);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    border-bottom-color: var(--border);
+    box-shadow: 0 1px 0 rgb(15 23 42 / 0.02), 0 8px 24px -16px rgb(15 23 42 / 0.25);
+}
+
+.mk-navlink {
+    @apply rounded-lg px-3 py-2 text-muted-foreground transition-colors duration-200 hover:text-foreground;
+}
+.mk-navlink.is-active { @apply text-foreground; }
+[data-dropdown].is-open .mk-navlink { @apply bg-muted text-foreground; }
+[data-dropdown].is-open .mk-chevron,
+[data-mobile-group].is-open .mk-chevron { transform: rotate(180deg); }
+
+.mk-dropdown {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 6px) scale(0.98);
+    transform-origin: top center;
+    transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
+}
+[data-dropdown].is-open .mk-dropdown {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0) scale(1);
+    transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}
+
+/* Burger → X */
+.mk-burger { position: relative; display: block; width: 18px; height: 12px; }
+.mk-burger span {
+    position: absolute; left: 0; height: 2px; width: 100%; border-radius: 2px; background: currentColor;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, top 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mk-burger span:nth-child(1) { top: 0; }
+.mk-burger span:nth-child(2) { top: 5px; }
+.mk-burger span:nth-child(3) { top: 10px; }
+.menu-open .mk-burger span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-open .mk-burger span:nth-child(2) { opacity: 0; transform: scaleX(0.2); }
+.menu-open .mk-burger span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+
+.mk-mobile {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.mk-mobile > nav { overflow: hidden; min-height: 0; }
+.menu-open .mk-mobile { grid-template-rows: 1fr; opacity: 1; }
+.menu-open .mk-mobile > nav { overflow-y: auto; max-height: calc(100dvh - 4.5rem); }
+.mk-mobilelink { @apply px-4 py-3.5 text-left font-medium; }
+a.mk-mobilelink { display: block; }
+
+/* Collapsible (FAQ + mobile groups): animates height via grid rows. */
+.mk-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mk-collapse > div { min-height: 0; }
+.mk-collapse.is-open { grid-template-rows: 1fr; }
+.mk-collapse > div > * { opacity: 0; transform: translateY(-4px); transition: opacity 0.25s ease, transform 0.3s ease; }
+.mk-collapse.is-open > div > * { opacity: 1; transform: none; }
+.mk-faq:has([aria-expanded='true']) { border-color: color-mix(in oklab, var(--primary) 35%, var(--border)); box-shadow: 0 10px 30px -18px color-mix(in oklab, var(--primary) 45%, transparent); }
+.mk-faq [aria-expanded='true'] .mk-faq-icon { transform: rotate(180deg); background: var(--primary); color: var(--primary-foreground); }
+
+/* Tabs */
+.mk-tab { @apply text-muted-foreground transition-all duration-200 hover:text-foreground; }
+.mk-tab[aria-selected='true'] { @apply bg-primary text-primary-foreground shadow-md shadow-primary/25; }
+.mk-panel { animation: mk-panel-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.mk-panel-hidden { display: none; }
+@keyframes mk-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Cards */
+.mk-card { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.3s ease; }
+@media (hover: hover) {
+    .mk-card:hover {
+        transform: translateY(-3px);
+        border-color: color-mix(in oklab, var(--primary) 30%, var(--border));
+        box-shadow: 0 18px 40px -22px color-mix(in oklab, var(--primary) 40%, rgb(15 23 42 / 0.4));
+    }
+}
+.mk-card-glow { background: radial-gradient(24rem 12rem at 0% 0%, color-mix(in oklab, var(--primary) 9%, transparent), transparent 70%); }
+
+/* ---------------- Reveal on scroll (only when JS is running) ---------------- */
+.js .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s);
+}
+.js .reveal.in { opacity: 1; transform: none; }
+
+/* Preview micro-animations (run once revealed) */
+.mk-bar { height: 4%; transition: height 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s); }
+.in .mk-bar, .no-js .mk-bar { height: var(--h); }
+.mk-grow { width: 0; transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.2s; }
+.in .mk-grow { width: var(--w); }
+.mk-pop { opacity: 0; transform: translateY(6px) scale(0.98); transition: opacity 0.5s ease var(--d, 0s), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s); }
+.in .mk-pop { opacity: 1; transform: none; }
+html:not(.js) .mk-bar { height: var(--h); }
+html:not(.js) .mk-grow { width: var(--w); }
+html:not(.js) .mk-pop { opacity: 1; transform: none; }
+
+.mk-float { animation: mk-float 6s ease-in-out infinite; animation-delay: var(--fd, 0s); }
+@keyframes mk-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+.mk-live { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 60%, transparent); animation: mk-live 2s infinite; }
+@keyframes mk-live { 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .js .reveal, .mk-pop { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .mk-bar { height: var(--h) !important; transition: none !important; }
+    .mk-grow { width: var(--w) !important; transition: none !important; }
+    .mk-float, .mk-live, .mk-panel { animation: none !important; }
+    .mk-dropdown, .mk-mobile, .mk-collapse, .mk-collapse > div > * { transition: none !important; }
+}
+
+/* ---- Sliding phones with the app's screens ---- */
+@font-face {
+    font-family: 'Urdu Site';
+    src: url('/fonts/noto-nastaliq-urdu-site.woff2') format('woff2');
+    font-weight: 600;
+    font-display: swap;
+}
+.mk-urdu { font-family: 'Urdu Site', 'Noto Nastaliq Urdu', serif; font-weight: 600; line-height: 2.1; }
+
+/* One fixed height, so the page never jumps when the slider takes the place of the list. */
+.js .mk-app-show:not(.is-plain) { height: 47rem; }
+.mk-app-stage { --phone: clamp(13rem, 60vw, 17rem); }
+@media (min-width: 1024px) {
+    .js .mk-app-show:not(.is-plain) { height: 40rem; }
+    .mk-app-stage { --phone: 18rem; }
+}
+.js .mk-app-show:not(.is-plain, .is-ready) { overflow: hidden; border-radius: 2rem; }
+.mk-app-list { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.75rem; }
+.mk-app-slide { flex: 0 0 min(20rem, 84vw); scroll-snap-align: center; overflow: hidden; border-radius: 2rem; padding: 1.75rem 1.5rem; color: #fff; }
+.mk-app-dark { background: #0d1f22; }
+.mk-app-green { background: #0b7a5c; }
+.mk-app-indigo { background: #3a3aa6; }
+.mk-app-gold { background: #f5c04e; color: #0f1a1c; }
+.mk-app-mint { background: #d5efe3; color: #0f1a1c; }
+@keyframes mk-app-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---- Forms on public pages ---- */
+.mk-input {
+    @apply h-11 w-full rounded-xl border bg-background px-3.5 text-[0.95rem] font-normal text-foreground transition-[border-color,box-shadow] outline-none placeholder:text-muted-foreground/70;
+}
+.mk-input:focus { @apply border-primary ring-[3px] ring-primary/20; }
+textarea.mk-input { height: auto; }
+
+/* ---- Quote dialog ---- */
+.mk-dialog[open] { animation: mk-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.mk-dialog[open]::backdrop { animation: mk-fade-in 0.2s ease; }
+@keyframes mk-dialog-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+@keyframes mk-fade-in { from { opacity: 0; } }
+
+/* ---- Article text (About, Privacy, Terms) ---- */
+.mk-prose { @apply text-[1.02rem] leading-[1.75] text-foreground/90; }
+.mk-prose > * + * { margin-top: 1.1em; }
+.mk-prose h2 { @apply mt-10 font-heading text-2xl font-bold tracking-tight text-foreground; }
+.mk-prose h3 { @apply mt-8 font-heading text-xl font-semibold text-foreground; }
+.mk-prose ul { @apply list-disc space-y-2 pl-6 marker:text-primary; }
+.mk-prose ol { @apply list-decimal space-y-2 pl-6; }
+.mk-prose a { @apply font-medium text-primary underline underline-offset-2; }
+.mk-prose strong { @apply font-semibold text-foreground; }
+.mk-prose em { @apply text-muted-foreground; }
+.mk-prose blockquote { @apply border-l-4 border-primary/40 pl-4 text-muted-foreground; }
+
+@media (prefers-reduced-motion: reduce) {
+    .mk-dialog[open], .mk-dialog[open]::backdrop { animation: none; }
+}

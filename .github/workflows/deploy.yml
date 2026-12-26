@@ -1,0 +1,60 @@
+name: Deploy to Hostinger
+
+# OPTIONAL instant deploy. Without it, the server's auto-update cron job
+# (deploy/auto-update.sh) picks up every new release within 5 minutes.
+#
+# With it, the server updates right after the release branch is built.
+# Needs four repository secrets (Settings → Secrets and variables → Actions):
+#   HOSTINGER_SSH_HOST   e.g. 123.45.67.89
+#   HOSTINGER_SSH_PORT   usually 65002 on Hostinger
+#   HOSTINGER_SSH_USER   e.g. u123456789
+#   HOSTINGER_SSH_KEY    private key whose public key is added in hPanel → SSH Access
+# If they are missing, this workflow just skips.
+
+on:
+  workflow_run:
+    workflows: [Build release branch]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the server's updater
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          USER: ${{ secrets.HOSTINGER_SSH_USER }}
+        run: |
+          # Forgive pasted extras: spaces/new lines, "user@" before the IP, "ssh -p 65002 user@ip".
+          HOST=$(printf '%s' "$HOST" | tr -d '[:space:]'); HOST="${HOST##*@}"
+          USER=$(printf '%s' "$USER" | tr -d '[:space:]'); PORT=$(printf '%s' "$PORT" | tr -cd '0-9')
+          if [ -z "$HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "::notice::Deploy secrets not set — the server's auto-update cron job will install this release."
+            exit 0
+          fi
+          mkdir -p ~/.ssh && echo "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          # Hostinger sometimes does not answer GitHub for a minute or two: try 3 times.
+          # SSH exits with 255 only when it could not connect; any other failure is the updater itself.
+          for try in 1 2 3; do
+            set +e
+            ssh -i ~/.ssh/id_deploy -p "${PORT:-65002}" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=25 \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=8 "$USER@$HOST" 'bash ~/taleemerp/deploy/auto-update.sh'
+            code=$?
+            set -e
+            if [ "$code" -eq 0 ]; then exit 0; fi
+            if [ "$code" -ne 255 ]; then echo "::error::The server's updater failed (exit $code). See the log above."; exit "$code"; fi
+            echo "Could not reach the server (try $try of 3)."
+            [ "$try" -lt 3 ] && sleep 45
+          done
+          # Not reachable now: the server's own auto-update job (every 5 minutes) installs this release.
+          echo "::warning::Could not reach Hostinger over SSH. The server's auto-update job will install this release within 5 minutes."
+          exit 0
