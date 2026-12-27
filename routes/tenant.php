@@ -52,6 +52,7 @@ use App\Http\Controllers\Tenant\Portal\PortalController;
 use App\Http\Controllers\Tenant\Reports\ReportController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SettingsController;
+use App\Http\Controllers\Tenant\Students\ClassLoginsController;
 use App\Http\Controllers\Tenant\Students\DocumentController as StudentDocumentController;
 use App\Http\Controllers\Tenant\Students\FeeProfileController;
 use App\Http\Controllers\Tenant\Students\FeeStructureController;
@@ -199,6 +200,10 @@ Route::middleware('tenant')->group(function () {
             Route::post('/', [StudentController::class, 'store'])->middleware(['permission:students.create', 'throttle:60,1'])->name('store');
             Route::get('/family-search', [StudentController::class, 'familySearch'])->middleware('permission:students.create|students.edit')->name('family-search');
             Route::get('/next-roll', [StudentController::class, 'nextRoll'])->middleware('permission:students.create|students.edit')->name('next-roll');
+
+            // Parent and student logins for a whole class (the page sends 10 people per call).
+            Route::get('/logins', [ClassLoginsController::class, 'show'])->middleware(['module:portal', 'permission:users.create'])->name('logins');
+            Route::post('/logins', [ClassLoginsController::class, 'store'])->middleware(['module:portal', 'permission:users.create', 'throttle:120,1'])->name('logins.store');
 
             Route::get('/import', [ImportExportController::class, 'page'])->middleware('permission:students.import')->name('import');
             Route::get('/import/template', [ImportExportController::class, 'template'])->middleware('permission:students.import')->name('import.template');

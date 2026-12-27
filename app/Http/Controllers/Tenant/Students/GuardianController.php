@@ -12,11 +12,11 @@ use App\Http\Controllers\Tenant\UserController;
 use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\User;
+use App\Modules\Students\PortalLogins;
 use App\Rules\PakistaniMobile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  */
 class GuardianController extends Controller
 {
-    public function __construct(private TenantContext $tenant, private AuditLogger $audit) {}
+    public function __construct(private TenantContext $tenant, private AuditLogger $audit, private PortalLogins $logins) {}
 
     public function update(Request $request, Student $student, Guardian $guardian): RedirectResponse
     {
@@ -130,24 +130,13 @@ class GuardianController extends Controller
         if ($guardian->user_id !== null) {
             return back()->withErrors(['guardian' => "{$guardian->name} already has a parent login. It covers all of their children."]);
         }
-        if (! $guardian->phone && ! $guardian->cnic) {
-            return back()->withErrors(['guardian' => 'Add the parent’s mobile number or CNIC first — they sign in with it.']);
-        }
-        if ($guardian->phone && User::query()->where('institution_id', $this->tenant->id())->where('phone', $guardian->phone)->exists()) {
-            return back()->withErrors(['guardian' => 'This mobile number is already used by another account in your institution.']);
-        }
-        if (! $guardian->phone && User::query()->where('institution_id', $this->tenant->id())->where('username', $guardian->cnic)->exists()) {
-            return back()->withErrors(['guardian' => 'This CNIC is already used by another account in your institution.']);
+        if ($problem = $this->logins->parentProblem($guardian)) {
+            return back()->withErrors(['guardian' => $problem]);
         }
 
         $picked = app(DefaultPassword::class)->pick($this->tenant->require(), null);
         $password = $picked['password'];
-        // Parents sign in with their mobile number or CNIC (whichever is easier for them).
-        $user = new User(['name' => $guardian->name, 'phone' => $guardian->phone, 'username' => $guardian->phone ? null : $guardian->cnic, 'email' => null, 'password' => $password, 'user_type' => User::TYPE_PARENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
-        $user->institution_id = $this->tenant->id();
-        $user->created_by = $request->user()->id;
-        $user->save();
-        $guardian->forceFill(['user_id' => $user->id])->save();
+        $user = $this->logins->createParent($guardian, $password, $request->user());
 
         $logins = array_filter([$guardian->phone ? PhoneNumber::display($guardian->phone) : null, $guardian->cnic ? substr($guardian->cnic, 0, 5).'-'.substr($guardian->cnic, 5, 7).'-'.substr($guardian->cnic, 12) : null]);
         $request->session()->flash('credentials', ['name' => $guardian->name.' (parent)', 'login' => implode(' or CNIC ', $logins), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
@@ -160,18 +149,13 @@ class GuardianController extends Controller
     public function createStudentLogin(Request $request, Student $student): RedirectResponse
     {
         abort_if($student->user_id !== null, 422, 'This student already has a login.');
-        $username = Str::lower(preg_replace('/[^A-Za-z0-9]/', '', $student->admission_no));
-        if (User::query()->where('institution_id', $this->tenant->id())->where('username', $username)->exists()) {
-            throw ValidationException::withMessages(['student' => "The username {$username} is already taken."]);
+        if ($problem = $this->logins->studentProblem($student)) {
+            throw ValidationException::withMessages(['student' => $problem]);
         }
 
         $picked = app(DefaultPassword::class)->pick($this->tenant->require(), null);
         $password = $picked['password'];
-        $user = new User(['name' => $student->name, 'username' => $username, 'password' => $password, 'user_type' => User::TYPE_STUDENT, 'status' => User::STATUS_ACTIVE, 'must_change_password' => true]);
-        $user->institution_id = $this->tenant->id();
-        $user->created_by = $request->user()->id;
-        $user->save();
-        $student->forceFill(['user_id' => $user->id])->save();
+        $user = $this->logins->createStudent($student, $password, $request->user());
 
         $request->session()->flash('credentials', ['name' => $student->name.' (student)', 'login' => $user->signInName(), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast('Student login created.');

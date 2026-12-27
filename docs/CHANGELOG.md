@@ -1,5 +1,18 @@
 # Changelog
 
+## Parent and student logins for a whole class (28 Dec 2026)
+
+Until now each login was made alone, on the student's page.
+
+- **Students → Parent & student logins:** choose parents or students and a class (or all classes), press one button, print the slips: 8 on an A4 page, with the school's name and logo, login, password, website and app address, and a line in Urdu. Each parent can also get theirs by WhatsApp.
+- **One login for each family.** Brothers and sisters share one slip, also from different classes.
+- **A different password for each** (letters and digits that are easy to read). The school's default password can be chosen, with a warning.
+- **Passwords are never kept readable.** They are only in the answer to the page. Lost slips are made again with new passwords, only for people who never signed in; whoever uses their login is not disturbed.
+- Families that cannot get one (no mobile number or CNIC, or a number another account uses) are listed with the reason and a link to the student.
+- The page sends 10 people at a time and shows the progress, so a big school does not time out.
+- Same permission as before: "create users" (owner; others when it is given to them). Only students of the open branch.
+- No migration.
+
 ## Teachers' usernames look like an email (28 Dec 2026)
 
 - **Made from the name:** New user fills in `ahmed.khan` while the name is typed or the staff record is chosen; if the school already has it, `ahmed.khan2`. It can be changed before saving. For an account without a username, Edit has "Make one from the name".
