@@ -406,6 +406,10 @@ class SchoolArchiver
                             if ($t === 'institutions') {
                                 $row = array_merge($row, ['slug' => $slug ?: $row['slug'], 'status' => Institution::STATUS_ACTIVE, 'closed_at' => null, 'purge_after' => null,
                                     'close_reason' => null, 'closed_by' => null, 'status_before_close' => null, 'deleted_at' => null]);
+                                // Its admission prefix may belong to another school by now: the old numbers stay, and it can choose a new one.
+                                if (! empty($row['admission_code']) && DB::table('institutions')->where('admission_code', $row['admission_code'])->exists()) {
+                                    $row['admission_code'] = null;
+                                }
                             }
                             // Older backup: columns added later that must have a value get an empty one.
                             $batch[] = $this->fillRequired(array_intersect_key($row, $columns), $required);

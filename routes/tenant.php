@@ -124,6 +124,7 @@ Route::middleware('tenant')->group(function () {
         // ---- Phase 4: institution setup, academics, staff, users
         Route::get('/settings', [SettingsController::class, 'show'])->middleware('permission:settings.view|settings.edit')->name('settings');
         Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->middleware('permission:settings.edit')->name('settings.profile');
+        Route::put('/settings/admission-prefix', [SettingsController::class, 'updateAdmissionPrefix'])->middleware('permission:settings.edit')->name('settings.admission-prefix');
         Route::put('/settings/{group}', [SettingsController::class, 'updateGroup'])->middleware('permission:settings.edit')->where('group', '[a-z]+')->name('settings.group');
 
         Route::get('/branches', [BranchController::class, 'index'])->middleware('permission:branches.view|branches.edit')->name('branches');

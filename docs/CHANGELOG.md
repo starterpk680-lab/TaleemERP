@@ -5,6 +5,19 @@
 - "Merge pull request #60 from …" is no longer shown as "what's new" on the Download page and in the apps' update card. Only words written for people are shown; without any, the app says "A newer version of the app is ready."
 - The two apps can have different versions from now on: taleem-mob publishes only the app that changed.
 
+## Admission numbers: every school has its own short name (27 Dec 2026)
+
+Every school started with `ADM-`, so the first student of each school got the same number and the same username (`adm00001`).
+
+- **Suggested from the name:** Al-Noor School gets `ANS-`. If another school has it, a different one is suggested (`ANSL-` in Lahore). 2 to 6 letters.
+- **Never the same in two schools:** the database refuses it (`institutions.admission_code`, unique), also when two schools save in the same moment. The message offers a free one and does not say who has the other.
+- **Set once** in Settings → Students. It can be corrected until the first student gets a number, then it is locked.
+- A new school that did not choose gets the suggestion with its first student. The admission form says so.
+- **Schools with students today keep `ADM-`** until they choose their own, once. Old numbers and usernames never change, and the counting goes on.
+- Admission numbers typed by hand or imported are not changed.
+- Restoring a deleted school whose prefix was taken since: its numbers stay, and it can choose a new one.
+- Migration `2027_01_22_000001`: `institutions.admission_code`.
+
 ## SMS phone: the app says which SMS it still has (26 Dec 2026)
 
 - **`held` in `/gateway/jobs`:** the ids of the SMS the phone still has (waiting from a wake-up, being sent, or not reported yet). Every other SMS that is "sending" on this phone goes back into the queue at once, and the phone gets it in the same answer. An SMS inside a wake-up that could not be opened now goes out within seconds, not after 2 minutes.

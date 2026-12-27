@@ -29,6 +29,7 @@ use App\Models\Students\StudentEnrollment;
 use App\Models\User;
 use App\Modules\Dashboard\DashboardMetrics;
 use App\Modules\Exams\ExamService;
+use App\Modules\Students\AdmissionPrefix;
 use App\Support\LocalDate;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -82,6 +83,7 @@ class DashboardController extends Controller
             ['key' => 'class_subjects', 'label' => 'Assign subjects and teachers to classes', 'done' => $session && ClassSubject::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/class-subjects'],
             ['key' => 'periods', 'label' => 'Set the school day (periods)', 'done' => Period::query()->exists(), 'href' => 'academics/periods'],
             ['key' => 'timetable', 'label' => 'Build the timetable', 'done' => $session && TimetableEntry::query()->where('session_id', $session->id)->exists(), 'href' => 'academics/timetable'],
+            ['key' => 'admission_prefix', 'label' => 'Choose the short name for your admission numbers', 'done' => app(AdmissionPrefix::class)->settled($institution), 'href' => 'settings#students'],
             ['key' => 'students', 'label' => 'Admit students (or import them from Excel)', 'done' => Student::query()->exists(), 'href' => 'students'],
             ['key' => 'users', 'label' => 'Give your staff their own accounts', 'done' => User::query()->inCurrentTenant()->where('is_owner', false)->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])->exists(), 'href' => 'users'],
         ] : null;
