@@ -14,6 +14,7 @@ use App\Models\Students\Student;
 use App\Models\User;
 use App\Modules\Platform\Archive\SchoolArchiver;
 use App\Modules\Platform\Archive\SchoolClosure;
+use App\Modules\Students\AdmissionPrefix;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -134,6 +135,28 @@ class SchoolDeletionTest extends TestCase
      * site-wide / logs in SchoolArchiver. A new table that is neither fails here, so school data
      * can never be left out of a backup by accident.
      */
+    public function test_a_restored_school_whose_admission_prefix_was_taken_keeps_its_old_numbers(): void
+    {
+        $admin = $this->superAdmin();
+        [$other] = $this->makeInstitution('Al-Noor School', 'noor-two');
+        $prefixes = app(AdmissionPrefix::class);
+        $numbers = DB::table('students')->where('institution_id', $this->school->id)->orderBy('id')->pluck('admission_no')->all();
+        $this->assertSame(['ANS-00001', 'ANS-00002'], $numbers);
+
+        $this->actingAs($admin)->post("/admin/institutions/{$this->school->id}/close", ['reason' => 'Stopped paying', 'confirm' => 'Al-Noor School'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post("/admin/institutions/{$this->school->id}/delete", ['confirm' => 'Al-Noor School'])->assertSessionHasNoErrors();
+        $prefixes->choose($other, 'ANS'); // free now
+        $backup = InstitutionArchive::query()->where('kind', 'deleted')->firstOrFail();
+        $this->actingAs($admin)->post("/admin/school-backups/{$backup->id}/restore", ['confirm' => 'Al-Noor School'])->assertSessionHasNoErrors();
+
+        $this->assertSame('done', $backup->fresh()->restore_status);
+        $back = Institution::query()->findOrFail($this->school->id);
+        $this->assertNull($back->admission_code);
+        $this->assertSame('ans', $other->fresh()->admission_code);
+        $this->assertSame($numbers, DB::table('students')->where('institution_id', $back->id)->orderBy('id')->pluck('admission_no')->all());
+        $this->assertFalse($prefixes->state($back)['locked']); // may choose a new one
+    }
+
     public function test_every_table_is_in_school_backups_or_listed_as_site_wide(): void
     {
         $a = app(SchoolArchiver::class);

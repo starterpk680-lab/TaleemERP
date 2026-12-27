@@ -26,7 +26,7 @@ Super Admin accounts are not attached to any school. Signing in at `/login` with
 1. A school applies on the public **Register** page, or you receive a quotation request.
 2. **Applications → open the application → Approve.** This creates the school, its main branch, the default roles and the owner login. The owner gets an email with a link to set their password. If email is not configured, use **Institutions → school → Owner link** and send that link by WhatsApp.
 3. The school starts on a **trial** (`TALEEM_TRIAL_DAYS`, default 7). The owner sees a banner with the days left.
-4. Help the owner with the first steps (the school dashboard shows a checklist): school profile and logo, academic session, classes and sections, fee structure, staff, students.
+4. Help the owner with the first steps (the school dashboard shows a checklist): school profile and logo, the short name for admission numbers (Settings → Students; set once), academic session, classes and sections, fee structure, staff, students.
 
 **Branches:** Institutions → school → Add branch (only on plans that allow several branches).
 

@@ -106,7 +106,9 @@ class AdminApiTest extends TestCase
 
         $res = $this->as($this->owner)->postJson('/api/v1/admin/students', $base, ['Idempotency-Key' => 'admission-0001'])->assertCreated()
             ->assertJsonPath('student.name', 'Hamza Tariq')->assertJsonPath('student.class', 'Class 3 A')->assertJsonPath('student.roll_no', 3);
-        $this->assertStringStartsWith('ADM-', (string) $res->json('student.admission_no'));
+        // The app shows the prefix the number really gets.
+        $this->assertStringStartsWith($form['settings']['admission_prefix'], (string) $res->json('student.admission_no'));
+        $this->assertNotSame('ADM-', $form['settings']['admission_prefix']);
         $this->assertStringContainsString('admitted', (string) $res->json('message'));
         // The same tap sent twice (weak signal) admits once.
         $this->as($this->owner)->postJson('/api/v1/admin/students', $base, ['Idempotency-Key' => 'admission-0001'])->assertCreated();

@@ -2,13 +2,10 @@
 
 namespace App\Modules\Students;
 
-use App\Core\Numbering\SequenceGenerator;
 use App\Core\Phone\PhoneNumber;
-use App\Core\Settings\InstitutionSettings;
 use App\Core\Subscription\PlanLimits;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\Section;
-use App\Models\Sequence;
 use App\Models\Students\Guardian;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
@@ -22,12 +19,11 @@ class AdmissionService
 {
     public function __construct(
         private TenantContext $tenant,
-        private SequenceGenerator $numbers,
+        private AdmissionPrefix $prefix,
         private RollNumbers $rolls,
         private FamilyService $families,
         private FeeProfileService $fees,
         private PlanLimits $limits,
-        private InstitutionSettings $settings,
     ) {}
 
     /**
@@ -42,7 +38,7 @@ class AdmissionService
             $section = Section::query()->with('schoolClass')->findOrFail($data['section_id']);
 
             $student = new Student($this->studentAttributes($data));
-            $student->admission_no = ($data['admission_no'] ?? null) ?: $this->nextAdmissionNo($institution->id, (string) $this->settings->get($institution, 'students.admission_prefix', 'ADM-'));
+            $student->admission_no = ($data['admission_no'] ?? null) ?: $this->prefix->nextNumber($institution);
             $student->branch_id = $section->schoolClass->branch_id;
             $student->status = 'active';
             $student->created_by = $by->id;
@@ -145,17 +141,6 @@ class AdmissionService
     }
 
     /** Next admission number; follows the prefix in Settings → Students (the counter carries on). */
-    private function nextAdmissionNo(int $institutionId, string $prefix): string
-    {
-        Sequence::query()->where('institution_id', $institutionId)->where('key', 'admission')->where('prefix', '!=', $prefix)->update(['prefix' => $prefix]);
-
-        do {
-            $number = $this->numbers->next('admission', $institutionId, $prefix);
-        } while (Student::query()->withoutGlobalScope('branch')->withTrashed()->where('admission_no', $number)->exists()); // skip numbers typed in by hand
-
-        return $number;
-    }
-
     /**
      * When a parent already recognised (by CNIC/mobile) has other children here,
      * reuse the other parent of those children if the name matches — so a mother

@@ -148,8 +148,8 @@ class StudentsTest extends TestCase
         $first = $this->admit();
         $second = $this->admit(['name' => 'Bilal Khan', 'father' => ['name' => 'Khan Sahib', 'phone' => '+92 321 4445566', 'cnic' => null], 'mother' => ['name' => 'Mrs Khan']]);
 
-        $this->assertSame('ADM-00001', $first->admission_no);
-        $this->assertSame('ADM-00002', $second->admission_no);
+        $this->assertSame('ANS-00001', $first->admission_no);
+        $this->assertSame('ANS-00002', $second->admission_no);
         $this->inTenant(function () use ($first, $second) {
             $this->assertSame(1, StudentEnrollment::query()->where('student_id', $first->id)->value('roll_no'));
             $this->assertSame(2, StudentEnrollment::query()->where('student_id', $second->id)->value('roll_no'));
@@ -157,8 +157,7 @@ class StudentsTest extends TestCase
             $this->assertSame('+923214445566', $second->guardians()->wherePivot('relation', 'father')->value('phone'));
         });
 
-        // Custom prefix from settings; duplicate roll rejected.
-        $this->put($this->url('settings/students'), ['admission_prefix' => 'ANS-', 'require_b_form' => false, 'require_photo' => false])->assertSessionHasNoErrors();
+        // The numbering goes on; duplicate roll rejected.
         $this->assertSame('ANS-00003', $this->admit(['name' => 'Third Child', 'father' => ['phone' => '0333 0000001', 'cnic' => null]])->admission_no);
         $this->post($this->url('students'), $this->payload(['name' => 'Dup Roll', 'roll_no' => 1, 'father' => ['phone' => '0333 0000002', 'cnic' => null]]))->assertSessionHasErrors('roll_no');
     }
@@ -511,7 +510,7 @@ class StudentsTest extends TestCase
         $this->assertStringContainsString('0300-1112233', $csv);
 
         $this->get($this->url('students/export'))->assertOk()->assertHeader('content-disposition');
-        $this->get($this->url("students/id-cards?class={$this->s['class3']->id}"))->assertOk()->assertSee('Ahmed Raza')->assertSee('ADM-00001');
+        $this->get($this->url("students/id-cards?class={$this->s['class3']->id}"))->assertOk()->assertSee('Ahmed Raza')->assertSee('ANS-00001');
 
         $this->actingAs($this->makeStaff($this->school, 'teacher'))->get($this->url('students/export'))->assertForbidden();
     }

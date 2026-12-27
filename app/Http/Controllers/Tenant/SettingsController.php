@@ -8,6 +8,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Modules\Reminders\ReminderService;
+use App\Modules\Students\AdmissionPrefix;
 use App\Rules\PakistaniMobile;
 use App\Support\LocalDate;
 use Illuminate\Http\RedirectResponse;
@@ -21,13 +22,14 @@ class SettingsController extends Controller
 {
     public function __construct(private TenantContext $tenant, private InstitutionSettings $settings) {}
 
-    public function show(Request $request): Response
+    public function show(Request $request, AdmissionPrefix $prefix): Response
     {
         $i = $this->tenant->require();
 
         return Inertia::render('tenant/settings', [
             'profile' => [...$i->only(['name', 'type', 'email', 'city', 'address']), 'phone' => PhoneNumber::display($i->phone), 'logo' => $i->logoUrl(), 'slug' => $i->slug],
             'settings' => $this->settings->all($i),
+            'admissionPrefix' => $prefix->state($i),
             'types' => Institution::TYPE_LABELS,
             'days' => InstitutionSettings::DAYS,
             'canEdit' => $request->user()->hasPermission('settings.edit'),
@@ -48,6 +50,17 @@ class SettingsController extends Controller
         ]);
         $this->tenant->require()->update([...$data, 'phone' => PhoneNumber::normalize($data['phone'] ?? null)]);
         $this->toast('Profile saved.');
+
+        return back();
+    }
+
+    /** The short name in front of admission numbers: free for this school only, and set once. */
+    public function updateAdmissionPrefix(Request $request, AdmissionPrefix $prefix): RedirectResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:20']], ['code.required' => 'Type a short name for your school.']);
+        $school = $this->tenant->require();
+        $prefix->choose($school, $data['code']);
+        $this->toast("Saved. The next student gets a number that starts with {$prefix->state($school)['prefix']}");
 
         return back();
     }

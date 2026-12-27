@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { UsageMeter } from '@/components/usage-meter';
+import { useCan } from '@/hooks/use-can';
 import { formatMoney } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { tenantUrl } from '@/lib/urls';
@@ -31,7 +32,7 @@ type StudentProp = {
 };
 type Props = {
     student: StudentProp | null; session: { id: number; name: string } | null; classes: ClassOption[]; feeHeads: FeeHeadOption[]; classDefaults: Record<string, Record<string, number>>;
-    family: Family | null; settings: { admission_prefix: string; require_b_form: boolean; require_photo: boolean }; usage: Usage | null; canSeeMedical: boolean;
+    family: Family | null; settings: { admission_prefix: string; require_b_form: boolean; require_photo: boolean }; admissionPrefix?: { chosen: boolean; old: string | null }; usage: Usage | null; canSeeMedical: boolean;
 };
 
 const blankPerson: Person = { name: '', phone: '', cnic: '', occupation: '', not_available: false };
@@ -43,9 +44,10 @@ const net = (r: FeeRow) => {
     return Math.max(0, r.discount_type === 'percent' ? a - (a * Math.min(v, 100)) / 100 : r.discount_type === 'fixed' ? a - v : a);
 };
 
-export default function StudentForm({ student, session, classes, feeHeads, classDefaults, family: initialFamily, settings, usage, canSeeMedical }: Props) {
+export default function StudentForm({ student, session, classes, feeHeads, classDefaults, family: initialFamily, settings, admissionPrefix, usage, canSeeMedical }: Props) {
     const editing = student !== null;
     const slug = usePage().props.tenant?.slug ?? '';
+    const can = useCan();
     const base = tenantUrl(slug, 'students');
     useBreadcrumbs([{ title: 'Students', href: base }, { title: editing ? student.name : 'New admission' }]);
 
@@ -204,7 +206,7 @@ export default function StudentForm({ student, session, classes, feeHeads, class
                         <FormField label="Religion" htmlFor="s_rel" error={err.religion}><NativeSelect id="s_rel" value={data.religion} onChange={(e) => setData('religion', e.target.value)}><option value="">—</option>{RELIGIONS.map((r) => <option key={r}>{r}</option>)}</NativeSelect></FormField>
                         <FormField label="Blood group" htmlFor="s_blood" error={err.blood_group}><NativeSelect id="s_blood" value={data.blood_group} onChange={(e) => setData('blood_group', e.target.value)}><option value="">Not known</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</NativeSelect></FormField>
                         <FormField label="Admission date" htmlFor="s_adate" error={err.admission_date} required><Input id="s_adate" type="date" value={data.admission_date} onChange={(e) => setData('admission_date', e.target.value)} /></FormField>
-                        {!editing && <FormField label="Admission no." htmlFor="s_adm" error={err.admission_no} hint={`Leave empty for the next number (${settings.admission_prefix}…)`}><Input id="s_adm" value={data.admission_no} onChange={(e) => setData('admission_no', e.target.value)} /></FormField>}
+                        {!editing && <FormField label="Admission no." htmlFor="s_adm" error={err.admission_no} hint={<>Leave empty for the next number ({settings.admission_prefix}…).{admissionPrefix && !admissionPrefix.chosen && !admissionPrefix.old && <> With your first student, {settings.admission_prefix} is set for good. {can('settings.edit') && <Link href={`${tenantUrl(slug, 'settings')}#students`} className="font-medium text-primary hover:underline">Change it first</Link>}</>}</>}><Input id="s_adm" value={data.admission_no} onChange={(e) => setData('admission_no', e.target.value)} /></FormField>}
                         <FormField label="Previous school" htmlFor="s_prev" error={err.previous_school}><Input id="s_prev" value={data.previous_school} onChange={(e) => setData('previous_school', e.target.value)} /></FormField>
                         <FormField label="Student’s own mobile" htmlFor="s_phone" error={err.phone} hint="Usually only for older students"><Input id="s_phone" type="tel" inputMode="tel" value={data.phone} onChange={(e) => setData('phone', e.target.value)} /></FormField>
                     </div>

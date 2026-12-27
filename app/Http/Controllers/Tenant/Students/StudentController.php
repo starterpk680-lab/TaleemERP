@@ -25,6 +25,7 @@ use App\Models\Students\Student;
 use App\Models\Students\StudentDocument;
 use App\Models\Students\StudentEnrollment;
 use App\Modules\Attendance\AttendanceService;
+use App\Modules\Students\AdmissionPrefix;
 use App\Modules\Students\AdmissionService;
 use App\Modules\Students\FamilyService;
 use App\Modules\Students\FeeProfileService;
@@ -74,9 +75,10 @@ class StudentController extends Controller
     }
 
     /** The admission form. The app (GET /api/v1/admin/students/new) gets the same options as JSON. */
-    public function create(Request $request, FeeProfileService $fees, InstitutionSettings $settings, PlanLimits $limits): Response|JsonResponse
+    public function create(Request $request, FeeProfileService $fees, InstitutionSettings $settings, PlanLimits $limits, AdmissionPrefix $prefix): Response|JsonResponse
     {
         $session = AcademicSession::current();
+        $numbering = $prefix->state($this->tenant->require());
         $sibling = $request->integer('sibling') ? Student::query()->withoutGlobalScope('branch')->with('guardians')->find($request->integer('sibling')) : null;
 
         return $this->respondPage($request, 'tenant/students/form', [
@@ -86,7 +88,8 @@ class StudentController extends Controller
             'feeHeads' => $this->tenant->require()->hasModule('fees') ? $fees->heads() : [],
             'classDefaults' => $session ? $this->classDefaultsMap($session->id) : (object) [],
             'family' => $sibling ? ['guardian_ids' => $sibling->guardians->pluck('id'), 'guardians' => $sibling->guardians->map(fn (Guardian $g) => $this->families->guardianPayload($g)), 'children' => [$this->families->childPayload($sibling->load('currentEnrollment'))], 'address' => $sibling->address, 'city' => $sibling->city] : null,
-            'settings' => $settings->all($this->tenant->require())['students'],
+            'settings' => ['admission_prefix' => $numbering['prefix']] + $settings->all($this->tenant->require())['students'],
+            'admissionPrefix' => $numbering,
             'usage' => $limits->usage($this->tenant->require())['students'],
             'canSeeMedical' => $request->user()->hasPermission('students.medical.view'),
         ]);

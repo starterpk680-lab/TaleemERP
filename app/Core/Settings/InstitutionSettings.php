@@ -25,7 +25,7 @@ class InstitutionSettings
                 'week_starts' => 1,
             ],
             'students' => [
-                'admission_prefix' => 'ADM-',
+                'admission_prefix' => 'ADM-', // see App\Modules\Students\AdmissionPrefix
                 'require_b_form' => false,
                 'require_photo' => false,
             ],
@@ -117,7 +117,7 @@ class InstitutionSettings
                 'week_starts' => ['required', Rule::in([1, 6, 7])],
             ],
             'students' => [
-                'admission_prefix' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+                // admission_prefix is set once, on its own: App\Modules\Students\AdmissionPrefix
                 'require_b_form' => ['boolean'],
                 'require_photo' => ['boolean'],
             ],

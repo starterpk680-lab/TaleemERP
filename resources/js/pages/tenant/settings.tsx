@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Lock, Plus, Trash2 } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { NativeSelect } from '@/components/form/native-select';
@@ -29,9 +29,12 @@ type Settings = {
     reminders: { evening: boolean; evening_time: string; morning: boolean; morning_time: string; teachers: boolean };
     notifications: { sms_enabled: boolean; whatsapp_enabled: boolean; fee_reminders: boolean; fee_reminder_day: number; sms_language: 'en' | 'ur'; result_sms: boolean; result_sms_delay: number };
 };
+/** The short name in front of admission numbers. old = numbers were given before a prefix of their own was chosen. */
+type AdmissionPrefix = { code: string; prefix: string; chosen: boolean; locked: boolean; old: string | null };
 type Props = {
     profile: { name: string; type: string; email: string | null; phone: string | null; city: string | null; address: string | null; logo: string | null; slug: string };
     settings: Settings;
+    admissionPrefix: AdmissionPrefix;
     types: Record<string, string>;
     days: Record<string, string>;
     canEdit: boolean;
@@ -65,7 +68,44 @@ function Save({ processing, canEdit }: { processing: boolean; canEdit: boolean }
     return canEdit ? <div className="flex justify-end pt-2"><Button type="submit" loading={processing}>Save</Button></div> : null;
 }
 
-export default function InstitutionSettings({ profile, settings, types, days, canEdit, canEditAttendance = false, reminderRuns = [] }: Props) {
+/** Set once: correctable until the first student has a number, then only shown. */
+function AdmissionPrefixCard({ slug, value, canEdit }: { slug: string; value: AdmissionPrefix; canEdit: boolean }) {
+    const form = useForm({ code: value.code });
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        form.put(tenantUrl(slug, 'settings/admission-prefix'), { preserveScroll: true });
+    };
+    const code = form.data.code || value.code;
+
+    return (
+        <SectionCard title="Admission numbers" description="Your school's short name in front of every admission number. No other school can have the same one.">
+            {value.locked ? (
+                <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+                    <Lock className="size-4 shrink-0 text-muted-foreground" />
+                    <p className="text-small"><span className="font-mono font-semibold">{value.prefix}</span> is set for your school. It cannot be changed, because students already have numbers with it.</p>
+                </div>
+            ) : (
+                <form onSubmit={submit} className="grid gap-4" noValidate>
+                    <fieldset disabled={!canEdit}>
+                        <FormField
+                            label="Short name"
+                            htmlFor="st_p"
+                            error={form.errors.code}
+                            className="sm:max-w-md"
+                            hint={<>{value.old ? 'New numbers will start with' : 'New students get'} <span className="font-mono text-foreground">{value.old ? `${code}-` : `${code}-00001`}</span>. {value.old ? `Until you save, they start with ${value.old}, as now. Old numbers do not change.` : value.chosen ? 'You can still correct it until the first student is admitted.' : 'Suggested from your school\'s name. You can change it.'}</>}
+                        >
+                            <Input id="st_p" className="max-w-40 font-mono uppercase" value={form.data.code} maxLength={6} autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={(e) => form.setData('code', e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
+                        </FormField>
+                    </fieldset>
+                    <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-small">This is set only once. After the first student gets a number with it, nobody can change it.</p>
+                    {canEdit && <div className="flex justify-end"><Button type="submit" loading={form.processing}>{value.chosen ? 'Save correction' : 'Set this short name'}</Button></div>}
+                </form>
+            )}
+        </SectionCard>
+    );
+}
+
+export default function InstitutionSettings({ profile, settings, admissionPrefix, types, days, canEdit, canEditAttendance = false, reminderRuns = [] }: Props) {
     useBreadcrumbs([{ title: 'Institution' }, { title: 'Settings' }]);
     const { tenant } = usePage().props;
     const slug = tenant?.slug ?? profile.slug;
@@ -167,11 +207,11 @@ export default function InstitutionSettings({ profile, settings, types, days, ca
                         </SectionCard>
                     </TabsContent>
 
-                    <TabsContent value="students">
-                        <SectionCard title="Admissions" description="How new students are numbered and what the admission form requires.">
+                    <TabsContent value="students" className="space-y-6">
+                        <AdmissionPrefixCard slug={slug} value={admissionPrefix} canEdit={canEdit} />
+                        <SectionCard title="Admissions" description="What the admission form requires.">
                             <form onSubmit={students.submit} className="grid gap-4" noValidate>
                                 <fieldset disabled={!canEdit} className="grid gap-4">
-                                    <FormField label="Admission number prefix" htmlFor="st_p" error={err(students.form, 'admission_prefix')} hint={`New admissions will look like ${students.form.data.admission_prefix}00001. Existing numbers do not change.`} className="sm:max-w-xs"><Input id="st_p" value={students.form.data.admission_prefix} maxLength={10} onChange={(e) => students.form.setData('admission_prefix', e.target.value.toUpperCase())} /></FormField>
                                     <Toggle label="B-Form number is required" hint="Turn on if every student must give a B-Form / Form-B number at admission." checked={students.form.data.require_b_form} onChange={(v) => students.form.setData('require_b_form', v)} />
                                     <Toggle label="Photo is required" hint="The admission form will not save without a photo." checked={students.form.data.require_photo} onChange={(v) => students.form.setData('require_photo', v)} />
                                 </fieldset>
