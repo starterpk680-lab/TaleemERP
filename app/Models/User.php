@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Core\Audit\Auditable;
+use App\Core\Auth\LoginName;
 use App\Core\Permissions\PermissionRegistry;
+use App\Core\Phone\PhoneNumber;
 use App\Core\Tenancy\TenantContext;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -312,6 +314,24 @@ class User extends Authenticatable implements MustVerifyEmail
     public function prefers(string $key, bool $default = true): bool
     {
         return (bool) (($this->preferences ?? [])[$key] ?? $default);
+    }
+
+    /** What this person types to sign in, ready to pass on: a username with the school's code. */
+    public function signInName(): ?string
+    {
+        if ($this->phone || $this->email || ! $this->username) {
+            return $this->phone ? PhoneNumber::display($this->phone) : $this->email;
+        }
+
+        $this->loadMissing('institution');
+
+        return LoginName::parse($this->username)->isUsername() ? "{$this->username}@{$this->institution->slug}" : $this->username;
+    }
+
+    /** The branch used last opens at the next sign-in (ResolveBranch checks it is still theirs). */
+    public function rememberBranch(int $branchId): void
+    {
+        $this->forceFill(['preferences' => [...($this->preferences ?? []), 'last_branch' => $branchId]])->saveQuietly();
     }
 
     public function roleLabel(): string

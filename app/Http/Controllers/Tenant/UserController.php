@@ -86,7 +86,7 @@ class UserController extends Controller
         });
 
         $this->audit->log('user_created', $user, "Account created for {$user->name}");
-        $request->session()->flash('credentials', ['name' => $user->name, 'login' => $user->email ?? $user->username ?? PhoneNumber::display($user->phone), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $user->name, 'login' => $user->signInName(), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast("Account created for {$user->name}.");
 
         return redirect()->route('tenant.users.index', ['institution' => $this->tenant->require()->slug]);
@@ -144,7 +144,7 @@ class UserController extends Controller
 
         self::applyReset($model, $picked['password']);
         $this->audit->log('password_reset_by_admin', $model, "Password reset for {$model->name}".($picked['default'] ? ' (school default password)' : ''));
-        $request->session()->flash('credentials', ['name' => $model->name, 'login' => $model->email ?? $model->username ?? PhoneNumber::display($model->phone), 'password' => $picked['password'], 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $model->name, 'login' => $model->signInName(), 'password' => $picked['password'], 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast(($picked['default'] ? 'Password reset to the school’s default password.' : 'Temporary password set.').' They will be asked to change it when they sign in.');
 
         return back();
@@ -295,7 +295,7 @@ class UserController extends Controller
             'branches' => ['array'],
             'branches.*' => ['integer'],
             'employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('institution_id', $tenantId)->whereNull('deleted_at')],
-        ], ['email.required_without_all' => 'Give at least one way to sign in: email, username or mobile number.', 'username.regex' => 'Use lowercase letters, numbers, dots, dashes or underscores.']);
+        ], ['email.required_without_all' => 'Give at least one way to sign in: email, username or mobile number.', 'email.unique' => 'This email cannot be used here. Leave it empty: the person can sign in with the mobile number.', 'username.regex' => 'Use lowercase letters, numbers, dots, dashes or underscores.']);
 
         $data += ['email' => null, 'username' => null, 'password' => null, 'roles' => [], 'branches' => [], 'employee_id' => null];
         $data['phone'] = PhoneNumber::normalize($data['phone'] ?? null);

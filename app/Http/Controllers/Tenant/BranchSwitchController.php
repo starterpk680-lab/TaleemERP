@@ -18,6 +18,7 @@ class BranchSwitchController extends Controller
         abort_if($branch === null, 404);
 
         $request->session()->put('active_branch.'.$tenant->require()->id, $branch->id);
+        $request->user()->rememberBranch($branch->id);
         $this->toast("Switched to {$branch->name}.");
 
         return back();

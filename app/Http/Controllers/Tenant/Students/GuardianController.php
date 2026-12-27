@@ -173,7 +173,7 @@ class GuardianController extends Controller
         $user->save();
         $student->forceFill(['user_id' => $user->id])->save();
 
-        $request->session()->flash('credentials', ['name' => $student->name.' (student)', 'login' => $username, 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
+        $request->session()->flash('credentials', ['name' => $student->name.' (student)', 'login' => $user->signInName(), 'password' => $password, 'default' => $picked['default'], 'url' => route('tenant.login', ['institution' => $this->tenant->require()->slug])]);
         $this->toast('Student login created.');
 
         return back();
@@ -185,7 +185,7 @@ class GuardianController extends Controller
         $user = $guardian->user_id ? User::query()->where('institution_id', $this->tenant->id())->whereKey($guardian->user_id)->first() : null;
         abort_if($user === null, 422, "{$guardian->name} has no parent login yet.");
 
-        return $this->reset($request, $user, $guardian->name.' (parent)', PhoneNumber::display($user->phone) ?? $user->username);
+        return $this->reset($request, $user, $guardian->name.' (parent)', $user->signInName());
     }
 
     public function resetStudentLogin(Request $request, Student $student): RedirectResponse
@@ -193,7 +193,7 @@ class GuardianController extends Controller
         $user = $student->user_id ? User::query()->where('institution_id', $this->tenant->id())->whereKey($student->user_id)->first() : null;
         abort_if($user === null, 422, 'This student has no login yet.');
 
-        return $this->reset($request, $user, $student->name.' (student)', $user->username);
+        return $this->reset($request, $user, $student->name.' (student)', $user->signInName());
     }
 
     private function reset(Request $request, User $user, string $label, ?string $login): RedirectResponse

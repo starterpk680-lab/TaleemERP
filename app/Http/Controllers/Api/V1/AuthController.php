@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Auth\AccountLock;
+use App\Core\Auth\AnySchoolSignIn;
 use App\Core\Auth\LoginGuard;
+use App\Core\Auth\LoginName;
 use App\Core\Auth\TenantLoginResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
@@ -35,7 +37,7 @@ class AuthController extends Controller
 {
     private const MAX_ATTEMPTS = 5;
 
-    public function login(Request $request, TenantLoginResolver $resolver): JsonResponse
+    public function login(Request $request, TenantLoginResolver $resolver, AnySchoolSignIn $signIn): JsonResponse
     {
         $data = $request->validate([
             'school' => ['nullable', 'string', 'max:80'],
@@ -48,25 +50,26 @@ class AuthController extends Controller
         ], ['login.required' => 'Enter your mobile number, CNIC, username or email.']);
 
         if (blank($data['school'] ?? null)) {
-            return $this->loginAnywhere($request, $resolver, $data);
+            return $this->loginAnywhere($request, $signIn, $data);
         }
         $school = Institution::query()->where('slug', $data['school'])->where('status', Institution::STATUS_ACTIVE)->first();
         if ($school === null) {
             throw ValidationException::withMessages(['school' => 'This school was not found. Search for it again.']);
         }
 
-        $key = Str::transliterate('api:'.$school->id.'|'.Str::lower(trim($data['login'])).'|'.$request->ip());
+        $counted = LoginName::parse($data['login'])->countedAs($school->slug);
+        $key = Str::transliterate('api:'.$school->id.'|'.$counted.'|'.$request->ip());
         $user = $resolver->find($school, $data['login']);
-        AccountLock::ensureNotLocked($user, $data['login']); // before the speed limits: a locked person sees why
+        AccountLock::ensureNotLocked($user, $counted); // before the speed limits: a locked person sees why
         $this->guardAttempts($request, $key);
-        LoginGuard::check($data['login'], $request->ip());
+        LoginGuard::check($counted, $request->ip());
         if ($user === null) {
             LoginGuard::fakeCheck($data['password']); // same time as a wrong password
         }
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($key, 60);
-            LoginGuard::failed($data['login'], $request->ip());
-            AccountLock::failed($user, $data['login'], $request->ip(), $request->userAgent(), 'app');
+            LoginGuard::failed($counted, $request->ip());
+            AccountLock::failed($user, $counted, $request->ip(), $request->userAgent(), 'app');
             event(new Failed('sanctum', $user, ['login' => $data['login']]));
             throw ValidationException::withMessages(['login' => __('auth.failed')]);
         }
@@ -75,68 +78,30 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
         }
         RateLimiter::clear($key);
-        LoginGuard::succeeded($data['login']);
+        LoginGuard::succeeded($counted);
         AccountLock::succeeded($user);
 
         return $this->signedIn($request, $user, $school, $data);
     }
 
-    /** No school chosen: find the login in every active school. */
-    private function loginAnywhere(Request $request, TenantLoginResolver $resolver, array $data): JsonResponse
+    /** No school chosen: the password decides (AnySchoolSignIn). */
+    private function loginAnywhere(Request $request, AnySchoolSignIn $signIn, array $data): JsonResponse
     {
-        $key = Str::transliterate('api:any|'.Str::lower(trim($data['login'])).'|'.$request->ip());
-        $this->guardAttempts($request, $key);
-        LoginGuard::check($data['login'], $request->ip());
-
-        $all = $resolver->findEverywhere($data['login']);
-        // The same phone/email can be in several schools: locked ones are skipped; all locked → locked message.
-        $found = array_values(array_filter($all, fn (User $u) => ! $u->isLocked()));
-        if ($all !== [] && $found === []) {
-            AccountLock::ensureNotLocked($all[0], $data['login']);
-        }
-        if ($all === []) {
-            AccountLock::ensureNotLocked(null, $data['login']);
-            LoginGuard::fakeCheck($data['password']); // same time as a wrong password
-        }
-        $matches = array_values(array_filter($found, fn (User $u) => Hash::check($data['password'], $u->password)));
-        if ($matches === []) {
-            RateLimiter::hit($key, 60);
-            LoginGuard::failed($data['login'], $request->ip());
-            if ($found === []) {
-                AccountLock::failed(null, $data['login'], $request->ip(), $request->userAgent(), 'app');
-            }
-            foreach ($found as $u) {
-                AccountLock::failed($u, $data['login'], $request->ip(), $request->userAgent(), 'app');
-            }
-            event(new Failed('sanctum', null, ['login' => $data['login']]));
-            throw ValidationException::withMessages(['login' => __('auth.failed')]);
-        }
-        $active = array_values(array_filter($matches, fn (User $u) => $u->isActive()));
-        if ($active === []) {
-            RateLimiter::hit($key, 60);
-            throw ValidationException::withMessages(['login' => 'Your account is not active. Please contact your school.']);
-        }
-        RateLimiter::clear($key);
-        LoginGuard::succeeded($data['login']);
-        foreach ($matches as $u) {
-            AccountLock::succeeded($u);
-        }
-        if (count($active) > 1) {
-            $schools = Institution::query()->whereIn('id', array_map(fn (User $u) => $u->institution_id, $active))->get()->keyBy('id');
-
+        $users = $signIn->attempt($data['login'], $data['password'], $request, 'app');
+        if (count($users) > 1) {
             return response()->json([
                 'choose_school' => true,
                 'schools' => array_map(fn (User $u) => [
-                    'slug' => $schools[$u->institution_id]->slug,
-                    'name' => $schools[$u->institution_id]->name,
-                    'logo_url' => $schools[$u->institution_id]->logoUrl(),
-                    'city' => $schools[$u->institution_id]->city ?? null,
+                    'slug' => $u->institution->slug,
+                    'name' => $u->institution->name,
+                    'logo_url' => $u->institution->logoUrl(),
+                    'city' => $u->institution->city ?? null,
                     'role_label' => $u->roleLabel(),
-                ], $active),
+                ], $users),
             ]);
         }
 
-        return $this->signedIn($request, $active[0], Institution::query()->findOrFail($active[0]->institution_id), $data);
+        return $this->signedIn($request, $users[0], $users[0]->institution, $data);
     }
 
     private function guardAttempts(Request $request, string $key): void

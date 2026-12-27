@@ -64,6 +64,9 @@ Route::middleware('guest')->group(function () {
 
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+    // The password was right in several schools: "Which school?"
+    Route::get('/login/school', [LoginController::class, 'chooseSchool'])->name('login.school');
+    Route::post('/login/school', [LoginController::class, 'storeSchool'])->middleware('throttle:20,1')->name('login.school.store');
 
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])

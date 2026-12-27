@@ -196,13 +196,14 @@ class MobileApiAuthTest extends TestCase
         $b->forceFill(['password' => 'another-password'])->save();
         $this->login('', '0300 4445566')->assertOk()->assertJsonPath('user.id', $a->id);
 
-        // Wrong password or unknown login: the same answer, and it is throttled.
+        // Wrong password or unknown login: the same answer, and it locks.
         $this->login('', '0300 4445566', 'wrong')->assertStatus(422)->assertJsonPath('errors.login.0', __('auth.failed'));
         $this->login('', '0399 0000000')->assertStatus(422)->assertJsonPath('errors.login.0', __('auth.failed'));
         for ($i = 0; $i < 5; $i++) {
             $this->login('', '0300 4445566', 'wrong');
         }
-        $this->assertStringContainsString('Too many', (string) $this->login('', '0300 4445566')->json('errors.login.0'));
+        // Both accounts are locked by now: the person is told so, not "wait 60 seconds".
+        $this->assertSame(AccountLock::message(), $this->login('', '0300 4445566')->json('errors.login.0'));
     }
 
     public function test_open_on_website_signs_in_once_and_only_inside_the_school(): void

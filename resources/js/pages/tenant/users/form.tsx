@@ -59,7 +59,7 @@ export default function UserForm({ user, roles, campuses: branches, employees, s
             <Head title={editing ? `Edit ${user.name}` : 'New user'} />
             <form onSubmit={submit} className="form-columns mx-auto max-w-3xl space-y-6" noValidate>
                 <Link href={tenantUrl(slug, 'users')} className="inline-flex items-center gap-1.5 text-small text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> All users</Link>
-                <PageHeader title={editing ? `Edit ${user.name}` : 'New user account'} description={editing ? undefined : 'They will sign in on your institution’s sign-in page with their email, username or mobile number.'} />
+                <PageHeader title={editing ? `Edit ${user.name}` : 'New user account'} description={editing ? undefined : 'They sign in on the website or in the app with their mobile number, email or username.'} />
                 {err.staff && <p className="rounded-lg bg-destructive/10 p-3 text-small text-destructive">{err.staff}</p>}
 
                 <SectionCard title="Person">
@@ -79,11 +79,11 @@ export default function UserForm({ user, roles, campuses: branches, employees, s
                     </div>
                 </SectionCard>
 
-                <SectionCard title="Sign-in" description="Give at least one: email, username or mobile number.">
-                    <div className="grid gap-4 sm:grid-cols-3">
+                <SectionCard title="Sign-in" description="Give at least one: mobile number, email or username.">
+                    <div className="grid gap-4 items-start sm:grid-cols-3">
+                        <FormField label="Mobile" htmlFor="u_phone" error={err.phone} hint="Easiest for most people."><Input id="u_phone" type="tel" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} placeholder="03XX XXXXXXX" /></FormField>
                         <FormField label="Email" htmlFor="u_email" error={err.email}><Input id="u_email" type="email" autoComplete="off" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></FormField>
-                        <FormField label="Username" htmlFor="u_username" error={err.username}><Input id="u_username" autoComplete="off" value={form.data.username} onChange={(e) => form.setData('username', e.target.value.toLowerCase())} placeholder="e.g. ayesha.k" /></FormField>
-                        <FormField label="Mobile" htmlFor="u_phone" error={err.phone}><Input id="u_phone" type="tel" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} placeholder="03XX XXXXXXX" /></FormField>
+                        <FormField label="Username" htmlFor="u_username" error={err.username} hint={form.data.username && !form.data.phone && !form.data.email ? `Signs in as ${form.data.username}@${slug}` : undefined}><Input id="u_username" autoComplete="off" value={form.data.username} onChange={(e) => form.setData('username', e.target.value.toLowerCase())} placeholder="e.g. ayesha.k" /></FormField>
                     </div>
                     {!editing && (
                         <FormField label="Temporary password" htmlFor="u_pw" error={err.password} className="mt-4" hint="Leave empty to create one automatically. It is shown once after saving, and must be changed at first sign-in.">

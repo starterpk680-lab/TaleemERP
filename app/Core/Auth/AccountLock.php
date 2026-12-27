@@ -122,7 +122,10 @@ class AccountLock
         if ($user->locked_at !== null || $user->failed_logins > 0) {
             DB::table('users')->where('id', $user->id)->update(['locked_at' => null, 'failed_logins' => 0, 'failed_login_log' => null]);
             $user->forceFill(['locked_at' => null, 'failed_logins' => 0, 'failed_login_log' => null]);
-            Cache::forget('login-acct|'.Str::transliterate(Str::lower(trim((string) ($user->email ?: $user->username ?: $user->phone)))));
+            // The 15-minute limit too, whichever way the person signs in.
+            foreach (array_filter([$user->email, $user->phone, $user->username]) as $login) {
+                LoginGuard::succeeded(LoginName::parse($login)->countedAs($user->institution?->slug));
+            }
         }
     }
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## One sign-in page for everybody (27 Dec 2026)
+
+Step 1 of `docs/LOGIN_AND_BRANCHES_BRIEF.md`. Website only; the installed app gets the same rules from the server.
+
+- **`/login` takes a mobile number, CNIC/B-Form, email or username**, for owners, staff, parents and students. Before, it took only an email and the others had to know their school's address. Super Admin still signs in by email only.
+- **The password decides the school.** Right in one school: it opens. Right in several: "Which school?" with logo, name, city and role, no second password. The list stays on the server for 5 minutes, works once, and holds only schools where the password was right.
+- **Usernames are not personal.** "0001" or "ahmed" can be different people in different schools. A username that several schools use is no longer tried in all of them (website and app): the person adds the school's code, `0001@al-noor`. Before, wrong tries for one person counted against the other, and with the same default password the app offered both schools.
+- `login@school-code` works for every kind of login; wrong tries then count only in that school. The 15-minute limit for a username is per school too, and a number counts the same however it is typed.
+- A locked person who signs in without choosing a school is told the account is locked, not "too many tries".
+- **New-login card:** shows the mobile number first, or a username with the school's code. The user form asks for the mobile number first; an email that is taken says to use the mobile number.
+- **The branch used last** opens at the next sign-in on the website.
+- After signing in, an address of another school is no longer opened (it was "not found").
+- No migration.
+
 ## Download page: no GitHub text (27 Dec 2026)
 
 - "Merge pull request #60 from …" is no longer shown as "what's new" on the Download page and in the apps' update card. Only words written for people are shown; without any, the app says "A newer version of the app is ready."
