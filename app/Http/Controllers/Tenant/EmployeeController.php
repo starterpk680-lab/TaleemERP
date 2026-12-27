@@ -37,14 +37,14 @@ class EmployeeController extends Controller
             ->when($role === 'teachers', fn ($q) => $q->where('is_teacher', true))
             ->when($role === 'staff', fn ($q) => $q->where('is_teacher', false))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$search}%")->orWhere('employee_no', 'like', "%{$search}%")->orWhere('phone', 'like', '%'.(PhoneNumber::normalize($search) ?? $search).'%')->orWhere('designation', 'like', "%{$search}%")))
-            ->with('user:id,name,email,username,status')
+            ->with('user:id,name,email,username,phone,status')
             ->orderBy('name')->paginate(25)->withQueryString()
             ->through(fn (Employee $e) => [
                 ...$e->only(['id', 'employee_no', 'name', 'father_name', 'cnic', 'email', 'designation', 'employment_type', 'qualification', 'address', 'is_teacher', 'status']),
                 'phone' => PhoneNumber::display($e->phone),
                 'joining_date' => $e->joining_date?->toDateString(),
                 'leaving_date' => $e->leaving_date?->toDateString(),
-                'user' => $e->user ? ['id' => $e->user->id, 'login' => $e->user->email ?? $e->user->username, 'status' => $e->user->status] : null,
+                'user' => $e->user ? ['id' => $e->user->id, 'login' => $e->user->usernameAt($this->tenant->require()->slug) ?? $e->user->email ?? PhoneNumber::display($e->user->phone), 'status' => $e->user->status] : null,
             ]);
 
         return Inertia::render('tenant/employees', [

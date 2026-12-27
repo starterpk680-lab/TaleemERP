@@ -252,7 +252,7 @@ class OneLoginTest extends TestCase
         $new(['username' => 'ayesha.t'])->assertSessionHasNoErrors();
         $this->assertSame('ayesha.t@al-noor', session('credentials')['login']);
         $new(['username' => 'bilal.t', 'phone' => '0300-7778899'])->assertSessionHasNoErrors();
-        $this->assertSame('0300-7778899', session('credentials')['login']);
+        $this->assertSame('0300-7778899 or bilal.t@al-noor', session('credentials')['login']);
 
         // The email of an account in another school: refused without saying where it is used.
         $this->person($this->iqra, ['email' => 'sana@x.test']);

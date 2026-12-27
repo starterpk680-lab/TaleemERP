@@ -192,6 +192,7 @@ To move to another host or domain, follow [MOVING_HOSTING.md](MOVING_HOSTING.md)
 
 | Question | Answer |
 |---|---|
+| Teacher asks for an email to sign in | They need none. Their username looks like one, `ahmed.khan@al-noor` (User accounts shows it), but no emails arrive there. A mobile number works too. |
 | "More than one school uses this username" | Two schools have the same username (often an admission number). Type it with the school's code: `0001@al-noor`. The code is the part after `/app/` in the school's address. A mobile number never needs a code. |
 | Parent cannot sign in | On taleemerp.net/login or in the app, they can use mobile number (any format), CNIC or username. The school resets the password from the student/guardian profile; the parent must change it at first sign-in. |
 | School says SMS is not going | School Settings → Communication: gateway configured and test SMS works? Plan SMS limit reached? Cron running (System status)? |

@@ -316,16 +316,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return (bool) (($this->preferences ?? [])[$key] ?? $default);
     }
 
-    /** What this person types to sign in, ready to pass on: a username with the school's code. */
+    /** What this person types to sign in, ready to pass on: "0300-1234567 or ahmed.khan@al-noor". */
     public function signInName(): ?string
     {
-        if ($this->phone || $this->email || ! $this->username) {
-            return $this->phone ? PhoneNumber::display($this->phone) : $this->email;
-        }
-
         $this->loadMissing('institution');
+        $names = array_filter([$this->phone ? PhoneNumber::display($this->phone) : $this->email, $this->usernameAt((string) $this->institution?->slug)]);
 
-        return LoginName::parse($this->username)->isUsername() ? "{$this->username}@{$this->institution->slug}" : $this->username;
+        return $names ? implode(' or ', $names) : null;
+    }
+
+    /** The username with the school's code, like an email. A CNIC used as username stays a number. */
+    public function usernameAt(string $slug): ?string
+    {
+        return $this->username && LoginName::parse($this->username)->isUsername() ? "{$this->username}@{$slug}" : $this->username;
     }
 
     /** The branch used last opens at the next sign-in (ResolveBranch checks it is still theirs). */

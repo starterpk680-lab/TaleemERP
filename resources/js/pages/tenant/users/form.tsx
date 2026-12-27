@@ -1,6 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Eye, EyeOff, Wand2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FormField } from '@/components/form/form-field';
 import { NativeSelect } from '@/components/form/native-select';
 import { PageHeader } from '@/components/page-header';
@@ -48,6 +48,32 @@ export default function UserForm({ user, roles, campuses: branches, employees, s
         const e = employees.find((x) => x.id === Number(id));
         form.setData({ ...form.data, employee_id: id ? Number(id) : '', name: form.data.name || e?.name || '', email: form.data.email || e?.email || '', phone: form.data.phone || e?.phone || '', user_type: e?.is_teacher ? 'teacher' : form.data.user_type });
     };
+    // New accounts: the username follows the name (a free one from the server) until someone types their own.
+    const ownUsername = useRef(editing);
+    const setUsername = form.setData;
+    const suggestUsername = async (name: string, signal?: AbortSignal) => {
+        try {
+            const res = await fetch(`${tenantUrl(slug, 'users/username')}?name=${encodeURIComponent(name)}`, { signal, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const { username } = (res.ok ? await res.json() : {}) as { username?: string };
+            // Not when a newer name came in, or someone typed their own meanwhile.
+            if (username && !(signal && (signal.aborted || ownUsername.current))) setUsername('username', username);
+        } catch {
+            /* offline or a newer name: the field stays as it is */
+        }
+    };
+    const personName = form.data.name.trim();
+    useEffect(() => {
+        if (ownUsername.current || personName.length < 2) return;
+        const abort = new AbortController();
+        const wait = setTimeout(() => {
+            if (!ownUsername.current) void suggestUsername(personName, abort.signal);
+        }, 400);
+        return () => {
+            clearTimeout(wait);
+            abort.abort();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [personName]);
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.transform((d) => ({ ...d, employee_id: d.employee_id || null, password: editing ? undefined : d.password || null }));
@@ -80,10 +106,21 @@ export default function UserForm({ user, roles, campuses: branches, employees, s
                 </SectionCard>
 
                 <SectionCard title="Sign-in" description="Give at least one: mobile number, email or username.">
-                    <div className="grid gap-4 items-start sm:grid-cols-3">
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
                         <FormField label="Mobile" htmlFor="u_phone" error={err.phone} hint="Easiest for most people."><Input id="u_phone" type="tel" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} placeholder="03XX XXXXXXX" /></FormField>
                         <FormField label="Email" htmlFor="u_email" error={err.email}><Input id="u_email" type="email" autoComplete="off" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></FormField>
-                        <FormField label="Username" htmlFor="u_username" error={err.username} hint={form.data.username && !form.data.phone && !form.data.email ? `Signs in as ${form.data.username}@${slug}` : undefined}><Input id="u_username" autoComplete="off" value={form.data.username} onChange={(e) => form.setData('username', e.target.value.toLowerCase())} placeholder="e.g. ayesha.k" /></FormField>
+                        <FormField
+                            label="Username"
+                            htmlFor="u_username"
+                            error={err.username}
+                            className="sm:col-span-2"
+                            hint={<>Looks like an email, but it is only for signing in. {editing && !form.data.username && personName && <button type="button" onClick={() => void suggestUsername(personName)} className="font-medium text-primary hover:underline">Make one from the name</button>}</>}
+                        >
+                            <div className="flex min-w-0 items-center rounded-lg border bg-card focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
+                                <Input id="u_username" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.data.username} onChange={(e) => { ownUsername.current = true; form.setData('username', e.target.value.toLowerCase().replace(/\s/g, '').replace(new RegExp(`@${slug}$`), '')); }} placeholder="ahmed.khan" className="min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0" />
+                                <span className="max-w-[55%] shrink-0 truncate pr-3 text-small text-muted-foreground" title={`@${slug}`}>@{slug}</span>
+                            </div>
+                        </FormField>
                     </div>
                     {!editing && (
                         <FormField label="Temporary password" htmlFor="u_pw" error={err.password} className="mt-4" hint="Leave empty to create one automatically. It is shown once after saving, and must be changed at first sign-in.">

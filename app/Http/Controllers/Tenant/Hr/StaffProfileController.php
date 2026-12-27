@@ -49,7 +49,7 @@ class StaffProfileController extends Controller
                 'bank_account_no' => $seeSalary ? $employee->bank_account_no : ($employee->bank_account_no ? '••••'.substr($employee->bank_account_no, -4) : null),
                 'date_of_birth' => $employee->date_of_birth?->toDateString(), 'joining_date' => $employee->joining_date?->toDateString(), 'leaving_date' => $employee->leaving_date?->toDateString(),
                 'photo' => $employee->photoUrl(),
-                'user' => $employee->user ? ['login' => $employee->user->email ?? $employee->user->username, 'status' => $employee->user->status] : null,
+                'user' => $employee->user ? ['login' => $employee->user->signInName(), 'status' => $employee->user->status] : null,
             ],
             'documents' => $employee->documents->map(fn (EmployeeDocument $d) => ['id' => $d->id, 'title' => $d->title, 'type' => $d->type, 'url' => $d->file ? route('files.show', ['uuid' => $d->file->uuid]) : null, 'size' => $d->file?->size, 'created_at' => $d->created_at?->toIso8601String()]),
             'documentTypes' => Employee::DOCUMENT_TYPES,
