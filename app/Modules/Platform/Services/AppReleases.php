@@ -40,10 +40,18 @@ class AppReleases
             'size' => filesize($apk) ?: (int) ($meta['size'] ?? 0),
             'sha256' => (string) ($meta['sha256'] ?? ''),
             'min_android' => (string) ($meta['min_android'] ?? ''),
-            'notes' => (string) ($meta['notes'] ?? ''),
+            'notes' => self::forPeople((string) ($meta['notes'] ?? '')),
             'released_at' => $meta['released_at'] ?? date(DATE_ATOM, (int) filemtime($apk)),
             // The version in the link gives every release a new address, so Hostinger's CDN never serves an old file.
             'url' => url("/downloads/{$def['file']}.apk").'?v='.(int) $meta['version_code'],
         ];
+    }
+
+    /** "What's new" without lines that come from GitHub: they say nothing to a parent or a school. */
+    private static function forPeople(string $notes): string
+    {
+        $lines = array_filter(preg_split('/\R/u', $notes) ?: [], fn (string $l) => ! preg_match('/^\s*Merge (pull request #|(remote-tracking )?branch )|github\.com/i', $l));
+
+        return trim(implode("\n", $lines));
     }
 }

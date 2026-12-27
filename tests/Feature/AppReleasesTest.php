@@ -42,4 +42,20 @@ class AppReleasesTest extends TestCase
         $this->getJson('/api/v1/app/latest?app=nope')->assertNotFound();
         $this->get('/download')->assertInertia(fn (Assert $p) => $p->where('apps.0.version_name', '1.0.42')->where('apps.1.version_code', null));
     }
+
+    /** Seen on the live site: the first line of GitHub's merge message as "what's new". */
+    public function test_people_never_see_github_text(): void
+    {
+        file_put_contents("{$this->dir}/taleemerp.apk", 'x');
+        foreach ([
+            'Merge pull request #60 from starterpk680-lab/wake-answer-text' => '',
+            "Merge branch 'main' into x" => '',
+            "SMS go out faster.\nMerge pull request #61 from a/b\nSee https://github.com/a/b/pull/61\nUrdu starts from the right." => "SMS go out faster.\nUrdu starts from the right.",
+            'Merge two classes into one.' => 'Merge two classes into one.',
+        ] as $notes => $shown) {
+            file_put_contents("{$this->dir}/taleemerp.json", json_encode(['version_code' => 281, 'version_name' => '1.0.281', 'notes' => $notes]));
+            $this->getJson('/api/v1/app/latest?app=main')->assertOk()->assertJsonPath('notes', $shown);
+            $this->get('/download')->assertInertia(fn (Assert $p) => $p->where('apps.0.notes', $shown));
+        }
+    }
 }
