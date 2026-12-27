@@ -22,7 +22,7 @@ export default function TenantLogin({ status }: { status?: string }) {
             <Head title={`Sign in · ${tenant?.name ?? ''}`} />
             <div className="mb-7 space-y-2">
                 <h1 className="text-h2 font-heading">Sign in</h1>
-                <p className="text-muted-foreground">Use your email, username or mobile number.</p>
+                <p className="text-muted-foreground">Use your mobile number, CNIC, username or email.</p>
             </div>
 
             {status && <div className="mb-5 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-small text-success">{status}</div>}

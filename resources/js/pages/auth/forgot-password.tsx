@@ -36,7 +36,9 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </Button>
             </form>
 
-            <Link href="/login" className="mt-6 inline-flex items-center gap-1.5 text-small font-medium text-muted-foreground hover:text-foreground">
+            <p className="mt-6 text-small text-muted-foreground">No email on your account? Ask your school's office to reset your password.</p>
+
+            <Link href="/login" className="mt-4 inline-flex items-center gap-1.5 text-small font-medium text-muted-foreground hover:text-foreground">
                 <ArrowLeft className="size-4" /> Back to sign in
             </Link>
         </>

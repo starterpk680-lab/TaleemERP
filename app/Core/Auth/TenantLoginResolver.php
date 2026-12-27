@@ -2,76 +2,70 @@
 
 namespace App\Core\Auth;
 
-use App\Core\Phone\PhoneNumber;
 use App\Models\Institution;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Finds the account a person means when signing in to a school, by email,
- * username, mobile number (03… / +92… / 92…) or CNIC/B-Form (13 digits).
- * Shared by the website sign-in and the mobile app API so both accept the
- * exact same input.
+ * Finds the account a person means when signing in, by email, username, mobile number
+ * (03… / +92… / 92…) or CNIC/B-Form (13 digits). Shared by the website sign-in and the
+ * mobile app API so both accept the exact same input.
  */
 class TenantLoginResolver
 {
+    /** The account in one school. A login with another school's code ("0001@iqra") finds nobody here. */
     public function find(Institution $institution, string $login): ?User
     {
-        $login = trim($login);
-        $query = User::query()->where('institution_id', $institution->id);
-        $phone = PhoneNumber::normalize($login);
-        $digits = preg_replace('/\D/', '', $login) ?? '';
-        $idCard = $phone === null && strlen($digits) === 13 && preg_match('/^[\d\s-]+$/', $login) ? $digits : null;
+        $name = LoginName::parse($login);
+        if ($name->schoolCode !== null && $name->schoolCode !== $institution->slug) {
+            return null;
+        }
 
-        return $query->where(function ($q) use ($login, $phone, $idCard, $institution) {
-            $q->where('email', strtolower($login))->orWhere('username', $login);
-            if ($phone !== null) {
-                $q->orWhere('phone', $phone);
-            }
-            if ($idCard !== null) {
-                $q->orWhere('username', $idCard)
-                    ->orWhereIn('id', DB::table('guardians')->where('institution_id', $institution->id)->where('cnic', $idCard)->whereNotNull('user_id')->select('user_id'))
-                    ->orWhereIn('id', DB::table('employees')->where('institution_id', $institution->id)->where('cnic', $idCard)->whereNotNull('user_id')->select('user_id'))
-                    ->orWhereIn('id', DB::table('students')->where('institution_id', $institution->id)->where('b_form_no', $idCard)->whereNotNull('user_id')->whereNull('deleted_at')->select('user_id'));
-            }
-        })->orderByRaw("user_type = 'parent' desc")->first();
+        return User::query()->where('institution_id', $institution->id)
+            ->where(fn (Builder $q) => $this->matching($q, $name, $institution->id))
+            ->orderByRaw("user_type = 'parent' desc")->first();
     }
 
     /**
-     * Sign-in without choosing a school (the app): the accounts this login can mean in
-     * every active school, at most one per school (a parent account first) and at most
-     * $max schools. Platform (super admin) accounts are never included.
+     * Sign-in without choosing a school: the accounts this login can mean in every school with
+     * one of these statuses, at most one per school (a parent account first) and at most $max
+     * schools. Platform (super admin) accounts are never included.
      *
+     * @param  list<string>  $statuses
      * @return list<User>
      */
-    public function findEverywhere(string $login, int $max = 10): array
+    public function findEverywhere(string $login, array $statuses = [Institution::STATUS_ACTIVE], int $max = 10): array
     {
-        $login = trim($login);
-        if ($login === '') {
+        $name = LoginName::parse($login);
+        if ($name->value === '') {
             return [];
         }
-        $phone = PhoneNumber::normalize($login);
-        $digits = preg_replace('/\D/', '', $login) ?? '';
-        $idCard = $phone === null && strlen($digits) === 13 && preg_match('/^[\d\s-]+$/', $login) ? $digits : null;
 
-        $users = User::query()
+        $users = User::query()->with('institution')
             ->whereNotNull('institution_id')
-            ->whereIn('institution_id', Institution::query()->where('status', Institution::STATUS_ACTIVE)->select('id'))
-            ->where(function ($q) use ($login, $phone, $idCard) {
-                $q->where('email', strtolower($login))->orWhere('username', $login);
-                if ($phone !== null) {
-                    $q->orWhere('phone', $phone);
-                }
-                if ($idCard !== null) {
-                    $q->orWhere('username', $idCard)
-                        ->orWhereIn('id', DB::table('guardians')->where('cnic', $idCard)->whereNotNull('user_id')->select('user_id'))
-                        ->orWhereIn('id', DB::table('employees')->where('cnic', $idCard)->whereNotNull('user_id')->select('user_id'))
-                        ->orWhereIn('id', DB::table('students')->where('b_form_no', $idCard)->whereNotNull('user_id')->whereNull('deleted_at')->select('user_id'));
-                }
-            })
+            ->whereIn('institution_id', Institution::query()->whereIn('status', $statuses)->when($name->schoolCode, fn ($q, $code) => $q->where('slug', $code))->select('id'))
+            ->where(fn (Builder $q) => $this->matching($q, $name))
             ->orderByRaw("user_type = 'parent' desc")->orderBy('id')
             ->limit($max * 3)->get();
 
         return $users->unique('institution_id')->take($max)->values()->all();
+    }
+
+    private function matching(Builder $q, LoginName $name, ?int $institutionId = null): void
+    {
+        $q->where('email', strtolower($name->value))->orWhere('username', $name->value);
+        if ($phone = $name->phone()) {
+            $q->orWhere('phone', $phone);
+        }
+        if ($idCard = $name->idCard()) {
+            $people = fn (string $table, string $column) => DB::table($table)
+                ->when($institutionId, fn ($w, $id) => $w->where('institution_id', $id))
+                ->where($column, $idCard)->whereNotNull('user_id')->select('user_id');
+            $q->orWhere('username', $idCard)
+                ->orWhereIn('id', $people('guardians', 'cnic'))
+                ->orWhereIn('id', $people('employees', 'cnic'))
+                ->orWhereIn('id', $people('students', 'b_form_no')->whereNull('deleted_at'));
+        }
     }
 }

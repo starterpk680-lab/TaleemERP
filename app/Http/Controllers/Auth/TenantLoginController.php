@@ -36,7 +36,7 @@ class TenantLoginController extends Controller
 
         $user = $request->authenticateWith(
             fn (string $login) => app(TenantLoginResolver::class)->find($institution, $login),
-            'tenant:'.$institution->id,
+            $institution->slug,
         );
 
         $request->session()->regenerate();
