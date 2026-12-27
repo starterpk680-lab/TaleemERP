@@ -1,5 +1,10 @@
 # Changelog
 
+## Download page: no GitHub text (27 Dec 2026)
+
+- "Merge pull request #60 from …" is no longer shown as "what's new" on the Download page and in the apps' update card. Only words written for people are shown; without any, the app says "A newer version of the app is ready."
+- The two apps can have different versions from now on: taleem-mob publishes only the app that changed.
+
 ## SMS phone: the app says which SMS it still has (26 Dec 2026)
 
 - **`held` in `/gateway/jobs`:** the ids of the SMS the phone still has (waiting from a wake-up, being sent, or not reported yet). Every other SMS that is "sending" on this phone goes back into the queue at once, and the phone gets it in the same answer. An SMS inside a wake-up that could not be opened now goes out within seconds, not after 2 minutes.
