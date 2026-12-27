@@ -59,7 +59,7 @@ export default function Users({ items, filters, roles, usage, can, defaultPasswo
                     rowKey={(r) => r.id}
                     emptyTitle="No users found"
                     columns={[
-                        { key: 'name', header: 'Name', cell: (r) => <span><span className="font-medium">{r.name}</span>{r.id === auth.user?.id && <span className="ml-1.5 text-[11px] text-muted-foreground">(you)</span>}<span className="block text-small text-muted-foreground">{r.email ?? r.username ?? r.phone ?? '—'}</span></span> },
+                        { key: 'name', header: 'Name', cell: (r) => <span><span className="font-medium">{r.name}</span>{r.id === auth.user?.id && <span className="ml-1.5 text-[11px] text-muted-foreground">(you)</span>}<span className="block text-small text-muted-foreground">{[r.username, r.phone ?? r.email].filter(Boolean).join(' · ') || '—'}</span></span> },
                         { key: 'roles', header: 'Role', cell: (r) => <span className="text-small">{r.roles.join(', ') || <span className="text-warning">No role</span>}</span> },
                         { key: 'branches', header: 'Branches', cell: (r) => <span className="text-small text-muted-foreground">{r.branches.join(', ')}</span> },
                         { key: 'last', header: 'Last sign-in', cell: (r) => <span className="text-small">{r.last_login_at ? timeAgo(r.last_login_at) : r.must_change_password ? 'Not yet' : 'Never'}</span> },

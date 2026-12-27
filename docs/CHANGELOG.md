@@ -1,5 +1,13 @@
 # Changelog
 
+## Teachers' usernames look like an email (28 Dec 2026)
+
+- **Made from the name:** New user fills in `ahmed.khan` while the name is typed or the staff record is chosen; if the school already has it, `ahmed.khan2`. It can be changed before saving. For an account without a username, Edit has "Make one from the name".
+- **Shown with the school's code** everywhere: `ahmed.khan@al-noor`, in the form, the users list, the staff pages and the new-login card (next to the mobile number: "0300-1234567 or ahmed.khan@al-noor"). It is only for signing in; no emails can be sent to it.
+- The whole login can be typed in the form and in the users search. Another school's code is refused.
+- The staff list also shows a login that has only a mobile number (it was empty).
+- Existing accounts are not changed. No migration.
+
 ## One sign-in page for everybody (27 Dec 2026)
 
 Step 1 of `docs/LOGIN_AND_BRANCHES_BRIEF.md`. Website only; the installed app gets the same rules from the server.

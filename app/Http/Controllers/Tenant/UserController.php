@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Core\Audit\AuditLogger;
 use App\Core\Auth\AccountLock;
 use App\Core\Auth\DefaultPassword;
+use App\Core\Auth\StaffUsername;
 use App\Core\Phone\PhoneNumber;
 use App\Core\Subscription\PlanLimits;
 use App\Core\Tenancy\TenantContext;
@@ -15,6 +16,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Modules\Users\PermissionMatrix;
 use App\Rules\PakistaniMobile;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,11 +38,13 @@ class UserController extends Controller
         $status = (string) $request->query('status', 'all');
         $role = $request->query('role');
         $actor = $request->user();
+        $slug = $this->tenant->require()->slug;
+        $username = Str::endsWith(Str::lower($search), '@'.$slug) ? Str::beforeLast($search, '@') : $search;
 
         $items = User::query()->inCurrentTenant()->whereNotIn('user_type', [User::TYPE_STUDENT, User::TYPE_PARENT])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($role, fn ($q) => $q->whereHas('roles', fn ($r) => $r->whereKey($role)))
-            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('username', 'like', "%{$search}%")->orWhere('phone', 'like', '%'.(PhoneNumber::normalize($search) ?? $search).'%')))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('username', 'like', "%{$username}%")->orWhere('phone', 'like', '%'.(PhoneNumber::normalize($search) ?? $search).'%')))
             ->with(['roles:id,name', 'branches:id,name'])
             ->orderByDesc('is_owner')->orderBy('name')->paginate(25)->withQueryString()
             ->through(fn (User $u) => $this->row($u));
@@ -56,6 +60,14 @@ class UserController extends Controller
             'defaultPassword' => $actor->hasPermission('users.edit') || $actor->hasPermission('users.reset_password')
                 ? ['value' => app(DefaultPassword::class)->get($this->tenant->require())] : null,
         ]);
+    }
+
+    /** A free username made from the name (the form asks while the name is typed). */
+    public function suggestUsername(Request $request, StaffUsername $usernames): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:150']]);
+
+        return response()->json(['username' => $usernames->suggest($this->tenant->require(), $data['name'])]);
     }
 
     public function create(Request $request): Response
@@ -281,7 +293,9 @@ class UserController extends Controller
     private function validated(Request $request, ?User $user = null): array
     {
         $tenantId = $this->tenant->require()->id;
-        $request->merge(['username' => $request->filled('username') ? strtolower(trim((string) $request->input('username'))) : null, 'email' => $request->filled('email') ? strtolower(trim((string) $request->input('email'))) : null]);
+        // The whole login may be typed: ahmed.khan@al-noor.
+        $username = Str::chopEnd(strtolower(trim((string) $request->input('username'))), '@'.$this->tenant->require()->slug);
+        $request->merge(['username' => $username !== '' ? $username : null, 'email' => $request->filled('email') ? strtolower(trim((string) $request->input('email'))) : null]);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -342,7 +356,8 @@ class UserController extends Controller
     private function row(User $u): array
     {
         return [
-            ...$u->only(['id', 'name', 'email', 'username', 'user_type', 'status', 'is_owner', 'must_change_password']),
+            ...$u->only(['id', 'name', 'email', 'user_type', 'status', 'is_owner', 'must_change_password']),
+            'username' => $u->usernameAt($this->tenant->require()->slug),
             'phone' => PhoneNumber::display($u->phone),
             'roles' => $u->is_owner ? ['Owner / Admin'] : $u->roles->pluck('name'),
             'branches' => $u->is_owner ? ['All branches'] : $u->branches->pluck('name'),

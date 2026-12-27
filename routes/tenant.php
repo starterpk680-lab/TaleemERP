@@ -176,6 +176,7 @@ Route::middleware('tenant')->group(function () {
         Route::delete('/staff/{employee}/documents/{document}', [StaffProfileController::class, 'destroyDocument'])->middleware('permission:employees.edit')->whereNumber(['employee', 'document'])->name('staff.documents.destroy');
 
         Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view')->name('users.index');
+        Route::get('/users/username', [UserController::class, 'suggestUsername'])->middleware(['permission:users.create|users.edit', 'throttle:120,1'])->name('users.username');
         Route::get('/users/create', [UserController::class, 'create'])->middleware('permission:users.create')->name('users.create');
         Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create')->name('users.store');
         Route::get('/users/{user}/edit', [UserController::class, 'edit'])->middleware('permission:users.edit')->whereNumber('user')->name('users.edit');
