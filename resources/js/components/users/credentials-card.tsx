@@ -21,7 +21,7 @@ export function CredentialsCard() {
             </dl>
             <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={copy}><Copy /> Copy</Button>
-                <Button size="sm" variant="outline" asChild><a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle /> Share on WhatsApp</a></Button>
+                <Button size="sm" variant="outline" asChild><a href={`https://wa.me/${(c.phone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle /> {c.phone ? 'Send to their WhatsApp' : 'Share on WhatsApp'}</a></Button>
             </div>
         </div>
     );

@@ -85,6 +85,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'preferences' => 'array',
             'failed_login_log' => 'array',
             'locked_at' => 'datetime',
+            'password_requested_at' => 'datetime',
         ];
     }
 

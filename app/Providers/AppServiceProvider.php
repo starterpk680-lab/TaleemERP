@@ -111,8 +111,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('mobile', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ? 'u'.$request->user()->id : $request->ip()));
 
         RateLimiter::for('password-email', fn (Request $request) => [
-            Limit::perMinute(3)->by($request->ip()),
-            Limit::perHour(10)->by(strtolower((string) $request->input('email'))),
+            Limit::perMinute(5)->by($request->ip()),
+            Limit::perHour(10)->by(strtolower(trim((string) ($request->input('login') ?? $request->input('email'))))),
         ]);
     }
 

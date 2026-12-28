@@ -60,6 +60,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/schools', [SchoolController::class, 'search'])->middleware('throttle:30,1')->name('schools.search');
     Route::get('/schools/{slug}', [SchoolController::class, 'show'])->where('slug', '[a-z0-9][a-z0-9-]{1,58}[a-z0-9]')->middleware('throttle:30,1')->name('schools.show');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('auth.login');
+    Route::post('/auth/forgot', [AuthController::class, 'forgot'])->middleware('throttle:password-email')->name('auth.forgot');
 
     // Signed in
     Route::middleware(['auth:sanctum', 'api.tenant', 'throttle:mobile', 'api.remember'])->group(function () {

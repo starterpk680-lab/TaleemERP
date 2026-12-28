@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export default function ForgotPassword({ status }: { status?: string }) {
-    const form = useForm({ email: '' });
+    const form = useForm({ login: '' });
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -18,7 +18,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
             <Head title="Forgot password" />
             <div className="mb-7 space-y-2">
                 <h1 className="text-h2 font-heading">Reset your password</h1>
-                <p className="text-muted-foreground">Enter your account email and we'll send you a secure reset link.</p>
+                <p className="text-muted-foreground">Type the login you use. If your account has an email, we send a link there. If not, your school gets your request and gives you a new password.</p>
             </div>
 
             {status && (
@@ -28,17 +28,21 @@ export default function ForgotPassword({ status }: { status?: string }) {
             )}
 
             <form onSubmit={submit} className="grid gap-5" noValidate>
-                <FormField label="Email address" htmlFor="email" error={form.errors.email} required>
-                    <Input id="email" type="email" autoComplete="email" autoFocus value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} aria-invalid={!!form.errors.email} />
+                <FormField
+                    label="Mobile, CNIC, email or username"
+                    htmlFor="login"
+                    error={form.errors.login}
+                    required
+                    hint={<span dir="rtl" lang="ur" className="mb-1.5 block font-urdu text-sm">موبائل نمبر، شناختی کارڈ نمبر، ای میل یا یوزر نیم لکھیں</span>}
+                >
+                    <Input id="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="0300-1234567" value={form.data.login} onChange={(e) => form.setData('login', e.target.value)} aria-invalid={!!form.errors.login} />
                 </FormField>
                 <Button type="submit" size="lg" loading={form.processing}>
-                    Email me a reset link
+                    Ask for a new password
                 </Button>
             </form>
 
-            <p className="mt-6 text-small text-muted-foreground">No email on your account? Ask your school's office to reset your password.</p>
-
-            <Link href="/login" className="mt-4 inline-flex items-center gap-1.5 text-small font-medium text-muted-foreground hover:text-foreground">
+            <Link href="/login" className="mt-6 inline-flex items-center gap-1.5 text-small font-medium text-muted-foreground hover:text-foreground">
                 <ArrowLeft className="size-4" /> Back to sign in
             </Link>
         </>

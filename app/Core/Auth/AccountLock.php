@@ -111,6 +111,7 @@ class AccountLock
     /** Right password: the count starts again. */
     public static function succeeded(User $user): void
     {
+        PasswordRequests::close($user); // remembered it
         if ($user->failed_logins > 0 || $user->failed_login_log !== null) {
             DB::table('users')->where('id', $user->id)->update(['failed_logins' => 0, 'failed_login_log' => null]);
         }
@@ -119,6 +120,7 @@ class AccountLock
     /** Password reset (any way) or Super Admin "Unlock". */
     public static function unlock(User $user): void
     {
+        PasswordRequests::close($user);
         if ($user->locked_at !== null || $user->failed_logins > 0) {
             DB::table('users')->where('id', $user->id)->update(['locked_at' => null, 'failed_logins' => 0, 'failed_login_log' => null]);
             $user->forceFill(['locked_at' => null, 'failed_logins' => 0, 'failed_login_log' => null]);
@@ -226,20 +228,16 @@ class AccountLock
         if ($school === null) {
             return;
         }
-        $portal = in_array($user->user_type, [User::TYPE_STUDENT, User::TYPE_PARENT], true);
         // Roles belong to the school, so work out who may reset passwords inside it.
-        app(TenantContext::class)->runAs($school, function () use ($school, $user, $portal) {
-            $ids = User::query()->where('institution_id', $school->id)->where('status', User::STATUS_ACTIVE)->whereKeyNot($user->id)
-                ->whereIn('user_type', [User::TYPE_STAFF, User::TYPE_TEACHER])->get()
-                ->filter(fn (User $u) => $u->is_owner || array_intersect(['users.reset_password', 'users.edit'], array_keys(array_filter($u->effectivePermissions()))) !== [])
-                ->pluck('id');
+        app(TenantContext::class)->runAs($school, function () use ($school, $user) {
+            $ids = app(PasswordRequests::class)->helpers($user)->pluck('id');
             if ($ids->isNotEmpty()) {
                 app(NotificationService::class)->notify(
                     $ids,
                     'security',
                     "{$user->name}'s account is locked",
-                    'Locked after '.self::LOCK_AT.' wrong passwords. Reset the password to unlock it'.($portal ? ' (student page → Reset password).' : ' (User accounts → Reset password).'),
-                    "/app/{$school->slug}/".($portal ? 'students' : 'users'),
+                    'Locked after '.self::LOCK_AT.' wrong passwords. Tap to reset the password and unlock it.',
+                    "/app/{$school->slug}/users/password-requests",
                 );
             }
         });
