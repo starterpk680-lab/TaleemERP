@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 type Settings = {
     academic: { working_days: number[]; school_starts: string; school_ends: string; week_starts: number };
     payroll: { absent_deduction: boolean; deduct_on: 'basic' | 'gross'; day_basis: 'month_days' | 'working_days' | 'thirty'; late_as_absent: number };
-    students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean };
+    students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean; readmit_days: number };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
     grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
@@ -212,6 +212,9 @@ export default function InstitutionSettings({ profile, settings, admissionPrefix
                         <SectionCard title="Admissions" description="What the admission form requires.">
                             <form onSubmit={students.submit} className="grid gap-4" noValidate>
                                 <fieldset disabled={!canEdit} className="grid gap-4">
+                                    <FormField label="Same admission number if a student comes back within" htmlFor="st_back" error={err(students.form, 'readmit_days')} hint="Days after leaving. Later than this, Re-admit suggests a new admission number." className="sm:max-w-md">
+                                        <Input id="st_back" type="number" min={0} max={365} className="max-w-28" value={students.form.data.readmit_days} onChange={(e) => students.form.setData('readmit_days', Number(e.target.value))} />
+                                    </FormField>
                                     <Toggle label="B-Form number is required" hint="Turn on if every student must give a B-Form / Form-B number at admission." checked={students.form.data.require_b_form} onChange={(v) => students.form.setData('require_b_form', v)} />
                                     <Toggle label="Photo is required" hint="The admission form will not save without a photo." checked={students.form.data.require_photo} onChange={(v) => students.form.setData('require_photo', v)} />
                                 </fieldset>

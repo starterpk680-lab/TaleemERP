@@ -1,5 +1,24 @@
 # Changelog
 
+## A student who left comes back (28 Dec 2026)
+
+**What was wrong:** "Make active again" on a student who had left made him active, but not his place in the class. He was on no attendance, fee or exam list, "Change class" did not help, and in a new session he could not get a class at all.
+
+- **Re-admit** on the student's page: class, section, date and reason; this session or a new one. Always the same record, so results, fees and login stay.
+- **Back within 30 days** (Settings → Students, 0 to 365): same admission number, and in the same section the same roll number. Nobody else gets that roll number while he is away.
+- **Later than that, or after passing out:** a new admission number, date and roll number. The old number stays in the history, finds him in the search, and is never given to anyone else. The school can choose the other way.
+- **Alert:** New admission (website and app) says when the same B-Form, or the same name and father's name, left earlier, with the date and the old unpaid fee, and opens the record. "Another child" is still possible for the same name.
+- After an error, the admission form goes to the message itself. On a phone it stopped below it.
+- **Old unpaid fees** are shown in the alert, on the page and in the history. They stop nothing. Collect fee now also finds a student who left while something is unpaid. People who may not see fees see no amount.
+- "Make active again" is only for inactive students, who kept their class. A class or branch change no longer works on someone who left.
+- **Repair:** students who were already active without their place get it back (migration `2027_01_24_000001`, which also adds `students.old_admission_nos`).
+
+**Import of students**
+
+- Empty admission and roll numbers were and are filled automatically, given ones are kept. **Fixed:** mixing both could give a number that a later row brings; the import then stopped halfway.
+- All or nothing: if something fails, no student is imported.
+- A student who is already here, who left earlier, or who is twice in the file is listed as a problem instead of being brought in twice.
+
 ## Forgot password for everybody (28 Dec 2026)
 
 Step 2 of `docs/LOGIN_AND_BRANCHES_BRIEF.md`. Until now "Forgot password" worked only with an email.

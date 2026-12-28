@@ -2,8 +2,6 @@
 
 namespace App\Modules\Students;
 
-use App\Core\Subscription\PlanLimits;
-use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\Section;
 use App\Models\Branch;
@@ -17,17 +15,18 @@ use Illuminate\Validation\ValidationException;
 /** Status changes, transfers and promotion — every change keeps history. */
 class StudentLifecycle
 {
-    public function __construct(private RollNumbers $rolls, private PlanLimits $limits, private TenantContext $tenant) {}
+    public function __construct(private RollNumbers $rolls) {}
 
     public function setInactive(Student $s, string $reason, string $date, User $by): void
     {
         $this->change($s, 'inactive', 'inactive', $reason, $date, $by);
     }
 
+    /** Back from "inactive": the place in the class was kept. A student who left is re-admitted (Readmission). */
     public function reactivate(Student $s, string $reason, string $date, User $by): void
     {
-        if (! in_array($s->status, ['active', 'inactive'], true)) {
-            $this->limits->assertCanAdd($this->tenant->require(), 'students');
+        if ($s->status !== 'inactive' || ! $s->enrollments()->where('status', 'active')->exists()) {
+            throw ValidationException::withMessages(['action' => 'This student has left the class. Use “Re-admit” and choose the class.']);
         }
         $this->change($s, 'reactivated', 'active', $reason, $date, $by);
         $s->forceFill(['left_on' => null])->save();
@@ -38,7 +37,7 @@ class StudentLifecycle
         DB::transaction(function () use ($s, $reason, $date, $by) {
             $this->change($s, 'withdrawn', 'withdrawn', $reason, $date, $by);
             $s->forceFill(['left_on' => $date])->save();
-            $s->currentEnrollment()->update(['status' => 'left', 'left_on' => $date]);
+            $s->enrollments()->where('status', 'active')->update(['status' => 'left', 'left_on' => $date]); // also last session's, when not promoted yet
         });
     }
 
@@ -47,7 +46,7 @@ class StudentLifecycle
         DB::transaction(function () use ($s, $school, $reason, $date, $by) {
             $this->change($s, 'transferred_out', 'transferred', $reason, $date, $by, 'To: '.$school);
             $s->forceFill(['left_on' => $date])->save();
-            $s->currentEnrollment()->update(['status' => 'left', 'left_on' => $date]);
+            $s->enrollments()->where('status', 'active')->update(['status' => 'left', 'left_on' => $date]); // also last session's, when not promoted yet
         });
     }
 
@@ -55,6 +54,7 @@ class StudentLifecycle
     public function transferBranch(Student $s, Section $to, string $reason, string $date, User $by): void
     {
         $session = AcademicSession::current() ?? throw ValidationException::withMessages(['section_id' => 'Set a current session first.']);
+        $this->assertStillHere($s);
         $to->loadMissing('schoolClass');
         $fromBranch = Branch::query()->find($s->branch_id)?->name;
 
@@ -78,6 +78,7 @@ class StudentLifecycle
     public function changeSection(Student $s, Section $to, ?int $roll, User $by): void
     {
         $session = AcademicSession::current() ?? throw ValidationException::withMessages(['section_id' => 'Set a current session first.']);
+        $this->assertStillHere($s);
         DB::transaction(function () use ($s, $to, $roll, $by, $session) {
             $enrollment = StudentEnrollment::query()->where('student_id', $s->id)->where('session_id', $session->id)->lockForUpdate()->first();
             $from = $enrollment?->label();
@@ -145,6 +146,14 @@ class StudentLifecycle
         });
 
         return $counts;
+    }
+
+    /** A class or branch change never brings someone back who left. */
+    private function assertStillHere(Student $s): void
+    {
+        if (! in_array($s->status, ['active', 'inactive'], true)) {
+            throw ValidationException::withMessages(['section_id' => 'This student has left the school. Use “Re-admit”.']);
+        }
     }
 
     private function change(Student $s, string $action, string $to, string $reason, string $date, User $by, ?string $details = null): void

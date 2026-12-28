@@ -6,6 +6,7 @@ use App\Core\Settings\InstitutionSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRules;
 use App\Models\Students\Student;
+use App\Modules\Students\AdmissionPrefix;
 use App\Rules\PakistaniMobile;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -65,7 +66,8 @@ class StudentRules
             'family_guardian_ids' => ['array', 'max:5'],
             'family_guardian_ids.*' => ['integer', TenantRules::exists('guardians')],
             // Placement and fees (admission only)
-            'admission_no' => [$creating ? 'nullable' : 'prohibited', 'string', 'max:30', Rule::unique('students', 'admission_no')->where('institution_id', $tenant->id)],
+            'admission_no' => [$creating ? 'nullable' : 'prohibited', 'bail', 'string', 'max:30', Rule::unique('students', 'admission_no')->where('institution_id', $tenant->id),
+                fn (string $a, mixed $v, \Closure $fail) => AdmissionPrefix::used((string) $v) ? $fail('This admission number was used before by another student.') : null],
             'session_id' => [$creating ? 'required' : 'prohibited', TenantRules::exists('academic_sessions')],
             'section_id' => [$creating ? 'required' : 'prohibited', 'integer'],
             'roll_no' => [$creating ? 'nullable' : 'prohibited', 'integer', 'min:1', 'max:9999'],

@@ -11,12 +11,17 @@ use App\Models\Academics\SchoolClass;
 use App\Models\Fees\FeeHead;
 use App\Models\Students\Guardian;
 use App\Models\Students\Student;
+use App\Models\User;
+use App\Modules\Students\AdmissionPrefix;
 use App\Modules\Students\AdmissionService;
+use App\Modules\Students\Readmission;
 use App\Modules\Students\RollNumbers;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -104,16 +109,41 @@ class ImportExportController extends Controller
             throw ValidationException::withMessages(['file' => "Your plan allows {$usage['limit']} students; you have {$usage['used']}. Importing ".count($report['valid']).' more would go over the limit.']);
         }
 
-        $done = 0;
-        foreach ($report['valid'] as $row) {
-            $data = collect($row)->reject(fn ($v, $k) => str_starts_with($k, '_'))->all();
-            $admissions->admit($data, $request->user());
-            $done++;
+        // All or nothing: a file is never left half imported.
+        try {
+            $done = DB::transaction(fn () => $this->admitAll($report, $admissions, $request->user()));
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['file' => 'Nothing was imported: '.$e->getMessage().' Upload the file again.']);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['file' => 'Nothing was imported, because a number in the file was used by someone else meanwhile. Upload the file again.']);
         }
         Cache::forget($this->key($token, $request));
         $this->toast("{$done} students imported.");
 
         return redirect()->route('tenant.students.index', ['institution' => $this->tenant->require()->slug]);
+    }
+
+    /** Rows without a number get the next free one, never one that another row of the file brings. */
+    private function admitAll(array $report, AdmissionService $admissions, User $by): int
+    {
+        $rows = collect($report['valid']);
+        $given = $rows->pluck('admission_no')->filter()->mapWithKeys(fn ($no) => [Str::lower($no) => true])->all();
+        $prefix = app(AdmissionPrefix::class);
+        $rolls = app(RollNumbers::class);
+        $nextRoll = [];
+
+        foreach ($rows as $row) {
+            $data = collect($row)->reject(fn ($v, $k) => str_starts_with($k, '_'))->all();
+            $data['admission_no'] ??= $prefix->nextNumber($this->tenant->require(), $given);
+            if ($data['roll_no'] === null) {
+                $section = $data['section_id'];
+                $nextRoll[$section] ??= max($rolls->next($data['session_id'], $section), 1 + (int) $rows->where('section_id', $section)->max('roll_no'));
+                $data['roll_no'] = $nextRoll[$section]++;
+            }
+            $admissions->admit($data, $by);
+        }
+
+        return $rows->count();
     }
 
     public function export(Request $request): StreamedResponse
@@ -207,9 +237,16 @@ class ImportExportController extends Controller
             FeeHead::ensureDefaults();
             $tuition = FeeHead::query()->where('code', 'TUITION')->where('is_active', true)->value('id');
         }
-        $existingAdm = Student::query()->withoutGlobalScope('branch')->withTrashed()->pluck('admission_no')->map(fn ($a) => strtolower($a))->flip();
-        $existingBform = Student::query()->withoutGlobalScope('branch')->whereNotNull('b_form_no')->pluck('b_form_no')->flip();
-        $seenAdm = $seenBform = $seenRoll = [];
+        $existingAdm = Student::query()->withoutGlobalScope('branch')->withTrashed()->get(['id', 'admission_no', 'old_admission_nos'])->flatMap(fn (Student $s) => [$s->admission_no, ...($s->old_admission_nos ?? [])])->map(fn ($a) => strtolower($a))->flip();
+        $students = Student::query()->withoutGlobalScope('branch')->get(['id', 'name', 'father_name', 'date_of_birth', 'b_form_no', 'admission_no', 'status', 'left_on']);
+        $existingBform = $students->whereNotNull('b_form_no')->keyBy('b_form_no');
+        $who = fn (?string $name, ?string $father) => mb_strtolower(trim((string) $name)).'|'.mb_strtolower(trim((string) $father));
+        $existingNames = $students->filter(fn (Student $s) => trim((string) $s->father_name) !== '')->groupBy(fn (Student $s) => $who($s->name, $s->father_name));
+        $readmission = app(Readmission::class);
+        $u = request()->user();
+        $already = fn (Student $s) => $readmission->hasLeft($s) ? $readmission->describeLeft($s, $u->is_owner || $u->hasPermission('fees.view'))
+            : "{$s->name} with this father’s name is already in the school (admission no. {$s->admission_no}). If this is another child, use New admission.";
+        $seenAdm = $seenBform = $seenRoll = $seenNames = [];
         $valid = $errors = [];
 
         foreach ($rows as $i => $r) {
@@ -245,8 +282,21 @@ class ImportExportController extends Controller
             $bform = preg_replace('/\D/', '', $r['b_form_no'] ?? '');
             if ($bform !== '' && strlen($bform) !== 13) {
                 $e[] = 'B-Form number must have 13 digits.';
+            } elseif ($bform !== '' && isset($existingBform[$bform]) && $readmission->hasLeft($existingBform[$bform])) {
+                $e[] = $already($existingBform[$bform]);
             } elseif ($bform !== '' && (isset($existingBform[$bform]) || isset($seenBform[$bform]))) {
                 $e[] = 'A student with this B-Form number already exists.';
+            } elseif ($name !== '' && trim($r['father_name'] ?? '') !== '') {
+                // The same child again: same name and father, and no different date of birth.
+                $key = $who($name, $r['father_name']);
+                $sameBirth = fn ($other) => ! $dob || ! $other || $dob === $other;
+                $match = ($existingNames[$key] ?? collect())->filter(fn (Student $s) => $sameBirth($s->date_of_birth?->toDateString()))->sortBy(fn (Student $s) => $readmission->hasLeft($s))->first();
+                $twin = collect($seenNames[$key] ?? [])->first(fn ($x) => $sameBirth($x['dob']));
+                if ($match) {
+                    $e[] = $already($match);
+                } elseif ($twin) {
+                    $e[] = "The same student as row {$twin['row']} (same name and father’s name).";
+                }
             }
 
             $adm = trim($r['admission_no'] ?? '');
@@ -295,6 +345,7 @@ class ImportExportController extends Controller
 
             $adm !== '' && $seenAdm[strtolower($adm)] = true;
             $bform !== '' && $seenBform[$bform] = true;
+            $fatherName !== '' && $seenNames[$who($name, $fatherName)][] = ['row' => $line, 'dob' => $dob];
             $roll !== '' && $seenRoll[$section->id.'-'.$roll] = true;
             $fatherPhone = $phone('father_phone');
             $sibling = ($fatherPhone && Guardian::query()->where('phone', $fatherPhone)->exists()) || ($fatherCnic && Guardian::query()->where('cnic', $fatherCnic)->exists());

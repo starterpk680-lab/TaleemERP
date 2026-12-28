@@ -28,6 +28,7 @@ class InstitutionSettings
                 'admission_prefix' => 'ADM-', // see App\Modules\Students\AdmissionPrefix
                 'require_b_form' => false,
                 'require_photo' => false,
+                'readmit_days' => 30, // back within these days: same admission number
             ],
             'receipts' => [
                 'prefix' => 'RCP-',
@@ -120,6 +121,7 @@ class InstitutionSettings
                 // admission_prefix is set once, on its own: App\Modules\Students\AdmissionPrefix
                 'require_b_form' => ['boolean'],
                 'require_photo' => ['boolean'],
+                'readmit_days' => ['integer', 'min:0', 'max:365'],
             ],
             'receipts' => [
                 'prefix' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9\-\/]+$/'],

@@ -39,7 +39,8 @@ export default function StudentImport({ columns, report, session }: Props) {
                             <details className="mt-4 text-small"><summary className="cursor-pointer text-muted-foreground">Columns</summary><ul className="mt-2 grid gap-1 sm:grid-cols-2">{Object.values(columns).map((c) => <li key={c}>{c}</li>)}</ul></details>
                             <ul className="mt-4 list-disc space-y-1 pl-5 text-small text-muted-foreground">
                                 <li>Brothers and sisters: give the same father mobile or CNIC — they are linked to one family automatically.</li>
-                                <li>Leave admission no. and roll no. empty to number automatically.</li>
+                                <li>Leave admission no. and roll no. empty: every student gets the next free one. Numbers you give are kept, and you can mix both.</li>
+                                <li>A student who is already here, or who left earlier, is shown as a problem and not brought in twice.</li>
                                 <li>Monthly tuition fee becomes the student’s own fee. Other fees can be set on each profile.</li>
                                 <li>Up to 2,000 students per file.</li>
                             </ul>

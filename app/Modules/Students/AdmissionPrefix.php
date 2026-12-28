@@ -104,8 +104,12 @@ class AdmissionPrefix
         $school->refresh();
     }
 
-    /** The next admission number. Call inside a transaction. */
-    public function nextNumber(Institution $school): string
+    /**
+     * The next admission number. Call inside a transaction.
+     *
+     * @param  array<string, mixed>  $avoid  numbers in small letters (as keys) that are about to be used
+     */
+    public function nextNumber(Institution $school, array $avoid = []): string
     {
         if ($school->admission_code === null && ! $this->hasNumbers($school)) {
             $this->takeSuggestion($school);
@@ -115,9 +119,15 @@ class AdmissionPrefix
 
         do {
             $number = $this->numbers->next('admission', $school->id, $prefix);
-        } while (Student::query()->withoutGlobalScope('branch')->withTrashed()->where('admission_no', $number)->exists()); // skip numbers typed in by hand
+        } while (isset($avoid[Str::lower($number)]) || self::used($number)); // skip numbers typed in by hand
 
         return $number;
+    }
+
+    /** Given to someone in this school, now or before a re-admission. */
+    public static function used(string $number): bool
+    {
+        return Student::query()->withoutGlobalScope('branch')->withTrashed()->where(fn ($q) => $q->orWhereAdmissionNo($number))->exists();
     }
 
     private function takeSuggestion(Institution $school): void
