@@ -1,5 +1,12 @@
 # Changelog
 
+## Eight more pages for the app (28 Dec 2026)
+
+- New for the app under `/api/v1/admin`: subjects, timetable, fee invoices, generate fees, bulk SMS and password requests. The website's own controllers answer, so rules, checks and messages are the same. (Homework and diary were there already, for teachers.)
+- Saves are done once, however often a bad connection sends them. Not so for a new password: its answer is kept nowhere, so there is no `Idempotency-Key` on that route, and it is sent with `no-store`.
+- Homework reminders go to the app's new channel `reminder_alerts`, which shows a banner. An older app shows them in its default channel.
+- The website works as before. No migration.
+
 ## Boxes open fully inside the app (28 Dec 2026)
 
 - On website pages inside the Android app, "Edit subject" and every other box opened as a thin strip. There the screen-height units (`vh`, `dvh`) are 0, and the boxes were limited with them. The shared dialog now uses a share of the window (`92%`), and no page sets its own height.

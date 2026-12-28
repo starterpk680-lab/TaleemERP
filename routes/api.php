@@ -14,11 +14,14 @@ use App\Http\Controllers\Api\V1\WebLinkController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\Public\DownloadController;
 use App\Http\Controllers\Tenant\Academics\ClassController;
+use App\Http\Controllers\Tenant\Academics\SubjectController;
+use App\Http\Controllers\Tenant\Academics\TimetableController;
 use App\Http\Controllers\Tenant\Accounts\ExpenseController;
 use App\Http\Controllers\Tenant\Attendance\AttendanceController;
 use App\Http\Controllers\Tenant\Attendance\PeriodAttendanceController;
 use App\Http\Controllers\Tenant\Attendance\StaffAttendanceController;
 use App\Http\Controllers\Tenant\Communication\ChatController;
+use App\Http\Controllers\Tenant\Communication\MessageController;
 use App\Http\Controllers\Tenant\Communication\NoticeController;
 use App\Http\Controllers\Tenant\Exams\ExamController;
 use App\Http\Controllers\Tenant\Exams\MarksController;
@@ -30,7 +33,9 @@ use App\Http\Controllers\Tenant\Extras\HomeworkController;
 use App\Http\Controllers\Tenant\Extras\InventoryController;
 use App\Http\Controllers\Tenant\Extras\LibraryController;
 use App\Http\Controllers\Tenant\Fees\CollectionController;
+use App\Http\Controllers\Tenant\Fees\InvoiceController;
 use App\Http\Controllers\Tenant\Hr\LeaveController;
+use App\Http\Controllers\Tenant\PasswordRequestController;
 use App\Http\Controllers\Tenant\Reports\ReportController;
 use App\Http\Controllers\Tenant\Students\StudentController;
 use Illuminate\Support\Facades\Route;
@@ -203,6 +208,33 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
             // Owner / admin: classes, exams and reports (same pages as the website, answered as JSON).
             Route::get('/admin/classes', [ClassController::class, 'index'])->middleware('permission:classes.view')->name('admin.classes');
+            // Pages of the website's own menu, now screens of the app: the same controllers, answered as JSON.
+            Route::prefix('admin')->name('admin.')->group(function () {
+                Route::get('/subjects', [SubjectController::class, 'index'])->middleware('permission:subjects.view')->name('subjects');
+                Route::post('/subjects', [SubjectController::class, 'store'])->middleware(['permission:subjects.create', 'api.idempotent'])->name('subjects.store');
+                Route::put('/subjects/{subject}', [SubjectController::class, 'update'])->middleware('permission:subjects.edit')->whereNumber('subject')->name('subjects.update');
+                Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy'])->middleware('permission:subjects.delete')->whereNumber('subject')->name('subjects.destroy');
+                Route::get('/timetable', [TimetableController::class, 'show'])->middleware('permission:timetable.view')->name('timetable');
+
+                Route::middleware('module:fees')->prefix('fees')->name('fees.')->group(function () {
+                    Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:fees.view')->name('invoices');
+                    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->middleware('permission:fees.view')->whereNumber('invoice')->name('invoices.show');
+                    Route::get('/generate', [InvoiceController::class, 'create'])->middleware('permission:fees.generate')->name('generate');
+                    Route::post('/generate', [InvoiceController::class, 'store'])->middleware(['permission:fees.generate', 'api.idempotent', 'throttle:20,1'])->name('generate.store');
+                    Route::get('/generate/runs/{run}', [InvoiceController::class, 'run'])->middleware('permission:fees.generate')->whereNumber('run')->name('generate.run');
+                });
+                Route::middleware(['module:communication', 'permission:messages.bulk'])->prefix('messages')->name('messages.')->group(function () {
+                    Route::get('/compose', [MessageController::class, 'compose'])->name('compose');
+                    Route::post('/preview', [MessageController::class, 'preview'])->middleware('throttle:60,1')->name('preview');
+                    Route::post('/send', [MessageController::class, 'send'])->middleware(['api.idempotent', 'throttle:10,1'])->name('send');
+                });
+                // No Idempotency-Key here: its answer, with the new password in it, would be kept for two days.
+                Route::middleware('permission:users.edit|users.reset_password')->prefix('password-requests')->name('password-requests.')->group(function () {
+                    Route::get('/', [PasswordRequestController::class, 'index'])->name('index');
+                    Route::post('/{user}', [PasswordRequestController::class, 'reset'])->middleware('throttle:60,1')->whereNumber('user')->name('reset');
+                    Route::delete('/{user}', [PasswordRequestController::class, 'dismiss'])->whereNumber('user')->name('dismiss');
+                });
+            });
             Route::middleware('module:exams')->group(function () {
                 $any = 'permission:exams.view|marks.enter|marks.enter_all|results.calculate|report_cards.print';
                 Route::get('/admin/exams', [ExamController::class, 'index'])->middleware($any)->name('admin.exams');

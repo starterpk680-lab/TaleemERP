@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,12 +25,12 @@ class MessageController extends Controller
 {
     public function __construct(private MessagingService $messaging, private AudienceResolver $audience) {}
 
-    public function compose(Request $request): Response
+    public function compose(Request $request): Response|JsonResponse
     {
         MessageTemplate::ensureDefaults();
         $sms = $this->messaging->activeSms();
 
-        return Inertia::render('tenant/communication/compose', [
+        return $this->respondPage($request, 'tenant/communication/compose', [
             'classes' => SchoolClass::query()->ordered()->where('status', 'active')->with('sections:id,class_id,name')->get(['id', 'name'])->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'sections' => $c->sections->map->only(['id', 'name'])]),
             'templates' => MessageTemplate::query()->orderByRaw('`key` is null')->orderBy('name')->get(['id', 'key', 'name', 'body_en', 'body_ur']),
             'placeholders' => TemplateController::PLACEHOLDERS,
@@ -58,20 +59,20 @@ class MessageController extends Controller
         ]);
     }
 
-    public function send(Request $request): RedirectResponse
+    public function send(Request $request): RedirectResponse|JsonResponse
     {
         ['audience' => $a, 'body' => $body, 'channel' => $channel, 'title' => $title] = $this->validated($request, true);
         $rows = $this->audience->resolve($a);
         if ($rows->isEmpty()) {
-            return back()->withErrors(['audience' => 'Nobody matches this audience (or no one has a mobile number).']);
+            throw ValidationException::withMessages(['audience' => 'Nobody matches this audience (or no one has a mobile number).']);
         }
         if ($rows->count() > 5000) {
-            return back()->withErrors(['audience' => 'Send to at most 5,000 people at a time. Choose fewer classes.']);
+            throw ValidationException::withMessages(['audience' => 'Send to at most 5,000 people at a time. Choose fewer classes.']);
         }
         $batch = $this->messaging->queue($title ?: mb_substr($body, 0, 60), $channel, $rows->map(fn ($r) => $r + ['body' => MessagingService::render($body, $r['vars'])])->values()->all(), $request->user(), 'bulk', collect($a)->except('numbers')->all());
-        $this->toast($channel === 'sms' ? "{$batch->total} SMS queued. ".(($slow = $this->slow()) ? $slow.'.' : 'They go out within a minute or two.') : "{$batch->total} WhatsApp messages ready. Open each one to send it from your phone or WhatsApp Web.");
+        $message = $channel === 'sms' ? "{$batch->total} SMS queued. ".(($slow = $this->slow()) ? $slow.'.' : 'They go out within a minute or two.') : "{$batch->total} WhatsApp messages ready. Open each one to send it from your phone or WhatsApp Web.";
 
-        return redirect()->route('tenant.communication.outbox.show', ['institution' => $request->user()->institution->slug, 'batch' => $batch->id]);
+        return $this->respondDone($request, $message, ['batch' => $batch->id], redirect()->route('tenant.communication.outbox.show', ['institution' => $request->user()->institution->slug, 'batch' => $batch->id]));
     }
 
     /** One message to one number (e.g. from a student profile or fee screen). */

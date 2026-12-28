@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Weekly timetable per section, with teacher-clash detection. */
@@ -28,7 +27,7 @@ class TimetableController extends Controller
 {
     public function __construct(private TenantContext $tenant, private InstitutionSettings $settings) {}
 
-    public function show(Request $request): Response
+    public function show(Request $request): Response|JsonResponse
     {
         $sessions = AcademicSession::query()->ordered()->get(['id', 'name', 'is_current']);
         $sessionId = (int) ($request->query('session') ?: $sessions->firstWhere('is_current', true)?->id ?: $sessions->first()?->id);
@@ -40,7 +39,10 @@ class TimetableController extends Controller
         $section = $sectionId ? Section::query()->whereKey($sectionId)->whereHas('schoolClass')->with('schoolClass')->first() : null;
         $grid = $sessionId ? $this->grid($sessionId, $section, $teacherId ?: null) : [];
 
-        return Inertia::render('tenant/academics/timetable', [
+        // The app shows a timetable; it is changed on the website, which needs more for that.
+        $forApp = $request->expectsJson() && ! $request->header('X-Inertia');
+
+        return $this->respondPage($request, 'tenant/academics/timetable', array_filter([
             'sessions' => $sessions,
             'sections' => $sections,
             'teachers' => Employee::query()->active()->orderByDesc('is_teacher')->orderBy('name')->get(['id', 'name', 'designation', 'is_teacher']),
@@ -49,17 +51,17 @@ class TimetableController extends Controller
             'days' => $this->days(),
             'entries' => $grid,
             // Subjects of this section's class, with their default teacher (Class subjects page)
-            'classSubjects' => $section && $sessionId
+            'classSubjects' => $section && $sessionId && ! $forApp
                 ? ClassSubject::query()->where('session_id', $sessionId)->where('class_id', $section->class_id)->with('subject:id,name,code')->get()
                     ->map(fn (ClassSubject $cs) => ['subject_id' => $cs->subject_id, 'name' => $cs->subject?->name, 'code' => $cs->subject?->code, 'teacher_id' => $cs->teacher_id, 'periods_per_week' => $cs->periods_per_week])->values()
                 : [],
             // Where every teacher is already busy, so clashes show before saving
-            'busy' => $sessionId ? TimetableEntry::query()->where('session_id', $sessionId)->whereNotNull('teacher_id')
+            'busy' => $sessionId && ! $forApp ? TimetableEntry::query()->where('session_id', $sessionId)->whereNotNull('teacher_id')
                 ->when($section, fn ($q) => $q->where('section_id', '!=', $section->id))
                 ->with('section.schoolClass:id,name')->get()
                 ->map(fn (TimetableEntry $e) => ['teacher_id' => $e->teacher_id, 'day' => $e->day_of_week, 'period_id' => $e->period_id, 'where' => $e->section?->label()])->values() : [],
             'canEdit' => $request->user()->hasPermission('timetable.edit') && $mode === 'section',
-        ]);
+        ], fn ($key) => ! $forApp || ! in_array($key, ['busy', 'classSubjects'], true), ARRAY_FILTER_USE_KEY));
     }
 
     /** Save or clear one cell. */
