@@ -143,7 +143,7 @@ export default function Plans({ plans, modules }: { plans: Plan[]; modules: Modu
             </div>
 
             <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-                <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>{editing === 'new' ? 'New plan' : `Edit ${(editing as Plan | null)?.name ?? ''}`}</DialogTitle>
                         <DialogDescription>Leave a limit empty for unlimited. Changes apply to every institution on this plan immediately.</DialogDescription>

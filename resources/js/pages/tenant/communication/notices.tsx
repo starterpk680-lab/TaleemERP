@@ -55,7 +55,7 @@ function NoticeForm({ notice, url, classes, audiences, today, smsReady, smsStart
     const err = form.errors as Record<string, string>;
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="sm:max-w-xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader><DialogTitle>{notice ? 'Edit notice' : 'New notice'}</DialogTitle><DialogDescription>People in the audience see it on their notice board and get an in-app notification on the publish date.</DialogDescription></DialogHeader>
                     <FormField label="Title" htmlFor="nt_t" error={err.title} required><Input id="nt_t" autoFocus value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} placeholder="e.g. School closed on Friday" /></FormField>

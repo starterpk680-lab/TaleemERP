@@ -166,7 +166,7 @@ function PayDialog({ runUrl, slips, methods, today, onClose }: { runUrl: string;
     const err = form.errors as Record<string, string>;
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader><DialogTitle>Pay salaries</DialogTitle><DialogDescription>Recorded as money out in the cashbook. A mistake is reversed, never edited.</DialogDescription></DialogHeader>
                 <form onSubmit={(e) => { e.preventDefault(); form.post(`${runUrl}/pay`, { preserveScroll: true, onSuccess: onClose }); }} className="grid gap-3" noValidate>
                     <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border text-small">

@@ -21,7 +21,10 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
     );
 }
 
-/** Centered modal on desktop, bottom sheet on phones. */
+/**
+ * Centered modal on desktop, bottom sheet on phones. Its height is a share (%) of the window, never dvh/vh:
+ * in the app those units can be 0, and the sheet then opens as a thin strip.
+ */
 function DialogContent({ className, children, hideClose = false, ...props }: React.ComponentProps<typeof DialogPrimitive.Content> & { hideClose?: boolean }) {
     return (
         <DialogPortal>
@@ -30,7 +33,7 @@ function DialogContent({ className, children, hideClose = false, ...props }: Rea
                 data-slot="dialog-content"
                 className={cn(
                     'fixed z-50 grid w-full gap-4 border bg-card p-5 shadow-2xl duration-200 sm:p-6',
-                    'inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
+                    'inset-x-0 bottom-0 max-h-[92%] overflow-y-auto rounded-t-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
                     'sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:fade-out-0 sm:data-[state=open]:fade-in-0',
                     className,
                 )}

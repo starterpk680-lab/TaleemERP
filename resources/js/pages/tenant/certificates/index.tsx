@@ -33,7 +33,7 @@ function TplForm({ t, url, types, placeholders, onClose }: { t: Tpl | null; url:
     const submit = (e: FormEvent) => { e.preventDefault(); if (t) form.put(`${url}/${t.id}`, { preserveScroll: true, onSuccess: onClose }); else form.post(url, { preserveScroll: true, onSuccess: onClose }); };
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="sm:max-w-2xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader><DialogTitle>{t ? 'Edit template' : 'New certificate template'}</DialogTitle><DialogDescription>Placeholders are filled from the student’s record when you issue it; you can still edit the text before issuing.</DialogDescription></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-2">

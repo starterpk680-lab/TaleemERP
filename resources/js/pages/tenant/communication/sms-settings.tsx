@@ -181,7 +181,7 @@ function ProviderForm({ p, driver, url, cloudUrl, onClose }: { p: Provider | nul
     const keep = (k: string) => (p && c[`has_${k}`] ? 'Saved — leave empty to keep' : undefined);
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="sm:max-w-2xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader><DialogTitle>{p ? `Edit ${p.name}` : driver === 'http' ? 'Add an SMS gateway' : driver === 'taleem_phone' ? 'Send SMS from the school’s phone' : 'Use an Android phone'}</DialogTitle>
                         <DialogDescription>{driver === 'taleem_phone' ? 'Any Android phone with a SIM and an SMS package. After saving, click “Connect a phone” and type the code in the TaleemERP SMS Phone app. No passwords needed.' : driver === 'http' ? 'Copy the API details from your SMS provider’s panel (most Pakistani bulk-SMS companies give a URL with your API key, sender ID, number and message).' : 'Install “SMS Gateway for Android” on a phone with a SIM, open Settings → Cloud server, switch it on, and copy the username and password shown on the Home tab.'}</DialogDescription></DialogHeader>

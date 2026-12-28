@@ -252,7 +252,7 @@ export function QuestionForm({ base, start, props, onClose, submitTo, submitLabe
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="sm:max-w-2xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader>
                         <DialogTitle>{editing ? 'Edit question' : 'Add question'}</DialogTitle>
@@ -383,7 +383,7 @@ export function ChapterDialog({ base, props, mode, onClose }: { base: string; pr
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>Chapters and topics</DialogTitle>
                     <DialogDescription>{mode === 'platform' ? 'Chapters here are shared with every school.' : 'Shared chapters come from TaleemERP. You can add your own chapters and topics too.'}</DialogDescription>

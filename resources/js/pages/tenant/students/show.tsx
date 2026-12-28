@@ -689,7 +689,7 @@ function ReadmitDialog({ open, onClose, url, base, student, info, classes }: { o
 
     return (
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{info.left ? 'Re-admit' : 'Choose a class for'} {student.name}</DialogTitle>
                     <DialogDescription>{info.left && info.left_on ? `Left on ${formatDate(info.left_on)}${info.days !== null ? ` (${info.days} ${info.days === 1 ? 'day' : 'days'} ago)` : ''}${info.last ? `, from ${info.last.label}` : ''}.` : 'He or she was not on any class list.'}</DialogDescription>

@@ -27,7 +27,7 @@ function ReviewDialog({ student, url, canCheck, onClose }: { student: Student; u
     const open = s.status === 'submitted' || s.status === 'resubmitted';
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle className="flex flex-wrap items-center gap-2">{student.name} <SubmissionChip status={s.status} /></DialogTitle>
                     <DialogDescription>Version {s.version}{s.by ? ` · sent by ${s.by}` : ''} · {when(s.submitted_at)}{s.late ? ' · after the due date' : ''}</DialogDescription>

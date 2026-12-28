@@ -218,7 +218,7 @@ function NewChat({ base, role, onClose, onOpen }: { base: string; role: ChatProp
     };
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>New message</DialogTitle>
                     <DialogDescription>{role === 'parent' ? 'Choose your child’s teacher.' : 'Find a student of your classes, then choose the parent.'}</DialogDescription>

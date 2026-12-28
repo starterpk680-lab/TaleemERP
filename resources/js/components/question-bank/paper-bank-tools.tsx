@@ -93,7 +93,7 @@ export function BankPicker({ open, onClose, base, context, onContext, bankSubjec
 
     return (
         <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl">
+            <DialogContent className="flex flex-col sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>{mode === 'replace' ? 'Choose another question' : 'Add questions from the bank'}</DialogTitle>
                     <DialogDescription>{mode === 'replace' ? 'The new question keeps this one\'s marks and place on the paper.' : 'Tick the questions to add to this section.'}</DialogDescription>

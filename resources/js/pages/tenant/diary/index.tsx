@@ -51,7 +51,7 @@ function EntryForm({ entry, url, classes, subjects, today, onClose }: { entry: E
 
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="sm:max-w-xl">
                 <form onSubmit={submit('published')} noValidate className="space-y-4">
                     <DialogHeader>
                         <DialogTitle>{entry ? 'Edit diary entry' : 'Write today’s diary'}</DialogTitle>

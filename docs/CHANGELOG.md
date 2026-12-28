@@ -1,5 +1,11 @@
 # Changelog
 
+## Boxes open fully inside the app (28 Dec 2026)
+
+- On website pages inside the Android app, "Edit subject" and every other box opened as a thin strip. There the screen-height units (`vh`, `dvh`) are 0, and the boxes were limited with them. The shared dialog now uses a share of the window (`92%`), and no page sets its own height.
+- It works in the installed app as soon as this is live. The next app version also gives its pages the right screen height.
+- `DialogHeightTest` stops this from coming back. No migration.
+
 ## Re-admit in the app: the website's part (28 Dec 2026)
 
 - `GET` and `POST /api/v1/admin/students/{id}/readmit`: what the app's box needs, and the re-admission itself, with the website's own rules. Saved once, however often a bad connection sends it.
