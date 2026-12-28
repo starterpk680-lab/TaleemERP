@@ -261,4 +261,39 @@ class MobileApiAuthTest extends TestCase
         $this->actingAs($owner, 'web')->withSession(['app_embed' => true])->get('/app/al-noor/students')->assertOk()->assertInertia(fn ($page) => $page->where('embedded', true));
         $this->actingAs($owner, 'web')->withSession(['app_embed' => false])->get('/app/al-noor/students')->assertOk()->assertInertia(fn ($page) => $page->where('embedded', false));
     }
+
+    /** The installed apps leave out every switch that is on: turning one on used to arrive as nothing and change nothing. */
+    public function test_a_reminder_switch_goes_off_and_on_again(): void
+    {
+        [, $owner] = $this->makeInstitution('Al-Noor Public School', 'al-noor');
+        $token = $this->login('al-noor', $owner->email)->json('token');
+        $put = fn (array $body) => $this->withToken($token)->putJson('/api/v1/me/preferences', $body)->assertOk()->json('preferences');
+
+        $this->assertSame(['reminders_evening' => false, 'reminders_morning' => true], $put(['reminders_evening' => false]));
+        $this->assertSame(['reminders_evening' => true, 'reminders_morning' => true], $put([]));
+        $this->assertSame(['reminders_evening' => false, 'reminders_morning' => false], $put(['reminders_evening' => false, 'reminders_morning' => false]));
+        $this->assertSame(['reminders_evening' => true, 'reminders_morning' => false], $put(['reminders_morning' => false]));
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/me')->assertJsonPath('preferences.reminders_evening', true)->assertJsonPath('preferences.reminders_morning', false);
+        $this->withToken($token)->putJson('/api/v1/me/preferences', ['reminders_evening' => 'maybe'])->assertUnprocessable();
+    }
+
+    public function test_the_list_of_phones_shows_the_version_of_today_and_the_maker_once(): void
+    {
+        config(['taleem.api_cache' => false]); // a repeat within minutes is answered from memory and notes nothing
+        [, $owner] = $this->makeInstitution('Al-Noor Public School', 'al-noor');
+        $token = $this->login('al-noor', $owner->email, extra: ['device_name' => 'TECNO TECNO CN5', 'device_model' => 'TECNO TECNO CN5', 'app_version' => '1.0.131 (131)'])->json('token');
+        $phone = fn () => $this->withToken($token)->getJson('/api/v1/devices')->assertOk()->json('data.0');
+        $me = fn (string $agent) => $this->withToken($token)->getJson('/api/v1/me', ['User-Agent' => $agent])->assertOk();
+
+        $this->assertSame(['TECNO CN5', 'TECNO CN5', '1.0.131 (131)'], [$phone()['name'], $phone()['device_model'], $phone()['app_version']]);
+        $me('TaleemERP-Android/1.0.131 (TECNO TECNO CN5; Android 16)');
+        $this->assertSame('1.0.131 (131)', $phone()['app_version']);
+        $me('TaleemERP-Android/1.0.13 (TECNO TECNO CN5; Android 16)');
+        $this->assertSame('1.0.13', $phone()['app_version']);
+        $me('TaleemERP-Android/1.0.304 (TECNO TECNO CN5; Android 16)');
+        $this->assertSame('1.0.304', $phone()['app_version']);
+        $me('Mozilla/5.0');
+        $this->assertSame('1.0.304', $phone()['app_version']);
+    }
 }

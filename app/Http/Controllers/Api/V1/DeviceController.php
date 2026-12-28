@@ -68,8 +68,8 @@ class DeviceController extends Controller
     {
         return [
             'id' => $t->getKey(),
-            'name' => $t->name,
-            'device_model' => $t->getAttribute('device_model'),
+            'name' => self::once($t->name),
+            'device_model' => self::once($t->getAttribute('device_model')),
             'os_version' => $t->getAttribute('os_version'),
             'app_version' => $t->getAttribute('app_version'),
             'last_used_at' => $t->last_used_at?->toIso8601String(),
@@ -77,5 +77,11 @@ class DeviceController extends Controller
             'current' => $currentId !== null && $t->getKey() === $currentId,
             'push' => filled($t->getAttribute('push_token')),
         ];
+    }
+
+    /** Some makers put their name in the model as well: "TECNO TECNO CN5" is a TECNO CN5. */
+    private static function once(?string $phone): ?string
+    {
+        return $phone === null ? null : preg_replace('/^(\S+) (?=\1\b)/iu', '', $phone);
     }
 }
