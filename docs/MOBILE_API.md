@@ -118,7 +118,7 @@ Attachment URLs point to `/api/v1/files/{uuid}` and need the token.
 
 | Method | Path | Does |
 |---|---|---|
-| PUT | `/me/preferences` | `{reminders_evening?, reminders_morning?}` (booleans). Returns `preferences`. |
+| PUT | `/me/preferences` | `{reminders_evening?, reminders_morning?}` (booleans). The whole set: one that is left out is **on**. Returns `preferences`. |
 
 - `/me` now has `preferences` (`reminders_evening`, `reminders_morning`; on by default) and `reminders` (the school's `evening`, `evening_time`, `morning`, `morning_time`, Pakistan time).
 - Reminders arrive as notifications with `type = reminder` (Android channel `reminders`). `child` is set when the message is about one child.

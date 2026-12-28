@@ -1,5 +1,11 @@
 # Changelog
 
+## Reminder switches in the app can be turned on again (28 Dec 2026)
+
+- In the app, "Evening" and "Morning" under Notifications could be turned off but not on: the app leaves out a switch that is on, and the server took that as "change nothing". `PUT /me/preferences` now takes the whole set, and one that is left out is on. It works in the installed app as soon as this is live.
+- The list of signed-in phones shows the app version of today (it kept the one from the day of signing in), and the maker's name once ("TECNO CN5").
+- No migration.
+
 ## Eight more pages for the app (28 Dec 2026)
 
 - New for the app under `/api/v1/admin`: subjects, timetable, fee invoices, generate fees, bulk SMS and password requests. The website's own controllers answer, so rules, checks and messages are the same. (Homework and diary were there already, for teachers.)

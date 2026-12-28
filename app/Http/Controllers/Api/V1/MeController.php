@@ -14,6 +14,7 @@ use App\Modules\Communication\ChatService;
 use App\Modules\Portal\PortalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Everything the app needs right after sign-in, in one small response:
@@ -24,11 +25,16 @@ use Illuminate\Http\Request;
  */
 class MeController extends Controller
 {
-    /** The person's own switches (e.g. homework reminders) from the app. */
+    /**
+     * The person's own switches (e.g. homework reminders) from the app. This is
+     * the whole set: a switch that is left out is on, which is what they start
+     * as. The app leaves out whatever is on, so turning one on arrives here as
+     * nothing at all.
+     */
     public function preferences(Request $request): JsonResponse
     {
         $data = $request->validate(collect(User::PREFERENCES)->mapWithKeys(fn ($k) => [$k => ['sometimes', 'boolean']])->all());
-        $request->user()->savePreferences($data);
+        $request->user()->savePreferences([...array_fill_keys(User::PREFERENCES, true), ...$data]);
 
         return response()->json(['preferences' => $request->user()->fresh()->preferenceValues()]);
     }
@@ -37,6 +43,7 @@ class MeController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->noteVersion($request);
         $school = $tenant->require();
         $isPortal = in_array($user->user_type, [User::TYPE_PARENT, User::TYPE_STUDENT], true);
 
@@ -96,5 +103,15 @@ class MeController extends Controller
         }
 
         return response()->json($payload)->setEtag(trim($etag, '"'))->header('Cache-Control', 'private, no-cache');
+    }
+
+    /** Which app the phone has now. The sign-in only knew the one from that day; updates came later. */
+    private function noteVersion(Request $request): void
+    {
+        $token = $request->user()->currentAccessToken();
+        if ($token instanceof PersonalAccessToken && preg_match('~^TaleemERP-Android/([0-9][0-9A-Za-z.\-]{0,19}) ~', (string) $request->userAgent(), $m)
+            && ! str_starts_with($token->getAttribute('app_version').' ', $m[1].' ')) {
+            $token->forceFill(['app_version' => $m[1]])->save();
+        }
     }
 }
