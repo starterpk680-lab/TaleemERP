@@ -40,7 +40,7 @@ function HwForm({ hw, url, classes, subjects, submissionTypes, today, onClose }:
     const err = form.errors as Record<string, string>;
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+            <DialogContent className="sm:max-w-xl">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader><DialogTitle>{hw ? 'Edit homework' : 'Set homework'}</DialogTitle><DialogDescription>Students and parents with a portal login are notified in the app.</DialogDescription></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-3">

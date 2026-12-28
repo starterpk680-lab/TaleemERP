@@ -96,7 +96,7 @@ export default function Employees({ items, filters, types, statuses, counts, can
             </div>
 
             <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-                <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>{editing === 'new' ? 'Add staff member' : `Edit ${(editing as Emp | null)?.name ?? ''}`}</DialogTitle>
                         <DialogDescription>Only the name is required. Staff number is created automatically if left empty.</DialogDescription>

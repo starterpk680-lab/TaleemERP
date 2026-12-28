@@ -204,7 +204,7 @@ export default function EditPage({ page, sections, types }: { page: Page; sectio
 
             {/* Add section */}
             <Dialog open={adding !== null} onOpenChange={(o) => !o && setAdding(null)}>
-                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+                <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>Add a section</DialogTitle>
                         <DialogDescription>Choose a layout. You can edit the content right after adding it.</DialogDescription>

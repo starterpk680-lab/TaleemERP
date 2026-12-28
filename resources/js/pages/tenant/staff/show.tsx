@@ -309,7 +309,7 @@ function EditDialog({ e, url, onClose, types, statuses, genders }: { e: Emp; url
     };
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="sm:max-w-2xl">
                 <DialogHeader><DialogTitle>Edit {e.name}</DialogTitle></DialogHeader>
                 <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" noValidate>
                     {f('name', 'Full name')}{f('father_name', 'Father / husband name')}

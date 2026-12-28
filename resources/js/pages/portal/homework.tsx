@@ -55,7 +55,7 @@ function SubmitDialog({ hw, onClose }: { hw: Hw; onClose: () => void }) {
 
     return (
         <Dialog open onOpenChange={(v) => !v && !form.processing && onClose()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader>
                         <DialogTitle>{hw.submission?.status === 'returned' ? 'Send corrected work' : 'Hand in homework'}</DialogTitle>

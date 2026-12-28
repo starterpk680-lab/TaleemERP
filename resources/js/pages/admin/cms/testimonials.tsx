@@ -80,7 +80,7 @@ export default function Testimonials({ items }: { items: Item[] }) {
             </div>
 
             <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-                <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+                <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>{editing === 'new' ? 'Add testimonial' : 'Edit testimonial'}</DialogTitle>
                         <DialogDescription>Use the person's real words and details.</DialogDescription>
