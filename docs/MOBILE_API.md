@@ -43,7 +43,7 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 | POST | `/admin/exams/{exam}/results/calculate` | `results.calculate` | Works out results (refused while published). |
 | POST | `/admin/exams/{exam}/publish` / `unpublish` | `results.publish` | Publish needs calculated results; parents see published results only. |
 | POST | `/auth/forgot` | — | "Forgot password". `login` (as for sign-in), `school?` (slug, when one is chosen) → `message`, always the same, to be shown as it is. 422 `errors.login` only for a wrong school code or a username that several schools use. 5 a minute per network. |
-| — | (new admission) | token | `errors.duplicate` and `errors.b_form_no` now also say when the student was here before and left; re-admission itself is on the website. |
+| — | (new admission) | token | `errors.duplicate` and `errors.b_form_no` now also say when the student was here before and left; `errors.left_student` is then the id of the record to re-admit (missing when it is in another branch). |
 | POST | `/auth/logout` | token | Signs out this phone (deletes its token). |
 | POST | `/auth/password` | token | `current_password` (not needed on first change), `password`, `password_confirmation`. Signs out the user's other phones. |
 | GET | `/me` | token | User, role label, school (modules, attendance mode), permissions, branches, subscription state, and children for parents/students. |
@@ -150,8 +150,10 @@ All under `/api/v1/admin`, staff only (403 for parents and students), same permi
 | Method | Path | Permission | Does |
 |---|---|---|---|
 | GET | `/dashboard` | any staff | `stats`, `attendance` (sections, taken, present, absent, percent, pending), `fees` (today, month, outstanding, overdueStudents), `hand_ins_waiting`, `subscription`, `can{...}` |
-| GET | `/students?q=&class_id=&section_id=&page=` | students.view | 25 per page, `next_page`, `total`, `classes` for filters. `q` matches name, admission no, father, or the student's / a parent's phone |
-| GET | `/students/{id}` | students.view | Profile, guardians (phones), emergency contact, `attendance` this month, `fees`, `open_invoices`, latest `result` |
+| GET | `/students?q=&class_id=&section_id=&page=` | students.view | 25 per page, `next_page`, `total`, `classes` for filters. `q` matches name, admission no, father, or the student's / a parent's phone, and also finds students who left (`class` says so) |
+| GET | `/students/{id}/readmit` | students.create or students.withdraw | `readmit` (null: nothing to do) with `left`, `left_on`, `days`, `limit`, `suggested` (`same`/`new`), `last` (`label`, `class_id`, `section_id`, `roll_no`, `this_session`), `owes`, `balance` (null without fees permission); `classes[].sections[]` |
+| POST | `/students/{id}/readmit` | same, Idempotency-Key | `section_id`, `number` (`same`/`new`), `roll_no?`, `date`, `reason` → `message` |
+| GET | `/students/{id}` | students.view | Profile (`class` is "Left the school", "Passed out" or "… (inactive)" when he is not here), guardians (phones), emergency contact, `attendance` this month, `fees`, `open_invoices`, latest `result` |
 | GET | `/staff?q=` | employees.view | Name, designation, phone, `today` (attendance mark if allowed) |
 | GET | `/fees` | fees.view/collect/reports | `summary`, `today` receipts, `overdue` (biggest balance first, with guardian phone) |
 | GET | `/notices` | notices.view/create/edit | Notices with `state` (live/scheduled/expired), `audiences`, `classes`, `can` |

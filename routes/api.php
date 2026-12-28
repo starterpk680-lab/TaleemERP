@@ -116,6 +116,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/students/new', [StudentController::class, 'create'])->middleware('permission:students.create')->name('students.create');
                 Route::post('/students', [StudentController::class, 'store'])->middleware(['permission:students.create', 'api.idempotent', 'throttle:30,1'])->name('students.store');
                 Route::get('/students/{student}', [AdminController::class, 'student'])->middleware('permission:students.view')->whereNumber('student')->name('students.show');
+                Route::get('/students/{student}/readmit', [StudentController::class, 'readmitOptions'])->middleware('permission:students.create|students.withdraw')->whereNumber('student')->name('students.readmit');
+                Route::post('/students/{student}/readmit', [StudentController::class, 'readmit'])->middleware(['permission:students.create|students.withdraw', 'api.idempotent', 'throttle:30,1'])->whereNumber('student')->name('students.readmit.store');
                 Route::get('/staff', [AdminController::class, 'staff'])->middleware('permission:employees.view')->name('staff');
                 Route::get('/fees', [AdminController::class, 'fees'])->middleware(['module:fees', 'permission:fees.view|fees.collect|fees.reports'])->name('fees');
                 // Fees and expenses from the app: the website's own controllers (same checks, receipt numbers, approval).

@@ -4,9 +4,11 @@ namespace App\Modules\Students;
 
 use App\Core\Settings\InstitutionSettings;
 use App\Core\Subscription\PlanLimits;
+use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\Section;
+use App\Models\Branch;
 use App\Models\Fees\FeeInvoice;
 use App\Models\Students\Student;
 use App\Models\Students\StudentEnrollment;
@@ -141,7 +143,19 @@ class Readmission
             $text .= $seesFees ? ' Old unpaid fee: Rs '.number_format($owes).'.' : ' An old fee is still unpaid.';
         }
 
+        if (! $this->isInThisBranch($s)) {
+            return $text.' That record is in the branch “'.Branch::query()->whereKey($s->branch_id)->value('name').'”: switch to it and choose “Re-admit” to keep the results and fee history.';
+        }
+
         return $text.' Open that record and choose “Re-admit” to keep the results and fee history.';
+    }
+
+    /** Only then the record can be opened from here. */
+    public function isInThisBranch(Student $s): bool
+    {
+        $open = app(BranchContext::class)->id();
+
+        return $open === null || $open === (int) $s->branch_id;
     }
 
     public function owes(Student $s): float
