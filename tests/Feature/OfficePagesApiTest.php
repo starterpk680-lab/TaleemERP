@@ -110,8 +110,8 @@ class OfficePagesApiTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->flushHeaders()->actingAs($this->owner);
         Http::fake();
-        $this->post('/app/al-noor/communication/providers', ['driver' => 'http', 'name' => 'PK SMS', 'url' => 'https://sms.example.pk/send', 'method' => 'GET', 'body_format' => 'form', 'phone_format' => 'intl', 'params' => "to={phone}\nmsg={message}"])->assertSessionHasNoErrors();
-        DB::table('message_providers')->update(['is_active' => true]);
+        $this->post('/app/al-noor/communication/providers', ['driver' => 'http', 'name' => 'PK SMS', 'cost_per_sms' => 1.5, 'url' => 'https://sms.example.pk/send', 'method' => 'GET', 'body_format' => 'form',
+            'params' => "to={to}\nmsg={message}", 'phone_format' => 'intl'])->assertSessionHasNoErrors();
         $this->as($this->owner);
         $this->postJson('/api/v1/admin/messages/send', $form, ['Idempotency-Key' => 'sms-1234567890'])->assertOk()->assertJsonStructure(['message', 'batch']);
         $this->postJson('/api/v1/admin/messages/send', $form, ['Idempotency-Key' => 'sms-1234567890'])->assertOk();
