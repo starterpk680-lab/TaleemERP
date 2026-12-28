@@ -129,9 +129,14 @@ export default function StudentForm({ student, session, classes, feeHeads, class
             date_of_birth: d.date_of_birth || null,
             ...(editing ? { session_id: undefined, section_id: undefined, roll_no: undefined, fees: undefined, admission_no: undefined, photo: undefined, add_another: undefined, add_sibling: undefined } : {}),
         }));
-        const opts = { preserveScroll: true, onError: () => document.querySelector('[aria-invalid="true"], .text-destructive')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) };
+        const opts = { preserveScroll: true, onError: showFirstProblem };
         editing ? form.put(`${base}/${student.id}`, opts) : form.post(base, opts);
     };
+
+    // The message at the top first, else the first marked field. (Not .text-destructive alone: the star of a required field has it too.)
+    function showFirstProblem() {
+        setTimeout(() => (document.querySelector('form [role="alert"]') ?? document.querySelector('[aria-invalid="true"]') ?? document.querySelector('form p.text-destructive'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    }
 
     const uploadPhoto = (file: File, preview: string) => {
         setPhoto(preview);
@@ -176,7 +181,18 @@ export default function StudentForm({ student, session, classes, feeHeads, class
                     <div className="rounded-xl border bg-card p-4"><UsageMeter label="Students on your plan" used={usage.used} limit={usage.limit} />{atLimit && <p className="mt-2 text-small text-destructive">Your plan’s student limit is reached. Withdraw students who have left, or upgrade the plan from Subscription.</p>}</div>
                 )}
 
-                {!editing && err.duplicate && (
+                {!editing && err.left_student && (
+                    <Alert variant="destructive">
+                        <AlertDescription>
+                            <span className="block">{err.duplicate ?? err.b_form_no}</span>
+                            <span className="mt-2 flex flex-wrap gap-2">
+                                <Button type="button" size="sm" asChild><Link href={`${base}/${err.left_student}?readmit=1`}>Open and re-admit</Link></Button>
+                                {err.duplicate && <Button type="button" size="sm" variant="outline" onClick={() => submit(null, lastMode.current, true)}>Another child: admit as new</Button>}
+                            </span>
+                        </AlertDescription>
+                    </Alert>
+                )}
+                {!editing && err.duplicate && !err.left_student && (
                     <Alert variant="destructive">
                         <AlertDescription>
                             <span className="block">{err.duplicate}</span>

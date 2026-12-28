@@ -37,7 +37,7 @@ class Student extends Model
 
     protected function casts(): array
     {
-        return ['date_of_birth' => 'date', 'admission_date' => 'date', 'left_on' => 'date'];
+        return ['date_of_birth' => 'date', 'admission_date' => 'date', 'left_on' => 'date', 'old_admission_nos' => 'array'];
     }
 
     public function guardians(): BelongsToMany
@@ -48,6 +48,12 @@ class Student extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(StudentEnrollment::class)->orderByDesc('enrolled_on')->orderByDesc('id');
+    }
+
+    /** By admission number, also one from before a re-admission. */
+    public function scopeOrWhereAdmissionNo(Builder $q, string $no): Builder
+    {
+        return $q->orWhere('admission_no', $no)->orWhereRaw('LOWER(old_admission_nos) LIKE ?', ['%"'.addcslashes(mb_strtolower($no), '%_\\').'"%']);
     }
 
     /** Enrolment in the current session. */

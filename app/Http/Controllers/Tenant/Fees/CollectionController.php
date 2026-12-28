@@ -62,13 +62,14 @@ class CollectionController extends Controller
             return response()->json(['students' => []]);
         }
         $phone = PhoneNumber::normalize($q);
-        $students = Student::query()->whereIn('status', ['active', 'inactive'])
-            ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('admission_no', $q)->orWhere('father_name', 'like', "%{$q}%")
+        // Someone who left is found while an old fee is still unpaid.
+        $students = Student::query()->where(fn ($w) => $w->whereIn('status', ['active', 'inactive'])->orWhereIn('id', FeeInvoice::query()->open()->select('student_id')))
+            ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhereAdmissionNo($q)->orWhere('father_name', 'like', "%{$q}%")
                 ->when($phone, fn ($x) => $x->orWhereHas('guardians', fn ($g) => $g->where('phone', $phone)->orWhere('alt_phone', $phone))))
             ->with('currentEnrollment.schoolClass:id,name', 'currentEnrollment.section:id,name')->orderBy('name')->limit(12)->get();
         $balances = FeeInvoice::query()->whereIn('student_id', $students->pluck('id'))->open()->get()->groupBy('student_id')->map(fn ($g) => round($g->sum(fn ($i) => $i->balance()), 2));
 
-        return response()->json(['students' => $students->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'admission_no' => $s->admission_no, 'father_name' => $s->father_name, 'class' => $s->currentEnrollment?->label(), 'balance' => $balances[$s->id] ?? 0])]);
+        return response()->json(['students' => $students->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'admission_no' => $s->admission_no, 'father_name' => $s->father_name, 'class' => in_array($s->status, ['active', 'inactive'], true) ? $s->currentEnrollment?->label() : 'Left the school', 'balance' => $balances[$s->id] ?? 0])]);
     }
 
     /** Takes a payment. The app posts here too (POST /api/v1/admin/fees/collect): same checks. */

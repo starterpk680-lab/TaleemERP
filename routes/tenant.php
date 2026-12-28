@@ -228,6 +228,7 @@ Route::middleware('tenant')->group(function () {
                 Route::put('/{student}', [StudentController::class, 'update'])->middleware('permission:students.edit')->name('update');
                 Route::delete('/{student}', [StudentController::class, 'destroy'])->middleware('permission:students.delete')->name('destroy');
                 Route::post('/{student}/photo', [StudentController::class, 'photo'])->middleware('permission:students.edit')->name('photo');
+                Route::post('/{student}/readmit', [StudentController::class, 'readmit'])->middleware('permission:students.create|students.withdraw')->name('readmit');
                 Route::post('/{student}/class', [StudentController::class, 'changeClass'])->middleware('permission:students.edit')->name('class');
                 Route::post('/{student}/status', [StudentStatusController::class, 'update'])->middleware('permission:students.withdraw|students.transfer')->name('status');
 

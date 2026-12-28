@@ -361,7 +361,7 @@ class StudentsTest extends TestCase
         $this->post($this->url("students/{$a->id}/status"), ['action' => 'withdraw', 'reason' => 'Moved city', 'date' => '2026-06-02'])->assertSessionHasNoErrors();
         $this->admit(['name' => 'Third', 'father' => ['phone' => '0333 2222222', 'cnic' => null]]);
         // Bringing the withdrawn student back would exceed the plan.
-        $this->post($this->url("students/{$a->id}/status"), ['action' => 'reactivate', 'reason' => 'Came back', 'date' => '2026-06-03'])->assertSessionHasErrors('students');
+        $this->post($this->url("students/{$a->id}/readmit"), ['section_id' => $this->s['a']->id, 'number' => 'same', 'reason' => 'Came back', 'date' => '2026-06-03'])->assertSessionHasErrors('students');
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────

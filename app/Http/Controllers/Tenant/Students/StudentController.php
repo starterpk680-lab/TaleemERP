@@ -29,6 +29,7 @@ use App\Modules\Students\AdmissionPrefix;
 use App\Modules\Students\AdmissionService;
 use App\Modules\Students\FamilyService;
 use App\Modules\Students\FeeProfileService;
+use App\Modules\Students\Readmission;
 use App\Modules\Students\RollNumbers;
 use App\Modules\Students\StudentLifecycle;
 use App\Support\LocalDate;
@@ -38,6 +39,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -133,25 +135,29 @@ class StudentController extends Controller
      */
     private function guardAgainstDuplicate(array $data, bool $confirmed): void
     {
+        $readmission = app(Readmission::class);
+        $u = request()->user();
         $label = fn (Student $s) => "{$s->name} (admission no. {$s->admission_no}, ".(Student::STATUSES[$s->status] ?? $s->status).')';
+        // Someone who left: say so and lead to the record. (The app shows only the words.)
+        $left = fn (string $field, Student $s) => ValidationException::withMessages([
+            $field => $readmission->describeLeft($s, $u->is_owner || $u->hasPermission('fees.view')),
+            ...(request()->expectsJson() && ! request()->header('X-Inertia') ? [] : ['left_student' => (string) $s->id]),
+        ]);
+
         if (! empty($data['b_form_no'])) {
             $same = Student::query()->withoutGlobalScope('branch')->where('b_form_no', $data['b_form_no'])->first();
             if ($same) {
-                throw ValidationException::withMessages(['b_form_no' => 'This B-Form number is already registered to '.$label($same).'. Open that student instead of admitting again.']);
+                throw $readmission->hasLeft($same) ? $left('b_form_no', $same)
+                    : ValidationException::withMessages(['b_form_no' => 'This B-Form number is already registered to '.$label($same).'. Open that student instead of admitting again.']);
             }
         }
         if ($confirmed) {
             return;
         }
-        $father = trim((string) data_get($data, 'father.name', ''));
-        $same = Student::query()->withoutGlobalScope('branch')
-            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $data['name']))])
-            ->when($father !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(father_name)) = ?', [mb_strtolower($father)]))
-            ->when(! empty($data['date_of_birth']), fn ($q) => $q->where(fn ($w) => $w->whereDate('date_of_birth', $data['date_of_birth'])->orWhereNull('date_of_birth')))
-            ->whereIn('status', ['active', 'inactive'])
-            ->first();
-        if ($same && $father !== '') {
-            throw ValidationException::withMessages(['duplicate' => 'A student with the same name and father’s name is already admitted: '.$label($same).'. If this really is a different child, choose “Admit anyway”.']);
+        $same = $readmission->sameChild((string) $data['name'], (string) data_get($data, 'father.name', ''), $data['date_of_birth'] ?? null);
+        if ($same) {
+            throw $readmission->hasLeft($same) ? $left('duplicate', $same)
+                : ValidationException::withMessages(['duplicate' => 'A student with the same name and father’s name is already admitted: '.$label($same).'. If this really is a different child, choose “Admit anyway”.']);
         }
     }
 
@@ -194,6 +200,7 @@ class StudentController extends Controller
             'attendance' => $this->attendanceSummary($request, $student),
             'results' => $this->resultHistory($request, $student),
             'history' => $student->history()->with('user:id,name')->get()->map(fn ($h) => ['id' => $h->id, 'action' => $h->action, 'details' => $h->details, 'reason' => $h->reason, 'effective_on' => $h->effective_on?->toDateString(), 'by' => $h->user?->name]),
+            'readmit' => app(Readmission::class)->state($student, $u->is_owner || $u->hasPermission('fees.view')),
             'classes' => $this->classOptions(),
             'transferBranches' => $this->transferTargets(),
             'can' => [
@@ -268,6 +275,22 @@ class StudentController extends Controller
         return back();
     }
 
+    /** A student who left comes back: same admission number, or as a new admission. */
+    public function readmit(Request $request, Student $student, Readmission $readmission): RedirectResponse
+    {
+        $data = $request->validate([
+            'section_id' => ['required', 'integer'],
+            'number' => ['required', Rule::in(['same', 'new'])],
+            'roll_no' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.LocalDate::today()->toDateString()],
+        ], ['section_id.required' => 'Choose the class and section.']);
+        $s = $readmission->readmit($student, $this->assertSectionInBranch((int) $data['section_id']), $data['number'], $data['roll_no'] ?? null, $data['reason'], $data['date'], $request->user());
+        $this->toast("{$s->name} is back · Admission no. {$s->admission_no}.");
+
+        return back();
+    }
+
     /** Families matching a search (sibling linking on the admission form). */
     public function familySearch(Request $request): JsonResponse
     {
@@ -301,7 +324,7 @@ class StudentController extends Controller
             ->when(($f['class'] ?? null) || ($f['section'] ?? null), fn ($q) => $q->whereHas('enrollments', fn ($e) => $e->where('session_id', $session?->id)
                 ->when($f['class'] ?? null, fn ($w, $c) => $w->where('class_id', $c))->when($f['section'] ?? null, fn ($w, $s) => $w->where('section_id', $s))))
             ->when($search !== '', fn ($q) => $q->where(function ($w) use ($search, $phone, $digits, $session) {
-                $w->where('name', 'like', "%{$search}%")->orWhere('admission_no', $search)->orWhere('father_name', 'like', "%{$search}%");
+                $w->where('name', 'like', "%{$search}%")->orWhereAdmissionNo($search)->orWhere('father_name', 'like', "%{$search}%");
                 if (strlen($digits) === 13) {
                     $w->orWhere('b_form_no', $digits);
                 }

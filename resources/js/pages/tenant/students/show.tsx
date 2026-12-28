@@ -1,7 +1,7 @@
 import { localToday } from '@/lib/dates';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { HandCoins, MessageCircle, Printer, ArrowRightLeft, CalendarCheck, Download, FileText, IdCard, KeyRound, Link2, MoreHorizontal, Pencil, Phone, Plus, Star, Trash2, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { DescriptionList } from '@/components/data/description-list';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -42,8 +42,14 @@ type Props = {
     results: { exam_id: number; exam: string; session: string | null; date: string | null; published: boolean; obtained: number; total: number; percentage: number; grade: string; result: string; position: number | null }[] | null;
     attendance: { session: string | null; totals: AttTotals; months: (AttTotals & { month: string })[]; recent: { date: string; status: string; remark: string | null }[] } | null;
     ledger: Ledger | null;
+    readmit: ReadmitInfo | null;
     classes: ClassOption[]; transferBranches: { id: number; name: string; classes: ClassOption[] }[];
     can: { edit: boolean; delete: boolean; documents: boolean; withdraw: boolean; transfer: boolean; fees: boolean; idCard: boolean; logins: boolean; resetLogins?: boolean; create: boolean };
+};
+/** He left (or has no class): what the re-admit box needs. balance is null for people who may not see fees. */
+type ReadmitInfo = {
+    left: boolean; left_on: string | null; days: number | null; limit: number; suggested: 'same' | 'new';
+    last: { label: string; class_id: number; section_id: number; roll_no: number | null; this_session: boolean } | null; owes: boolean; balance: number | null;
 };
 type Ledger = {
     balance: number;
@@ -59,13 +65,15 @@ const today = localToday;
 const ACTION_TEXT: Record<StatusAction, { title: string; button: string; help: string }> = {
     inactive: { title: 'Mark inactive', button: 'Mark inactive', help: 'For long absence or unpaid fees. The student keeps their seat, roll number and fee profile, and still counts on your plan.' },
     reactivate: { title: 'Make active again', button: 'Reactivate', help: 'The student returns to their class list.' },
-    withdraw: { title: 'Withdraw student', button: 'Withdraw', help: 'The student leaves the school. Their record, results and fee history are kept; they no longer count on your plan.' },
+    withdraw: { title: 'Withdraw student', button: 'Withdraw', help: 'The student leaves the school. Their record, results and fee history are kept; they no longer count on your plan. If they come back, use Re-admit.' },
     transfer_out: { title: 'Transfer to another school', button: 'Transfer out', help: 'Use when the student leaves for another school (e.g. for a leaving certificate). The record is kept.' },
     transfer_branch: { title: 'Move to another branch', button: 'Move student', help: 'The student, family and fees move to the chosen branch and class.' },
 };
 
 export default function StudentShow(props: Props) {
-    const { student, current, guardians, siblings, can } = props;
+    const { student, current, guardians, siblings, can, readmit } = props;
+    const mayReadmit = can.create || can.withdraw;
+    const [readmitting, setReadmitting] = useState(() => mayReadmit && readmit !== null && new URLSearchParams(window.location.search).has('readmit'));
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, 'students');
     const url = `${base}/${student.id}`;
@@ -116,7 +124,8 @@ export default function StudentShow(props: Props) {
                                 {can.edit && current && <DropdownMenuItem onSelect={() => setChangeClass(true)}><ArrowRightLeft /> Change class / section / roll</DropdownMenuItem>}
                                 {can.create && <DropdownMenuItem asChild><Link href={`${base}/create?sibling=${student.id}`}><UserPlus /> Admit a brother/sister</Link></DropdownMenuItem>}
                                 {can.withdraw && student.status === 'active' && <DropdownMenuItem onSelect={() => setStatus('inactive')}><UserMinus /> Mark inactive</DropdownMenuItem>}
-                                {can.withdraw && student.status !== 'active' && <DropdownMenuItem onSelect={() => setStatus('reactivate')}><CalendarCheck /> Make active again</DropdownMenuItem>}
+                                {mayReadmit && readmit && <DropdownMenuItem onSelect={() => setReadmitting(true)}><CalendarCheck /> Re-admit</DropdownMenuItem>}
+                                {can.withdraw && student.status === 'inactive' && !readmit && <DropdownMenuItem onSelect={() => setStatus('reactivate')}><CalendarCheck /> Make active again</DropdownMenuItem>}
                                 {can.withdraw && !left && <DropdownMenuItem onSelect={() => setStatus('withdraw')}><UserMinus /> Withdraw (left school)</DropdownMenuItem>}
                                 {can.transfer && !left && <DropdownMenuItem onSelect={() => setStatus('transfer_out')}><ArrowRightLeft /> Transfer to another school</DropdownMenuItem>}
                                 {can.transfer && !left && props.transferBranches.length > 0 && <DropdownMenuItem onSelect={() => setStatus('transfer_branch')}><ArrowRightLeft /> Move to another branch</DropdownMenuItem>}
@@ -127,6 +136,17 @@ export default function StudentShow(props: Props) {
                         </DropdownMenu>
                     </div>
                 </div>
+
+                {readmit && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
+                        <div className="min-w-0 flex-1 basis-64 text-small">
+                            <p className="font-medium">{readmit.left ? `${student.status === 'graduated' ? 'Passed out' : 'Left the school'}${readmit.left_on ? ` on ${formatDate(readmit.left_on)}` : ''}` : 'Not in any class'}</p>
+                            <p className="text-muted-foreground">{readmit.left ? 'If the student comes back, use Re-admit. Results, fee history and login stay.' : 'This student is missing from attendance, fees and exams. Choose a class.'}</p>
+                            {readmit.owes && <p className="mt-1 font-medium text-warning">{readmit.balance !== null ? `Old unpaid fee: ${formatMoney(readmit.balance)}` : 'An old fee is still unpaid.'}</p>}
+                        </div>
+                        {mayReadmit && <Button onClick={() => setReadmitting(true)}><CalendarCheck /> {readmit.left ? 'Re-admit' : 'Choose a class'}</Button>}
+                    </div>
+                )}
 
                 <Tabs defaultValue={typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'overview'} onValueChange={(v) => history.replaceState(history.state, '', `#${v}`)}>
                     <div className="-mx-1 overflow-x-auto px-1"><TabsList>
@@ -238,6 +258,7 @@ export default function StudentShow(props: Props) {
             </div>
 
             <StatusDialog url={url} action={status} onClose={() => setStatus(null)} name={student.name} branches={props.transferBranches} />
+            {readmit && <ReadmitDialog key={student.admission_no} open={readmitting} onClose={() => setReadmitting(false)} url={url} base={base} student={student} info={readmit} classes={props.classes} />}
             {current && <ChangeClassDialog open={changeClass} onClose={() => setChangeClass(false)} url={url} base={base} classes={props.classes} current={current} />}
             <DeleteDialog open={deleting} onClose={() => setDeleting(false)} url={url} student={student} />
         </>
@@ -631,6 +652,68 @@ function StatusDialog({ url, action, onClose, name, branches }: { url: string; a
                     <FormField label="Date" htmlFor="st_date" error={form.errors.date} required><Input id="st_date" type="date" max={today()} value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} /></FormField>
                     <FormField label="Reason" htmlFor="st_reason" error={form.errors.reason ?? (form.errors as Record<string, string>).action} required><Textarea id="st_reason" className="min-h-16" value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder="Kept in the student’s history" /></FormField>
                     <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" variant={action === 'reactivate' ? 'default' : 'destructive'} loading={form.processing}>{text?.button}</Button></DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ReadmitDialog({ open, onClose, url, base, student, info, classes }: { open: boolean; onClose: () => void; url: string; base: string; student: Student; info: ReadmitInfo; classes: ClassOption[] }) {
+    // The last class, when it is one of this branch's.
+    const lastClass = classes.find((c) => c.id === info.last?.class_id);
+    const lastSection = lastClass?.sections.find((s) => s.id === info.last?.section_id);
+    const form = useForm({ number: info.suggested, class_id: (lastClass?.id ?? '') as number | '', section_id: (lastSection?.id ?? '') as number | '', roll_no: '' as number | '', date: today(), reason: '' });
+    const errors = form.errors as Record<string, string | undefined>;
+    const cls = classes.find((c) => c.id === form.data.class_id);
+    const [nextRoll, setNextRoll] = useState<number | null>(null);
+    const isNew = form.data.number === 'new';
+    const keepsRoll = !isNew && !!info.last?.this_session && info.last.section_id === form.data.section_id && info.last.roll_no !== null;
+
+    useEffect(() => {
+        if (!open || !form.data.section_id) return setNextRoll(null);
+        const abort = new AbortController();
+        fetch(`${base}/next-roll?section=${form.data.section_id}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: abort.signal })
+            .then((r) => r.json()).then((j: { roll_no: number | null }) => setNextRoll(j.roll_no)).catch(() => undefined);
+        return () => abort.abort();
+    }, [open, base, form.data.section_id]);
+
+    const save = (e: FormEvent) => {
+        e.preventDefault();
+        form.transform((d) => ({ number: d.number, section_id: d.section_id || null, roll_no: d.roll_no || null, date: d.date, reason: d.reason }));
+        form.post(`${url}/readmit`, { preserveScroll: true, onSuccess: onClose });
+    };
+    const options = [
+        { value: 'same' as const, title: `Same admission number: ${student.admission_no}`, text: `Back soon (within ${info.limit} days).` },
+        { value: 'new' as const, title: 'New admission number', text: `Back after a long time. ${student.admission_no} stays in the history.` },
+    ];
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{info.left ? 'Re-admit' : 'Choose a class for'} {student.name}</DialogTitle>
+                    <DialogDescription>{info.left && info.left_on ? `Left on ${formatDate(info.left_on)}${info.days !== null ? ` (${info.days} ${info.days === 1 ? 'day' : 'days'} ago)` : ''}${info.last ? `, from ${info.last.label}` : ''}.` : 'He or she was not on any class list.'}</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={save} className="grid gap-3" noValidate>
+                    {info.owes && <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-small"><b>{info.balance !== null ? `Old unpaid fee: ${formatMoney(info.balance)}.` : 'An old fee is still unpaid.'}</b> It stays in the fee history. If they pay it, receive it under Collect fee.</p>}
+                    {info.left && (
+                        <div role="radiogroup" aria-label="Admission number" className="grid gap-2">
+                            {options.map((o) => (
+                                <label key={o.value} className={cn('flex cursor-pointer gap-3 rounded-lg border p-3 text-small', form.data.number === o.value && 'border-primary bg-primary/5')}>
+                                    <input type="radio" name="number" value={o.value} checked={form.data.number === o.value} onChange={() => form.setData('number', o.value)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+                                    <span className="min-w-0"><span className="block font-medium break-words">{o.title}</span><span className="text-muted-foreground">{o.text}</span></span>
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                    <div className="grid grid-cols-2 items-start gap-3">
+                        <FormField label="Class" htmlFor="ra_class" required><NativeSelect id="ra_class" value={form.data.class_id} onChange={(e) => { const c = classes.find((x) => x.id === Number(e.target.value)); form.setData((d) => ({ ...d, class_id: c?.id ?? '', section_id: c && c.sections.length === 1 ? c.sections[0].id : '', roll_no: '' })); }}><option value="">—</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
+                        <FormField label="Section" htmlFor="ra_section" error={errors.section_id} required><NativeSelect id="ra_section" disabled={!cls} value={form.data.section_id} onChange={(e) => form.setData((d) => ({ ...d, section_id: e.target.value ? Number(e.target.value) : '', roll_no: '' }))}><option value="">—</option>{cls?.sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></FormField>
+                        <FormField label="Roll no." htmlFor="ra_roll" error={errors.roll_no} hint={keepsRoll ? `Empty: the old one, ${info.last?.roll_no}` : nextRoll ? `Empty: the next one, ${nextRoll}` : 'Empty: automatic'}><Input id="ra_roll" type="number" min={1} value={form.data.roll_no} onChange={(e) => form.setData('roll_no', e.target.value ? Number(e.target.value) : '')} /></FormField>
+                        <FormField label="Date" htmlFor="ra_date" error={errors.date} required><Input id="ra_date" type="date" min={info.left_on ?? undefined} max={today()} value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} /></FormField>
+                    </div>
+                    <FormField label="Reason" htmlFor="ra_reason" error={errors.reason ?? errors.student ?? errors.students} required><Input id="ra_reason" value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder="e.g. Family moved back" /></FormField>
+                    <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={form.processing}>{info.left ? 'Re-admit' : 'Save class'}</Button></DialogFooter>
                 </form>
             </DialogContent>
         </Dialog>
