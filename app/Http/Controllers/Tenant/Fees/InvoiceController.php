@@ -23,7 +23,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Inertia\Inertia;
 use Inertia\Response;
 
 /** Fee invoices (vouchers): list, generate, cancel, installments, printable vouchers. */
@@ -34,7 +33,7 @@ class InvoiceController extends Controller
 
     public function __construct(private TenantContext $tenant, private InvoiceService $invoices) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|JsonResponse
     {
         $f = [
             'search' => trim((string) $request->query('search', '')), 'status' => (string) $request->query('status', 'open'),
@@ -44,7 +43,7 @@ class InvoiceController extends Controller
         $q = $this->filtered($f);
         $sums = (clone $q)->reorder()->where('status', '!=', 'cancelled')->selectRaw('count(*) n, coalesce(sum(total),0) total, coalesce(sum(paid),0) paid')->first();
 
-        return Inertia::render('tenant/fees/invoices', [
+        return $this->respondPage($request, 'tenant/fees/invoices', [
             'items' => $q->with(['student:id,name,admission_no,father_name', 'schoolClass:id,name', 'section:id,name'])->paginate(30)->withQueryString()
                 ->through(fn (FeeInvoice $i) => $this->row($i)),
             'filters' => $f,
@@ -55,13 +54,13 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function show(FeeInvoice $invoice): Response
+    public function show(Request $request, FeeInvoice $invoice): Response|JsonResponse
     {
         $invoice->load(['items', 'student.guardians', 'schoolClass:id,name', 'section:id,name']);
         $payments = FeePayment::query()->whereHas('allocations', fn ($a) => $a->where('invoice_id', $invoice->id))
             ->with(['allocations' => fn ($a) => $a->where('invoice_id', $invoice->id), 'receiver:id,name'])->orderBy('id')->get();
 
-        return Inertia::render('tenant/fees/invoice', [
+        return $this->respondPage($request, 'tenant/fees/invoice', [
             'invoice' => [
                 ...$this->row($invoice), 'issue_date' => $invoice->issue_date->toDateString(), 'subtotal' => (float) $invoice->subtotal, 'discount' => (float) $invoice->discount, 'late_fee' => (float) $invoice->late_fee,
                 'kind' => $invoice->kind, 'cancel_reason' => $invoice->cancel_reason, 'cancelled_at' => $invoice->cancelled_at?->toIso8601String(),
@@ -74,7 +73,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function create(Request $request, InstitutionSettings $settings): Response
+    public function create(Request $request, InstitutionSettings $settings): Response|JsonResponse
     {
         FeeHead::ensureDefaults();
         $session = AcademicSession::current();
@@ -83,7 +82,7 @@ class InvoiceController extends Controller
         $student = $request->integer('student') ? Student::query()->with('currentEnrollment')->find($request->integer('student')) : null;
         $run = $request->integer('run') ? FeeGenerationRun::query()->find($request->integer('run')) : null;
 
-        return Inertia::render('tenant/fees/generate', [
+        return $this->respondPage($request, 'tenant/fees/generate', [
             'session' => $session?->only(['id', 'name']),
             'classes' => $this->classOptions(),
             'heads' => FeeHead::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'frequency']),
@@ -95,7 +94,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $session = AcademicSession::current() ?? abort(422, 'No current session.');
         $data = $request->validate([
@@ -120,15 +119,23 @@ class InvoiceController extends Controller
             : FeeHead::query()->whereIn('id', collect($data['heads'])->pluck('fee_head_id'))->pluck('name')->implode(' + '));
         $data['heads'] = array_values($data['heads'] ?? []);
 
+        $forApp = $request->expectsJson() && ! $request->header('X-Inertia');
         $run = $this->invoices->createRun($data, $session, $request->user());
         if ($run->total <= self::SYNC_LIMIT) {
             $this->invoices->processRun($run);
             $run->refresh();
-            $this->toast($run->status === 'done'
+            $message = $run->status === 'done'
                 ? "{$run->created} ".str('invoice')->plural($run->created).' created'.($run->skipped ? ", {$run->skipped} skipped (already generated or nothing to charge)" : '').'.'
-                : "Generation stopped with an error after {$run->processed} students. Run it again — invoices already created are skipped.", $run->status === 'done' ? 'success' : 'error');
+                : "Generation stopped with an error after {$run->processed} students. Run it again — invoices already created are skipped.";
+            if (! $forApp) {
+                $this->toast($message, $run->status === 'done' ? 'success' : 'error');
+            }
         } else {
             GenerateFeeInvoices::dispatch($this->tenant->id(), $run->id);
+            $message = "Making invoices for {$run->total} students. This takes a minute or two.";
+        }
+        if ($forApp) {
+            return response()->json(['message' => $message, 'run' => $this->runPayload($run)]);
         }
 
         return redirect()->route('tenant.fees.generate', ['institution' => $this->tenant->require()->slug, 'run' => $run->id]);

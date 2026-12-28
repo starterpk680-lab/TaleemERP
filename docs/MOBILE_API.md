@@ -153,6 +153,16 @@ All under `/api/v1/admin`, staff only (403 for parents and students), same permi
 | GET | `/students?q=&class_id=&section_id=&page=` | students.view | 25 per page, `next_page`, `total`, `classes` for filters. `q` matches name, admission no, father, or the student's / a parent's phone, and also finds students who left (`class` says so) |
 | GET | `/students/{id}/readmit` | students.create or students.withdraw | `readmit` (null: nothing to do) with `left`, `left_on`, `days`, `limit`, `suggested` (`same`/`new`), `last` (`label`, `class_id`, `section_id`, `roll_no`, `this_session`), `owes`, `balance` (null without fees permission); `classes[].sections[]` |
 | POST | `/students/{id}/readmit` | same, Idempotency-Key | `section_id`, `number` (`same`/`new`), `roll_no?`, `date`, `reason` → `message` |
+| GET/POST | `/subjects` | subjects.view / create | `subjects[]` (`id`, `name`, `code`, `type`, `is_optional`, `classes`), `types`, `can` / `name`, `code`, `type`, `is_optional` |
+| PUT/DELETE | `/subjects/{id}` | subjects.edit / delete | 422 `subject` while it is used in a class |
+| GET | `/timetable?section=` or `?teacher=` | timetable.view | `sections[]`, `teachers[]`, `periods[]`, `days`, `entries[]` (`day`, `period_id`, `subject`, `teacher`, `room`, `section`) |
+| GET | `/fees/invoices?status=&search=&period=&class=&page=` | fees.view | `items` (page of 30), `summary`, `classes`, `periods`, `can` |
+| GET | `/fees/invoices/{id}` | fees.view | `invoice` with `items[]`, `payments[]` |
+| GET/POST | `/fees/generate` | fees.generate, Idempotency-Key | form options / `kind`, `period`, `scope` (`all`, `class`, `section`), `class_id?`, `issue_date`, `due_date` → `message`, `run`. More than 150 students: `run.status` is not `done` yet, ask `/fees/generate/runs/{id}` |
+| GET | `/messages/compose` | messages.bulk | `classes`, `templates`, `sms` (null: no SMS set up) |
+| POST | `/messages/preview`, `/messages/send` | messages.bulk; send with Idempotency-Key | `audience`, `body`, `channel` → count, parts, cost, samples / `message`, `batch` |
+| GET | `/password-requests` | users.edit or users.reset_password | `requests[]` |
+| POST/DELETE | `/password-requests/{user}` | same, **no** Idempotency-Key | `credentials` (`login`, `password`), never stored / removed from the list |
 | GET | `/students/{id}` | students.view | Profile (`class` is "Left the school", "Passed out" or "… (inactive)" when he is not here), guardians (phones), emergency contact, `attendance` this month, `fees`, `open_invoices`, latest `result` |
 | GET | `/staff?q=` | employees.view | Name, designation, phone, `today` (attendance mark if allowed) |
 | GET | `/fees` | fees.view/collect/reports | `summary`, `today` receipts, `overdue` (biggest balance first, with guardian phone) |
