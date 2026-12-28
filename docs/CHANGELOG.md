@@ -1,5 +1,13 @@
 # Changelog
 
+## Re-admit in the app: the website's part (28 Dec 2026)
+
+- `GET` and `POST /api/v1/admin/students/{id}/readmit`: what the app's box needs, and the re-admission itself, with the website's own rules. Saved once, however often a bad connection sends it.
+- **Searching for a student in the app also finds who left**, after everyone who is here, marked "Left the school", "Passed out" or "(inactive)". This works in the installed app too. The plain list still has only active students.
+- The admission alert gives the app the record to open (`errors.left_student`).
+- If the student left from **another branch**, the alert names the branch instead of offering a record that cannot be opened from here (website and app).
+- No migration.
+
 ## A student who left comes back (28 Dec 2026)
 
 **What was wrong:** "Make active again" on a student who had left made him active, but not his place in the class. He was on no attendance, fee or exam list, "Change class" did not help, and in a new session he could not get a class at all.

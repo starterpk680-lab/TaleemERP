@@ -78,7 +78,8 @@ class AdminController extends Controller
         $session = AcademicSession::current();
         $term = trim((string) $request->query('q'));
         $digits = preg_replace('/\D/', '', $term);
-        $q = Student::query()->where('students.status', 'active')
+        // Searching also finds who left (to re-admit, or to receive an old fee), after everyone who is here.
+        $q = Student::query()->when($term === '', fn ($x) => $x->where('students.status', 'active'))
             ->leftJoin('student_enrollments as e', fn ($j) => $j->on('e.student_id', '=', 'students.id')->where('e.status', 'active')->where('e.session_id', $session?->id ?? 0))
             ->leftJoin('classes as c', 'c.id', '=', 'e.class_id')->leftJoin('sections as s', 's.id', '=', 'e.section_id')
             ->when($term !== '', fn ($x) => $x->where(fn ($w) => $w->where('students.name', 'like', "%{$term}%")->orWhere('students.admission_no', 'like', "%{$term}%")->orWhere('students.father_name', 'like', "%{$term}%")
@@ -88,14 +89,14 @@ class AdminController extends Controller
                         ->whereColumn('guardian_student.student_id', 'students.id')->where('guardians.phone', 'like', '%'.substr($digits, -7).'%')))))
             ->when($request->integer('class_id'), fn ($x, $c) => $x->where('e.class_id', $c))
             ->when($request->integer('section_id'), fn ($x, $s) => $x->where('e.section_id', $s))
-            ->orderBy('c.numeric_level')->orderBy('s.name')->orderBy('e.roll_no')->orderBy('students.name')
-            ->select(['students.id', 'students.name', 'students.admission_no', 'students.father_name', 'students.phone', 'students.photo_file_id', 'c.name as class_name', 's.name as section_name', 'e.roll_no']);
+            ->orderByRaw("students.status = 'active' desc")->orderBy('c.numeric_level')->orderBy('s.name')->orderBy('e.roll_no')->orderBy('students.name')
+            ->select(['students.id', 'students.name', 'students.admission_no', 'students.father_name', 'students.phone', 'students.photo_file_id', 'students.status', 'c.name as class_name', 's.name as section_name', 'e.roll_no']);
         $page = $q->paginate(25);
 
         return response()->json([
             'data' => collect($page->items())->map(fn ($s) => [
                 'id' => $s->id, 'name' => $s->name, 'admission_no' => $s->admission_no, 'father_name' => $s->father_name,
-                'class' => trim(($s->class_name ?? '').' '.($s->section_name ?? '')) ?: null, 'roll_no' => $s->roll_no,
+                'class' => $this->placeOf($s->status, trim(($s->class_name ?? '').' '.($s->section_name ?? '')) ?: null), 'roll_no' => $s->roll_no,
                 'photo' => $s->photo_file_id && $s->photo ? route(self::FILES, ['uuid' => $s->photo->uuid]) : null,
             ])->values(),
             'next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null,
@@ -117,7 +118,7 @@ class AdminController extends Controller
         return response()->json([
             'id' => $student->id, 'name' => $student->name, 'admission_no' => $student->admission_no, 'father_name' => $student->father_name,
             'gender' => $student->gender, 'date_of_birth' => $student->date_of_birth?->toDateString(), 'admission_date' => $student->admission_date?->toDateString(),
-            'class' => $e ? trim(($e->schoolClass?->name ?? '').' '.($e->section?->name ?? '')) : null, 'roll_no' => $e?->roll_no,
+            'class' => $this->placeOf($student->status, $e ? trim(($e->schoolClass?->name ?? '').' '.($e->section?->name ?? '')) : null), 'roll_no' => $e?->status === 'active' ? $e->roll_no : null,
             'phone' => PhoneNumber::display($student->phone), 'address' => $student->address,
             'photo' => $student->photo_file_id && $student->photo ? route(self::FILES, ['uuid' => $student->photo->uuid]) : null,
             'guardians' => $student->guardians->map(fn ($g) => ['name' => $g->name, 'relation' => $g->pivot->relation ?? $g->relation, 'phone' => PhoneNumber::display($g->phone), 'alt_phone' => PhoneNumber::display($g->alt_phone), 'primary' => (bool) $g->pivot->is_primary])->values(),
@@ -128,6 +129,17 @@ class AdminController extends Controller
                 ->map(fn ($i) => ['invoice_no' => $i->invoice_no, 'title' => $i->title, 'due_date' => $i->due_date?->toDateString(), 'balance' => $i->balance(), 'overdue' => $i->due_date && $i->due_date->lt($today)])->values() : [],
             'result' => $school->hasModule('exams') ? (($r = $data->publishedResults($student)->first()) ? ['exam' => $r->exam->name, 'percentage' => $r->percentage, 'grade' => $r->grade, 'result' => $r->result, 'position' => $r->position_class] : null) : null,
         ]);
+    }
+
+    /** The class, or in its place that the student is not here. */
+    private function placeOf(string $status, ?string $class): ?string
+    {
+        return match ($status) {
+            'active' => $class,
+            'inactive' => trim("{$class} (inactive)"),
+            'graduated' => 'Passed out',
+            default => 'Left the school',
+        };
     }
 
     /** Staff list with phone and today's attendance mark. */

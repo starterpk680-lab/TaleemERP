@@ -35,6 +35,7 @@ use App\Modules\Students\StudentLifecycle;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -138,11 +139,16 @@ class StudentController extends Controller
         $readmission = app(Readmission::class);
         $u = request()->user();
         $label = fn (Student $s) => "{$s->name} (admission no. {$s->admission_no}, ".(Student::STATUSES[$s->status] ?? $s->status).')';
-        // Someone who left: say so and lead to the record. (The app shows only the words.)
-        $left = fn (string $field, Student $s) => ValidationException::withMessages([
-            $field => $readmission->describeLeft($s, $u->is_owner || $u->hasPermission('fees.view')),
-            ...(request()->expectsJson() && ! request()->header('X-Inertia') ? [] : ['left_student' => (string) $s->id]),
-        ]);
+        // Someone who left: say so and lead to the record.
+        $left = function (string $field, Student $s) use ($readmission, $u): \Throwable {
+            $words = $readmission->describeLeft($s, $u->is_owner || $u->hasPermission('fees.view'));
+            $errors = [$field => $words] + ($readmission->isInThisBranch($s) ? ['left_student' => (string) $s->id] : []);
+
+            // For the app the words alone are the message, without Laravel's "(and 1 more error)".
+            return request()->expectsJson() && ! request()->header('X-Inertia')
+                ? new HttpResponseException(response()->json(['message' => $words, 'errors' => array_map(fn ($e) => [$e], $errors)], 422))
+                : ValidationException::withMessages($errors);
+        };
 
         if (! empty($data['b_form_no'])) {
             $same = Student::query()->withoutGlobalScope('branch')->where('b_form_no', $data['b_form_no'])->first();
@@ -276,7 +282,7 @@ class StudentController extends Controller
     }
 
     /** A student who left comes back: same admission number, or as a new admission. */
-    public function readmit(Request $request, Student $student, Readmission $readmission): RedirectResponse
+    public function readmit(Request $request, Student $student, Readmission $readmission): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'section_id' => ['required', 'integer'],
@@ -286,9 +292,17 @@ class StudentController extends Controller
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.LocalDate::today()->toDateString()],
         ], ['section_id.required' => 'Choose the class and section.']);
         $s = $readmission->readmit($student, $this->assertSectionInBranch((int) $data['section_id']), $data['number'], $data['roll_no'] ?? null, $data['reason'], $data['date'], $request->user());
-        $this->toast("{$s->name} is back · Admission no. {$s->admission_no}.");
 
-        return back();
+        return $this->respondDone($request, "{$s->name} is back · Admission no. {$s->admission_no}.");
+    }
+
+    /** What the app's Re-admit box needs; readmit is null when there is nothing to do. */
+    public function readmitOptions(Request $request, Student $student, Readmission $readmission): JsonResponse
+    {
+        $u = $request->user();
+        $state = $readmission->state($student, $u->is_owner || $u->hasPermission('fees.view'));
+
+        return response()->json(['readmit' => $state, 'classes' => $state ? $this->classOptions() : []]);
     }
 
     /** Families matching a search (sibling linking on the admission form). */
