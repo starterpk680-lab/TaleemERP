@@ -34,6 +34,7 @@ export const KEYWORDS: Record<string, string> = {
     't:students': 'student pupil child admission list search talib bachay roll',
     't:students/create': 'admission new student enroll register dakhla',
     't:students/promotion': 'promote next class pass result year end',
+    't:users/password-requests': 'forgot password reset locked account unlock login problem',
     't:students/logins': 'parent login student login password slip account portal app class waldain',
     't:students/import': 'excel csv upload bulk import students',
     't:fees/collect': 'fee collect payment cash receive challan voucher deposit',

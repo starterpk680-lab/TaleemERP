@@ -7,6 +7,7 @@ use App\Core\Auth\AccountLock;
 use App\Core\Auth\AnySchoolSignIn;
 use App\Core\Auth\LoginGuard;
 use App\Core\Auth\LoginName;
+use App\Core\Auth\PasswordRequests;
 use App\Core\Auth\TenantLoginResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
@@ -82,6 +83,15 @@ class AuthController extends Controller
         AccountLock::succeeded($user);
 
         return $this->signedIn($request, $user, $school, $data);
+    }
+
+    /** "Forgot password" without being signed in: always the same answer (PasswordRequests). */
+    public function forgot(Request $request, PasswordRequests $requests): JsonResponse
+    {
+        $data = $request->validate(['login' => ['required', 'string', 'max:150'], 'school' => ['nullable', 'string', 'max:80', 'regex:/^[a-z0-9-]+$/']]);
+        $login = LoginName::parse($data['login'])->schoolCode === null && ! empty($data['school']) ? $data['login'].'@'.$data['school'] : $data['login'];
+
+        return response()->json(['message' => $requests->ask($login, $request, 'app')]);
     }
 
     /** No school chosen: the password decides (AnySchoolSignIn). */

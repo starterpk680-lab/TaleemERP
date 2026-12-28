@@ -48,6 +48,7 @@ use App\Http\Controllers\Tenant\Hr\LeaveController;
 use App\Http\Controllers\Tenant\Hr\PayrollController;
 use App\Http\Controllers\Tenant\Hr\SalaryController;
 use App\Http\Controllers\Tenant\Hr\StaffProfileController;
+use App\Http\Controllers\Tenant\PasswordRequestController;
 use App\Http\Controllers\Tenant\Portal\PortalController;
 use App\Http\Controllers\Tenant\Reports\ReportController;
 use App\Http\Controllers\Tenant\RoleController;
@@ -177,6 +178,12 @@ Route::middleware('tenant')->group(function () {
         Route::delete('/staff/{employee}/documents/{document}', [StaffProfileController::class, 'destroyDocument'])->middleware('permission:employees.edit')->whereNumber(['employee', 'document'])->name('staff.documents.destroy');
 
         Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.view')->name('users.index');
+        // Who asked for a new password (Forgot password) or is locked out.
+        Route::middleware('permission:users.edit|users.reset_password')->group(function () {
+            Route::get('/users/password-requests', [PasswordRequestController::class, 'index'])->name('users.password-requests');
+            Route::post('/users/password-requests/{user}', [PasswordRequestController::class, 'reset'])->middleware('throttle:60,1')->whereNumber('user')->name('users.password-requests.reset');
+            Route::delete('/users/password-requests/{user}', [PasswordRequestController::class, 'dismiss'])->whereNumber('user')->name('users.password-requests.dismiss');
+        });
         Route::get('/users/username', [UserController::class, 'suggestUsername'])->middleware(['permission:users.create|users.edit', 'throttle:120,1'])->name('users.username');
         Route::get('/users/create', [UserController::class, 'create'])->middleware('permission:users.create')->name('users.create');
         Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create')->name('users.store');

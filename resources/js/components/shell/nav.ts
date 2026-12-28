@@ -160,6 +160,7 @@ export function tenantNav(slug: string): NavGroup[] {
             items: [
                 { title: 'Staff', href: t('staff'), icon: IdCard, can: ['employees.view'] },
                 { title: 'User accounts', href: t('users'), icon: Users, prefix: true, can: ['users.view'] },
+                { title: 'Password requests', href: t('users/password-requests'), icon: KeyRound, can: ['users.reset_password', 'users.edit'] },
                 { title: 'Roles', href: t('roles'), icon: ShieldCheck, can: ['roles.view'] },
             ],
         },

@@ -1,5 +1,21 @@
 # Changelog
 
+## Forgot password for everybody (28 Dec 2026)
+
+Step 2 of `docs/LOGIN_AND_BRANCHES_BRIEF.md`. Until now "Forgot password" worked only with an email.
+
+- **"Forgot password" takes a mobile number, CNIC, email or username.** An account with an email gets a link there. Everyone else is put on the school's list, and the people who may help get a notification. Someone with an email who typed a number gets both (the email may be an old one). The owner gets only the link.
+- **People → Password requests:** who asked, or is locked out after wrong passwords, with one button "Reset password". The new password is shown once, with WhatsApp to the number saved for that person. "Not needed" removes it without a change.
+- **Always a new password of their own, never the school's default one**, because anybody can type someone else's number and many people know the default.
+- **The same answer for everybody**, given before the work is done, so nobody learns which logins exist.
+- **Who sees it:** the owner, and people who may reset passwords, only for their own branches and never for someone who can do more than they can.
+- **No flood:** ten taps are one request; the school is reminded after 12 hours; at most 20 notifications per hour for one school.
+- A request closes by itself when the person signs in or gets a new password.
+- The notification about a locked account goes to the same people and opens this list.
+- App: `POST /auth/forgot`.
+- Not in this step: the same email in two schools.
+- Migration `2027_01_23_000001`: `users.password_requested_at`.
+
 ## Parent and student logins for a whole class (28 Dec 2026)
 
 Until now each login was made alone, on the student's page.

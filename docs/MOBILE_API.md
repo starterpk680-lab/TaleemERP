@@ -42,6 +42,7 @@ The API used by the TaleemERP Android apps (repository `starterpk680-lab/taleem-
 | GET | `/admin/exams/{exam}/results?class=` | results or marks permissions | `exam.published`, `classes`, `results[]` (position, %, grade, pass/fail), `summary`, `can`. |
 | POST | `/admin/exams/{exam}/results/calculate` | `results.calculate` | Works out results (refused while published). |
 | POST | `/admin/exams/{exam}/publish` / `unpublish` | `results.publish` | Publish needs calculated results; parents see published results only. |
+| POST | `/auth/forgot` | — | "Forgot password". `login` (as for sign-in), `school?` (slug, when one is chosen) → `message`, always the same, to be shown as it is. 422 `errors.login` only for a wrong school code or a username that several schools use. 5 a minute per network. |
 | POST | `/auth/logout` | token | Signs out this phone (deletes its token). |
 | POST | `/auth/password` | token | `current_password` (not needed on first change), `password`, `password_confirmation`. Signs out the user's other phones. |
 | GET | `/me` | token | User, role label, school (modules, attendance mode), permissions, branches, subscription state, and children for parents/students. |

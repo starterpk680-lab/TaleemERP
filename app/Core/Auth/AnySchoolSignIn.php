@@ -37,7 +37,7 @@ class AnySchoolSignIn
     {
         $website = $via === 'website';
         $name = LoginName::parse($login);
-        $all = $this->accounts($login, $name, $website);
+        $all = $this->accounts($login, $website);
 
         $counted = $name->countedAs($name->isUsername() && count($all) === 1 ? $all[0]->institution?->slug : null);
         $key = Str::transliterate($via.':any|'.$counted.'|'.$request->ip());
@@ -89,9 +89,14 @@ class AnySchoolSignIn
         return $usable;
     }
 
-    /** @return list<User> */
-    private function accounts(string $login, LoginName $name, bool $website): array
+    /**
+     * Whom this login can mean. Says so when a school code is wrong or a username needs one.
+     *
+     * @return list<User>
+     */
+    public function accounts(string $login, bool $website): array
     {
+        $name = LoginName::parse($login);
         // On the website a suspended school's people still get in and see why; the app knows active schools only.
         $statuses = $website ? [Institution::STATUS_ACTIVE, Institution::STATUS_SUSPENDED, Institution::STATUS_CLOSED] : [Institution::STATUS_ACTIVE];
         if ($name->schoolCode !== null && ! Institution::query()->where('slug', $name->schoolCode)->whereIn('status', $statuses)->exists()) {
