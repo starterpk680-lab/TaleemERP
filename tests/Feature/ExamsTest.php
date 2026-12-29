@@ -97,6 +97,32 @@ class ExamsTest extends TestCase
         $this->postJson($this->url("exams/{$this->exam->id}/results/calculate"), ['class_id' => $this->class->id])->assertOk()->assertJsonPath('students', 4);
     }
 
+    /** The new classes often start right after the final exam; its results stay, and can still be corrected. */
+    public function test_results_stay_when_the_students_are_already_in_the_next_class(): void
+    {
+        $this->post($this->url('academics/sessions'), ['name' => '2027-28', 'starts_on' => '2027-03-01', 'ends_on' => '2028-02-28'])->assertSessionHasNoErrors();
+        $this->post($this->url('academics/classes'), ['name' => 'Class 6', 'numeric_level' => 6, 'sections' => ['A']])->assertSessionHasNoErrors();
+        [$next, $six] = $this->inTenant(fn () => [AcademicSession::query()->where('name', '2027-28')->firstOrFail(), SchoolClass::query()->withoutGlobalScope('branch')->where('name', 'Class 6')->with('sections')->firstOrFail()]);
+        foreach (['ENG' => 80, 'MATH' => 40, 'COMP' => 40] as $code => $marks) {
+            $this->enter($code, array_fill_keys(['Ahmed', 'Bilal', 'Fatima', 'Hira'], $marks))->assertOk();
+        }
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $names = fn () => $this->inTenant(fn () => ExamResult::query()->where('exam_id', $this->exam->id)->with('student:id,name')->get()->map(fn ($r) => array_search($r->student_id, $this->students, true))->sort()->values()->all());
+        $this->assertSame(['Ahmed', 'Bilal', 'Fatima', 'Hira'], $names());
+
+        // Up, again, passed out, and one who left the school.
+        $this->post($this->url('students/promotion'), [
+            'from_session_id' => $this->exam->session_id, 'to_session_id' => $next->id, 'to_class_id' => $six->id, 'to_section_id' => $six->sections->first()->id, 'repeat_section_id' => $this->a->id, 'date' => '2027-02-25',
+            'decisions' => [$this->students['Ahmed'] => ['action' => 'promote'], $this->students['Bilal'] => ['action' => 'repeat'], $this->students['Fatima'] => ['action' => 'graduate'], $this->students['Hira'] => ['action' => 'leave']],
+        ])->assertSessionHasNoErrors();
+
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $this->assertSame(['Ahmed', 'Bilal', 'Fatima'], $names());
+        $this->enter('ENG', ['Ahmed' => 95])->assertOk();
+        $this->post($this->url("exams/{$this->exam->id}/results/calculate"))->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(175.0, $this->inTenant(fn () => (float) ExamResult::query()->where('student_id', $this->students['Ahmed'])->value('obtained')), 0.01);
+    }
+
     public function test_result_sms_goes_to_each_parent_after_publishing(): void
     {
         Http::fake(['sms.example.pk/*' => Http::response(['status' => 'OK', 'id' => 'r-1'])]);

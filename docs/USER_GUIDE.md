@@ -50,6 +50,17 @@ Follow the checklist on the dashboard, in this order:
 
 **Mistakes:** fee payments and salary payments are **reversed** (with a reason), not deleted, so the books stay correct. Submitted attendance can be locked; only users with "Edit locked attendance" can change it.
 
+### The end of the year: who moves up?
+
+No exam moves a student by itself. The **final exam** suggests it, and you confirm it for each class.
+
+1. **Exams → New exam**, type **Final / annual exam**. Enter the marks and calculate the results. What counts as a pass is set in **Settings → Grading**. Class tests, monthly tests and term exams do not decide.
+2. **Academics → Sessions → New session.** New classes can start right after the final exam: the new session may begin before the old one ends.
+3. **Students → Promotion**, one class at a time. The final exam is chosen already: passed = Promote (Pass out in the highest class), failed = Repeat. Change anyone you like, then **Apply promotion**. If no results are used, the page says so.
+4. When all classes are moved and the new classes start: **Sessions → Make current**. Attendance, fees and messages use the current session.
+
+The results of the final exam stay, and can still be corrected, after the students have moved.
+
 ## 4. Reports
 
 **Reports** (left menu, under Overview) lists every report you are allowed to see, grouped by Students, Attendance, Fees, Accounts, Exams, HR, Communication and Library.
