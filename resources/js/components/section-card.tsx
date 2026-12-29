@@ -10,7 +10,7 @@ export function SectionCard({ id, title, description, actions, children, classNa
                         {title && <h2 className="font-heading text-[1.05rem] font-semibold">{title}</h2>}
                         {description && <p className="mt-0.5 text-small text-muted-foreground">{description}</p>}
                     </div>
-                    {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+                    {actions && <div className="flex max-w-full shrink-0 flex-wrap gap-2">{actions}</div>}
                 </div>
             )}
             <div className={cn('p-5', bodyClassName)}>{children}</div>

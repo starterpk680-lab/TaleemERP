@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\Academics\AcademicSession;
 use App\Models\Academics\SchoolClass;
 use App\Models\Academics\Section;
+use App\Models\Academics\Subject;
 use App\Models\Branch;
 use App\Models\Exams\Exam;
 use App\Models\Exams\ExamResult;
@@ -430,7 +431,11 @@ class StudentsTest extends TestCase
         });
 
         $this->get($this->url("students/promotion?class={$this->s['class3']->id}"))->assertOk()
-            ->assertInertia(fn (Assert $p) => $p->has('exams', 1)->where('exams.0.name', 'Final term')->where('filters.exam', null));
+            ->assertInertia(fn (Assert $p) => $p->has('exams', 1)->where('exams.0.name', 'Final term')->where('exams.0.type', 'final')
+                // The final exam decides without being chosen; "none" is the school's own choice.
+                ->where('filters.exam', $exam->id)->where("results.{$fail->id}.result", 'fail'));
+        $this->get($this->url("students/promotion?class={$this->s['class3']->id}&exam=none"))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('filters.exam', null)->where('results', []));
         $this->get($this->url("students/promotion?class={$this->s['class3']->id}&exam={$exam->id}"))->assertOk()
             ->assertInertia(fn (Assert $p) => $p->where('filters.exam', $exam->id)
                 ->where("results.{$pass->id}.result", 'pass')->where("results.{$fail->id}.result", 'fail')->where("results.{$fail->id}.failed_subjects", 2)->missing("results.{$none->id}"));
@@ -445,6 +450,58 @@ class StudentsTest extends TestCase
             $this->assertSame('withdrawn', $none->fresh()->status);
             $this->assertSame('graduated', $pass->fresh()->status);
         });
+    }
+
+    public function test_only_a_final_exam_decides_by_itself(): void
+    {
+        $st = $this->admit(['name' => 'Low Marks']);
+        $make = fn (string $name, string $type, string $end, string $result) => $this->inTenant(function () use ($st, $name, $type, $end, $result) {
+            $exam = Exam::query()->create(['session_id' => $this->s['session']->id, 'name' => $name, 'type' => $type, 'end_date' => $end]);
+            ExamResult::query()->create(['exam_id' => $exam->id, 'student_id' => $st->id, 'class_id' => $this->s['class3']->id, 'obtained' => 30, 'total' => 100, 'percentage' => 30, 'grade' => 'F', 'result' => $result, 'failed_subjects' => 0, 'subjects' => []]);
+
+            return $exam;
+        });
+        $page = fn (string $more = '') => $this->get($this->url("students/promotion?class={$this->s['class3']->id}{$more}"))->assertOk();
+
+        $mid = $make('Mid term', 'term', '2026-10-01', 'pass');
+        $page()->assertInertia(fn (Assert $p) => $p->where('filters.exam', null)->where('finalWaiting', null));
+        $page("&exam={$mid->id}")->assertInertia(fn (Assert $p) => $p->where('filters.exam', $mid->id)->where('exams.0.type_label', 'Term exam'));
+
+        // A final exam on the date sheet, without results yet: the page says which one it waits for.
+        $final = $this->inTenant(function () {
+            $e = Exam::query()->create(['session_id' => $this->s['session']->id, 'name' => 'Annual', 'type' => 'final', 'end_date' => '2027-02-20']);
+            $e->papers()->create(['class_id' => $this->s['class3']->id, 'subject_id' => Subject::query()->create(['name' => 'English', 'code' => 'ENG', 'type' => 'theory'])->id, 'total_marks' => 100]);
+
+            return $e;
+        });
+        $page()->assertInertia(fn (Assert $p) => $p->where('filters.exam', null)->where('finalWaiting.id', $final->id));
+
+        // A test after the final exam does not take its place.
+        $annual = $make('Annual 2', 'final', '2027-02-20', 'fail');
+        $make('Late test', 'test', '2027-02-28', 'pass');
+        $page()->assertInertia(fn (Assert $p) => $p->where('filters.exam', $annual->id)->where("results.{$st->id}.result", 'fail')->where('finalWaiting', null));
+    }
+
+    /** Many schools hold the final exam early and start the new classes before the old session ends. */
+    public function test_new_classes_can_start_before_the_old_session_ends(): void
+    {
+        $a = $this->admit(['name' => 'First']);
+        $b = $this->admit(['name' => 'Second', 'father' => ['phone' => '0333 1000009', 'cnic' => null]]);
+        $this->put($this->url("academics/sessions/{$this->s['s2027']->id}"), ['name' => '2027-28', 'starts_on' => '2027-03-01', 'ends_on' => '2028-02-29'])->assertSessionHasNoErrors();
+        $promote = fn (Student $s) => $this->post($this->url('students/promotion'), [
+            'from_session_id' => $this->s['session']->id, 'to_session_id' => $this->s['s2027']->id, 'to_class_id' => $this->s['class4']->id, 'to_section_id' => $this->s['c4']->id,
+            'date' => '2027-02-25', 'decisions' => [$s->id => ['action' => 'promote']],
+        ])->assertSessionHasNoErrors();
+        $promote($a);
+        $this->get($this->url("students/promotion?class={$this->s['class3']->id}"))->assertInertia(fn (Assert $p) => $p->where('moved', 1)->has('students', 1));
+
+        // The new session is made current while one student still has to move: the page opens on the old one.
+        $this->post($this->url("academics/sessions/{$this->s['s2027']->id}/current"))->assertSessionHasNoErrors();
+        $page = fn () => $this->get($this->url("students/promotion?class={$this->s['class3']->id}"))->assertOk();
+        $page()->assertInertia(fn (Assert $p) => $p->where('filters.from', $this->s['session']->id)->where('suggestedTo.session', $this->s['s2027']->id)->has('students', 1));
+        $promote($b);
+        $page()->assertInertia(fn (Assert $p) => $p->where('filters.from', $this->s['s2027']->id));
+        $this->inTenant(fn () => $this->assertSame($this->s['class4']->id, $b->fresh()->currentEnrollment->class_id));
     }
 
     // ── Import / export / ID cards ───────────────────────────────────

@@ -76,12 +76,19 @@ class ExamService
         return $ids === null || $ids->contains($paper->id);
     }
 
-    /** Students sitting a paper: active enrolments in the exam's session for the paper's class. */
+    /**
+     * Students sitting a paper: those of the paper's class in the exam's session. That stays so when they
+     * have moved on since (promoted, repeating, passed out): the new classes often start right after the
+     * final exam, and its results must not go with them. Who left the school is not counted.
+     */
     public function roster(Exam $exam, int $classId): Collection
     {
         return StudentEnrollment::query()
-            ->where('session_id', $exam->session_id)->where('class_id', $classId)->where('status', 'active')
-            ->whereHas('student', fn ($q) => $q->withoutGlobalScope('branch')->where('status', 'active'))
+            ->where('session_id', $exam->session_id)->where('class_id', $classId)
+            ->where(fn ($w) => $w
+                ->where(fn ($q) => $q->where('status', 'active')->whereHas('student', fn ($s) => $s->withoutGlobalScope('branch')->where('status', 'active')))
+                ->orWhere(fn ($q) => $q->whereIn('status', ['promoted', 'repeated'])->whereHas('student', fn ($s) => $s->withoutGlobalScope('branch')))
+                ->orWhere(fn ($q) => $q->where('status', 'left')->whereHas('student', fn ($s) => $s->withoutGlobalScope('branch')->where('status', 'graduated'))))
             ->with(['student' => fn ($q) => $q->withoutGlobalScope('branch'), 'section'])
             ->get()
             ->sortBy(fn ($e) => sprintf('%s|%06d|%s', $e->section?->name ?? '', $e->roll_no ?? 999999, $e->student->name))

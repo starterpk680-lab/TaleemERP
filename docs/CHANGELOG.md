@@ -1,5 +1,14 @@
 # Changelog
 
+## The final exam decides who moves up (29 Dec 2026)
+
+- **Fixed: lost results.** Once students were promoted, calculating their exam again, or correcting one mark for a class that was partly moved, deleted the results of everyone who had moved on. An exam now keeps the students of its own class and session: promoted, repeating and passed out. Its marks can still be corrected.
+- **Promotion** uses the final exam of the session without being asked (type "Final / annual exam"). The list shows each exam's type. The page says which exam decides, warns when it is not a final exam, and warns clearly when no results are used, because then everyone is set to Promote. It names a final exam that still waits for its results.
+- **New classes before the old session ends:** the page opens on the old session while students still have to move out of it, also when the new session is current already. It tells when moved students wait for the new session to be made current.
+- **New session** suggests the year after the newest one (it suggested the running year again).
+- A card with many buttons in its title no longer makes the page wider than a phone.
+- No migration.
+
 ## Reminder switches in the app can be turned on again (28 Dec 2026)
 
 - In the app, "Evening" and "Morning" under Notifications could be turned off but not on: the app leaves out a switch that is on, and the server took that as "change nothing". `PUT /me/preferences` now takes the whole set, and one that is left out is on. It works in the installed app as soon as this is live.

@@ -1,6 +1,6 @@
 import { localToday } from '@/lib/dates';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowUpCircle, CheckCircle2, Info, Sparkles } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowUpCircle, CheckCircle2, Info, Sparkles, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -19,8 +19,8 @@ import type { ClassOption } from '@/types/students';
 type Row = { student_id: number; name: string; admission_no: string; father_name: string | null; section: string; section_id: number; roll_no: number | null; status: string; placed: boolean };
 type Action = 'promote' | 'repeat' | 'leave' | 'graduate';
 type Result = { result: 'pass' | 'fail' | 'incomplete' | string; percentage: number; grade: string; failed_subjects: number };
-type ExamOption = { id: number; name: string; end_date: string | null; published: boolean };
-type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null; exam: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[]; exams: ExamOption[]; results: Record<number, Result> };
+type ExamOption = { id: number; name: string; type: string; type_label: string; end_date: string | null; published: boolean };
+type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null; exam: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[]; moved: number; exams: ExamOption[]; finalWaiting: { id: number; name: string } | null; results: Record<number, Result> };
 
 const ACTIONS: { value: Action; label: string; tone: string; help: string }[] = [
     { value: 'promote', label: 'Promote', tone: 'border-success/40 bg-success/10 text-success', help: 'Moves up to the next class in the new session.' },
@@ -29,7 +29,7 @@ const ACTIONS: { value: Action; label: string; tone: string; help: string }[] = 
     { value: 'leave', label: 'Left', tone: 'border-destructive/40 bg-destructive/10 text-destructive', help: 'Left the school (moved away, changed school). No class to choose.' },
 ];
 
-export default function Promotion({ sessions, classes, filters, suggestedTo, students, exams, results }: Props) {
+export default function Promotion({ sessions, classes, filters, suggestedTo, students, moved, exams, finalWaiting, results }: Props) {
     useBreadcrumbs([{ title: 'Students', href: tenantUrl(usePage().props.tenant?.slug ?? '', 'students') }, { title: 'Promotion' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'students/promotion');
@@ -38,6 +38,9 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     const pending = students.filter((s) => !s.placed);
     const isLast = !suggestedTo.class;
     const hasResults = Object.keys(results).length > 0;
+    const exam = exams.find((x) => x.id === filters.exam);
+    const fromSession = sessions.find((s) => s.id === filters.from);
+    const nextSession = sessions.find((s) => s.id === suggestedTo.session);
     /** Pass → promote (or pass out from the last class); fail → repeat; no full result → the usual default, to be checked. */
     const suggest = (id: number): Action => {
         const r = results[id];
@@ -71,7 +74,7 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         const toSession = sessions.find((s) => s.id === form.data.to_session_id)?.name;
-        if (!(await confirm({ title: `Apply to ${pending.length} students?`, description: `${[counts.promote && `${counts.promote} promoted to ${toClass?.name ?? '—'}`, counts.repeat && `${counts.repeat} repeating ${fromClass?.name}`, counts.graduate && `${counts.graduate} passing out (finished school)`, counts.leave && `${counts.leave} leaving the school`].filter(Boolean).join(', ')} — session ${toSession}. New roll numbers are assigned. You can correct individual students afterwards.`, confirmText: 'Apply' }))) return;
+        if (!(await confirm({ title: `Apply to ${pending.length} students?`, description: `${[counts.promote && `${counts.promote} promoted to ${toClass?.name ?? '—'}`, counts.repeat && `${counts.repeat} repeating ${fromClass?.name}`, counts.graduate && `${counts.graduate} passing out (finished school)`, counts.leave && `${counts.leave} leaving the school`].filter(Boolean).join(', ')} — session ${toSession}. ${exam ? `Results used: ${exam.name}.` : 'No exam results are used.'} New roll numbers are assigned. You can correct individual students afterwards.`, confirmText: 'Apply' }))) return;
         form.transform((d) => ({ ...d, decisions: Object.fromEntries(Object.entries(d.decisions).map(([id, v]) => [id, { action: v.action, section_id: v.section_id ?? null }])), to_class_id: d.to_class_id || null, to_section_id: d.to_section_id || null, repeat_section_id: d.repeat_section_id || null }));
         form.post(url, { preserveScroll: true });
     };
@@ -84,18 +87,37 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
 
                 <SectionCard title="1. Choose the class">
                     <div className="grid items-start gap-4 sm:grid-cols-3">
-                        <FormField label="From session" htmlFor="pr_from"><NativeSelect id="pr_from" value={filters.from ?? ''} onChange={(e) => go({ from: e.target.value })}>{sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_current ? ' (current)' : ''}</option>)}</NativeSelect></FormField>
+                        <FormField label="From session" htmlFor="pr_from"><NativeSelect id="pr_from" value={filters.from ?? ''} onChange={(e) => go({ from: e.target.value, exam: undefined })}>{sessions.map((s) => <option key={s.id} value={s.id}>{s.name}{s.is_current ? ' (current)' : ''}</option>)}</NativeSelect></FormField>
                         <FormField label="Class" htmlFor="pr_class"><NativeSelect id="pr_class" value={filters.class ?? ''} onChange={(e) => go({ class: e.target.value, exam: undefined })}>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect></FormField>
-                        <FormField label="Suggest from exam results" htmlFor="pr_exam" hint={exams.length ? 'Pass → Promote, Fail → Repeat. You can change anyone.' : 'No exam results for this class yet (Exams → Results → Calculate).'}>
-                            <NativeSelect id="pr_exam" value={filters.exam ?? ''} disabled={!exams.length} onChange={(e) => go({ exam: e.target.value || undefined })}><option value="">Don’t use results</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}{x.published ? '' : ' (not published)'}</option>)}</NativeSelect>
+                        <FormField label="Which exam decides?" htmlFor="pr_exam" hint={exams.length ? 'Pass → Promote, Fail → Repeat. You can change anyone.' : 'No exam results for this class yet.'}>
+                            <NativeSelect id="pr_exam" value={filters.exam ?? 'none'} disabled={!exams.length} onChange={(e) => go({ exam: e.target.value })}><option value="none">Don’t use results</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.type_label}{x.published ? '' : ' (not published)'}</option>)}</NativeSelect>
                         </FormField>
                     </div>
                 </SectionCard>
 
-                {!suggestedTo.session && sessions.length > 0 && <Alert><AlertDescription>Create the next academic session first (Academics → Sessions). Students are promoted into it.</AlertDescription></Alert>}
+                {pending.length > 0 && (exam?.type === 'final' ? (
+                    <Alert><CheckCircle2 /><AlertDescription>The final exam “{exam.name}” decides: who passed moves up, who failed repeats. Check the list below, then apply.</AlertDescription></Alert>
+                ) : exam ? (
+                    <Alert><TriangleAlert /><AlertDescription>“{exam.name}” is a {exam.type_label.toLowerCase()}, not the final exam. Use it only if your school decides by it.</AlertDescription></Alert>
+                ) : (
+                    <Alert><TriangleAlert /><AlertDescription>
+                        <p><b className="text-foreground">No exam results are used, so every student is set to {isLast ? 'Pass out' : 'Promote'}, also those who failed.</b>{' '}
+                            {finalWaiting ? <>The final exam “{finalWaiting.name}” has no results for {fromClass?.name} yet. <Link href={tenantUrl(slug, `exams/${finalWaiting.id}`)} className="font-medium text-primary hover:underline">Enter the marks and calculate →</Link></>
+                                : exams.some((x) => x.type === 'final') ? 'Choose the final exam above to use it.'
+                                    : exams.length ? 'This class has no exam of the type “Final / annual exam” in this session. If one of them is your final exam, choose it above.'
+                                        : 'Calculate the results of the final exam first (Exams), or decide for each student yourself.'}</p>
+                    </AlertDescription></Alert>
+                ))}
+
+                {moved > 0 && fromSession?.is_current && nextSession && (
+                    <Alert><Info /><AlertDescription><p>{moved} student{moved === 1 ? '' : 's'} of this class {moved === 1 ? 'is' : 'are'} already moved to {nextSession.name}, but {fromSession.name} is still the current session. Attendance, fees and messages do not reach {moved === 1 ? 'this student' : 'them'} until you make {nextSession.name} current. Do that when all classes are moved. <Link href={tenantUrl(slug, 'academics/sessions')} className="font-medium text-primary hover:underline">Open sessions →</Link></p></AlertDescription></Alert>
+                )}
+
+                {!suggestedTo.session && sessions.length > 0 && <Alert><AlertDescription>Create the next academic session first (Academics → Sessions). Students are promoted into it. It may start before this one ends, for example right after the final exam.</AlertDescription></Alert>}
 
                 {students.length === 0 ? (
-                    <EmptyState icon={ArrowUpCircle} title="No active students in this class" description="Choose another class or session." />
+                    moved > 0 ? <EmptyState icon={CheckCircle2} title={`${fromClass?.name} is done`} description={`${moved} student${moved === 1 ? '' : 's'} moved to the new session. Choose the next class.`} />
+                        : <EmptyState icon={ArrowUpCircle} title="No active students in this class" description="Choose another class or session." />
                 ) : (
                     <>
                         <SectionCard title="2. Where do they go?">

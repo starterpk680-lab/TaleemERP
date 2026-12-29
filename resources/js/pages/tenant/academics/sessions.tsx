@@ -15,10 +15,14 @@ import { tenantUrl } from '@/lib/urls';
 
 type Session = { id: number; name: string; starts_on: string; ends_on: string; is_current: boolean; subjects: number; classes_ready: number; classes_total: number };
 
-/** Suggest the next session: "2026-27" from April to March by default. */
-function suggest(): { name: string; starts_on: string; ends_on: string } {
+/** Suggest the next session: "2026-27" from April to March by default, or the year after the newest one. */
+function suggest(newest?: Session): { name: string; starts_on: string; ends_on: string } {
     const now = new Date();
-    const y = now.getMonth() >= 2 ? now.getFullYear() : now.getFullYear() - 1;
+    const y = newest ? Number(newest.starts_on.slice(0, 4)) + 1 : now.getMonth() >= 2 ? now.getFullYear() : now.getFullYear() - 1;
+    if (newest) {
+        const next = (d: string) => `${Number(d.slice(0, 4)) + 1}${d.slice(4).replace('-02-29', '-02-28')}`;
+        return { name: `${y}-${String(y + 1).slice(2)}`, starts_on: next(newest.starts_on), ends_on: next(newest.ends_on) };
+    }
     return { name: `${y}-${String(y + 1).slice(2)}`, starts_on: `${y}-04-01`, ends_on: `${y + 1}-03-31` };
 }
 
@@ -32,7 +36,7 @@ export default function Sessions({ sessions, can }: { sessions: Session[]; can: 
 
     const open = (s: Session | 'new') => {
         form.clearErrors();
-        form.setData(s === 'new' ? { ...suggest(), make_current: sessions.length === 0 } : { name: s.name, starts_on: s.starts_on, ends_on: s.ends_on, make_current: false });
+        form.setData(s === 'new' ? { ...suggest(sessions[0]), make_current: sessions.length === 0 } : { name: s.name, starts_on: s.starts_on, ends_on: s.ends_on, make_current: false });
         setEditing(s);
     };
     const save = (e: FormEvent) => {
@@ -92,7 +96,7 @@ export default function Sessions({ sessions, can }: { sessions: Session[]; can: 
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{editing === 'new' ? 'New session' : 'Edit session'}</DialogTitle>
-                        <DialogDescription>Most schools in Pakistan run April to March; academies may differ.</DialogDescription>
+                        <DialogDescription>Most schools in Pakistan run April to March. If your new classes start earlier, right after the final exam, put that date: it may be before the old session ends.</DialogDescription>
                     </DialogHeader>
                     <form onSubmit={save} className="grid gap-4" noValidate>
                         <FormField label="Name" htmlFor="ss_name" error={form.errors.name} required><Input id="ss_name" placeholder="2026-27" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
