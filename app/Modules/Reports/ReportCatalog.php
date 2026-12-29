@@ -361,8 +361,8 @@ class ReportCatalog
 
     private function exam(array $f): ?Exam
     {
-        // Default: the latest exam that has results.
-        return $f['exam'] ? Exam::query()->find($f['exam']) : (Exam::query()->has('results')->latest('id')->first() ?? Exam::query()->latest('id')->first());
+        // Default: the latest exam that has results (a re-exam is only a part of a class).
+        return $f['exam'] ? Exam::query()->find($f['exam']) : (Exam::query()->has('results')->where('type', '!=', Exam::REEXAM)->latest('id')->first() ?? Exam::query()->latest('id')->first());
     }
 
     private function rExamClassSummary(array $f): array

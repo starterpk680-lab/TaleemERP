@@ -22,7 +22,7 @@ type Settings = {
     students: { admission_prefix: string; require_b_form: boolean; require_photo: boolean; readmit_days: number };
     receipts: { prefix: string; footer: string; paper_size: 'a4' | 'a5' | 'thermal'; show_balance: boolean };
     fees: { due_day: number; late_fee_type: 'none' | 'fixed' | 'per_day'; late_fee_amount: number; late_fee_max: number; grace_days: number; invoice_prefix: string; expense_approval: boolean; message_template: string };
-    grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean };
+    grading: { pass_percentage: number; scale: { grade: string; min: number }[]; fail_rule: 'any_subject' | 'percentage'; position_pass_only: boolean; reexam_max_subjects: number };
     locking: Record<'student_attendance' | 'staff_attendance' | 'exam_marks' | 'homework' | 'diary', 'open' | 'same_day' | 'on_save'>;
     attendance: { allow_late: boolean; notify_absent: boolean; mode: 'daily' | 'period' | 'both'; auto_absent_students: boolean; auto_absent_staff: boolean; auto_absent_at: string; auto_absent_since: string | null };
     chat: { enabled: boolean; parent_scope: 'all' | 'class_teacher'; parents_can_start: boolean; admin_can_read: boolean; quiet_hours: boolean; quiet_from: string; quiet_to: string };
@@ -258,6 +258,12 @@ export default function InstitutionSettings({ profile, settings, admissionPrefix
                                         <NativeSelect id="g_fr" value={grading.form.data.fail_rule} onChange={(e) => grading.form.setData('fail_rule', e.target.value as 'any_subject' | 'percentage')}>
                                             <option value="any_subject">They fail any subject, or the overall percentage is below the pass mark</option>
                                             <option value="percentage">Only the overall percentage is below the pass mark</option>
+                                        </NativeSelect>
+                                    </FormField>
+                                    <FormField label="Re-exam after the final exam" htmlFor="g_re" error={err(grading.form, 'reexam_max_subjects')} className="max-w-md" hint="A second chance (supplementary) in the failed subjects only. Until it is decided, Promotion leaves these students where they are.">
+                                        <NativeSelect id="g_re" value={grading.form.data.reexam_max_subjects} onChange={(e) => grading.form.setData('reexam_max_subjects', Number(e.target.value))}>
+                                            <option value={0}>No, we do not hold a re-exam</option>
+                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>Yes, for students who failed {n === 1 ? '1 subject' : `up to ${n} subjects`}</option>)}
                                         </NativeSelect>
                                     </FormField>
                                     <Toggle label="Positions only for students who pass" hint="When off, failing students also get a class position." checked={grading.form.data.position_pass_only} onChange={(v) => grading.form.setData('position_pass_only', v)} disabled={!canEdit} />

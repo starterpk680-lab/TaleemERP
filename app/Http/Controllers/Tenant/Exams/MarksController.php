@@ -22,7 +22,7 @@ class MarksController extends Controller
         abort_unless($paper->exam_id === $exam->id, 404);
         abort_unless($this->exams->canEnter($request->user(), $paper), 403, 'You can enter marks only for subjects you teach.');
         $paper->load(['subject:id,name', 'schoolClass:id,name']);
-        $roster = $this->exams->roster($exam, $paper->class_id);
+        $roster = $this->exams->rosterFor($paper, $exam);
         $marks = ExamMark::query()->where('paper_id', $paper->id)->get()->keyBy('student_id');
         $enterable = $this->exams->enterablePaperIds($request->user(), $exam);
         $siblings = $exam->papers()->with(['subject:id,name', 'schoolClass:id,name'])->get()

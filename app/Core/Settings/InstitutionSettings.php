@@ -54,6 +54,7 @@ class InstitutionSettings
                 ],
                 'fail_rule' => 'any_subject',   // any_subject | percentage
                 'position_pass_only' => true,   // positions only for students who passed
+                'reexam_max_subjects' => 0,     // re-exam after the final for who failed at most so many subjects; 0 = none held
             ],
             'attendance' => [
                 'allow_late' => true,
@@ -143,6 +144,7 @@ class InstitutionSettings
                 'pass_percentage' => ['required', 'integer', 'between:1,100'],
                 'fail_rule' => ['sometimes', 'required', 'in:any_subject,percentage'],
                 'position_pass_only' => ['sometimes', 'boolean'],
+                'reexam_max_subjects' => ['sometimes', 'required', 'integer', 'between:0,10'],
                 'scale' => ['required', 'array', 'min:2', 'max:15'],
                 'scale.*.grade' => ['required', 'string', 'max:5', 'distinct'],
                 'scale.*.min' => ['required', 'integer', 'between:0,100', 'distinct'],

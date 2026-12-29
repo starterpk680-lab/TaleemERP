@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 /** Marks entry rules, result calculation (totals, grades, pass/fail, positions) and publishing. */
 class ExamService
 {
-    public function __construct(private TenantContext $tenant, private InstitutionSettings $settings, private AttendanceService $attendance) {}
+    public function __construct(private TenantContext $tenant, private InstitutionSettings $settings, private AttendanceService $attendance, private ReExam $reexam) {}
 
     /** @return array{pass_percentage: int, scale: array<int, array{grade: string, min: int}>, fail_rule: string, position_pass_only: bool} */
     public function grading(): array
@@ -80,10 +80,14 @@ class ExamService
      * Students sitting a paper: those of the paper's class in the exam's session. That stays so when they
      * have moved on since (promoted, repeating, passed out): the new classes often start right after the
      * final exam, and its results must not go with them. Who left the school is not counted.
+     * A re-exam: only those who have a subject to sit again.
      */
     public function roster(Exam $exam, int $classId): Collection
     {
+        $again = $exam->isReexam() ? $this->reexam->failed((int) $exam->reexam_of, (int) $exam->reexam_max, $classId) : null;
+
         return StudentEnrollment::query()
+            ->when($again, fn ($q) => $q->whereIn('student_id', $again->keys()))
             ->where('session_id', $exam->session_id)->where('class_id', $classId)
             ->where(fn ($w) => $w
                 ->where(fn ($q) => $q->where('status', 'active')->whereHas('student', fn ($s) => $s->withoutGlobalScope('branch')->where('status', 'active')))
@@ -93,6 +97,19 @@ class ExamService
             ->get()
             ->sortBy(fn ($e) => sprintf('%s|%06d|%s', $e->section?->name ?? '', $e->roll_no ?? 999999, $e->student->name))
             ->values();
+    }
+
+    /** Who sits this paper: the class, or in a re-exam those who failed this subject. */
+    public function rosterFor(ExamPaper $paper, ?Exam $exam = null): Collection
+    {
+        $exam ??= $paper->exam;
+        $roster = $this->roster($exam, $paper->class_id);
+        if (! $exam->isReexam()) {
+            return $roster;
+        }
+        $again = $this->reexam->failed((int) $exam->reexam_of, (int) $exam->reexam_max, $paper->class_id);
+
+        return $roster->filter(fn ($e) => in_array($paper->subject_id, $again[$e->student_id] ?? [], true))->values();
     }
 
     /**
@@ -111,7 +128,7 @@ class ExamService
         if ($correcting && mb_strlen(trim((string) $reason)) < 5) {
             throw ValidationException::withMessages(['reason' => 'Write why the marks are being corrected (at least 5 letters). It is kept in the audit log.']);
         }
-        $allowed = $this->roster($exam, $paper->class_id)->pluck('student_id')->flip();
+        $allowed = $this->rosterFor($paper)->pluck('student_id')->flip();
         $errors = [];
         $clean = [];
         foreach ($entries as $i => $e) {
@@ -216,8 +233,9 @@ class ExamService
         $g = $this->grading();
         // Filter in the query: only() on an Eloquent collection looks up model keys, not group keys.
         $papers = $exam->papers()->with('subject')->when($onlyClassId, fn ($q) => $q->where('class_id', $onlyClassId))->get()->groupBy('class_id');
+        $year = $exam->isReexam() ? ($exam->first ?? $exam) : $exam; // attendance as on the first report card
         $from = $exam->session?->starts_on?->toDateString();
-        $to = ($exam->end_date ?? $exam->start_date)?->toDateString();
+        $to = ($year->end_date ?? $year->start_date)?->toDateString();
         $students = 0;
 
         DB::transaction(function () use ($exam, $papers, $g, $from, $to, &$students) {
@@ -226,11 +244,17 @@ class ExamService
                 $marks = ExamMark::query()->whereIn('paper_id', $classPapers->pluck('id'))->get()->groupBy('student_id');
                 // One result per student per exam: a student who moved class keeps one row, now for this class.
                 $existing = ExamResult::query()->where('exam_id', $exam->id)->whereIn('student_id', $roster->pluck('student_id'))->get()->keyBy('student_id');
+                $first = $exam->isReexam() ? ExamResult::query()->where('exam_id', $exam->reexam_of)->whereIn('student_id', $roster->pluck('student_id'))->get()->keyBy('student_id') : null;
                 $rows = [];
                 foreach ($roster as $enr) {
-                    $rows[] = $this->studentResult($enr, $classPapers, ($marks[$enr->student_id] ?? collect())->keyBy('paper_id'), $g, $from, $to);
+                    $own = ($marks[$enr->student_id] ?? collect())->keyBy('paper_id');
+                    $subjects = $first ? $this->reexam->merged($first[$enr->student_id], $classPapers, $own, $g) : $this->subjectRows($classPapers, $own, $g);
+                    $rows[] = $this->studentResult($enr, $subjects, $g, $from, $to);
                 }
-                $this->rank($rows, $g['position_pass_only']);
+                // Positions are those of the final exam: a re-exam gives none.
+                if (! $first) {
+                    $this->rank($rows, $g['position_pass_only']);
+                }
 
                 $keep = [];
                 foreach ($rows as $r) {
@@ -244,40 +268,48 @@ class ExamService
             }
         });
 
+        // Marks of the final exam were changed: who sits the re-exam, and its results, follow.
+        if ($exam->type === 'final' && $again = $this->reexam->of($exam)) {
+            $this->reexam->syncPapers($again);
+            if ($again->results()->exists()) {
+                $this->calculate($again, force: true);
+            }
+        }
+
         return ['students' => $students, 'classes' => $papers->count()];
     }
 
     /** @param  Collection<int, ExamPaper>  $papers  @param  Collection<int, ExamMark>  $marks  keyed by paper id */
-    private function studentResult(StudentEnrollment $enr, Collection $papers, Collection $marks, array $g, ?string $from, ?string $to): array
+    private function subjectRows(Collection $papers, Collection $marks, array $g): array
     {
         $subjects = [];
-        $obtained = 0.0;
-        $total = 0.0;
-        $failed = 0;
-        $incomplete = false;
         foreach ($papers->sortBy(fn ($p) => $p->subject?->name) as $p) {
             $m = $marks[$p->id] ?? null;
             $entered = $m && ($m->is_absent || $m->marks !== null);
-            if (! $entered) {
-                if ($p->subject?->is_optional) {
-                    continue; // optional subject this student did not take
-                }
-                $incomplete = true;
+            if (! $entered && $p->subject?->is_optional) {
+                continue; // optional subject this student did not take
             }
             $got = $entered && ! $m->is_absent ? (float) $m->marks : 0.0;
             $pass = $entered && ! $m->is_absent && $got >= $p->passMarks($g['pass_percentage']);
-            if ($entered && ! $pass) {
-                $failed++;
-            }
             $pct = $p->total_marks > 0 ? $got * 100 / $p->total_marks : 0;
             $subjects[] = [
                 'paper_id' => $p->id, 'subject' => $p->subject?->name ?? 'Subject', 'total' => (float) $p->total_marks, 'pass_marks' => $p->passMarks($g['pass_percentage']),
                 'obtained' => $entered && ! $m->is_absent ? $got : null, 'absent' => (bool) $m?->is_absent, 'entered' => $entered,
                 'grade' => $entered && ! $m->is_absent ? self::gradeFor($pct, $g['scale']) : ($m?->is_absent ? 'Abs' : '-'), 'pass' => $pass, 'remark' => $m?->remark,
             ];
-            $obtained += $got;
-            $total += (float) $p->total_marks;
         }
+
+        return $subjects;
+    }
+
+    /** Totals, grade and pass or fail from the rows of a student's subjects. */
+    private function studentResult(StudentEnrollment $enr, array $subjects, array $g, ?string $from, ?string $to): array
+    {
+        $rows = collect($subjects);
+        $obtained = (float) $rows->sum('obtained');
+        $total = (float) $rows->sum('total');
+        $failed = $rows->filter(fn ($s) => $s['entered'] && ! $s['pass'])->count();
+        $incomplete = $rows->contains('entered', false);
         $percentage = $total > 0 ? round($obtained * 100 / $total, 2) : 0.0;
         $overallFail = $percentage < $g['pass_percentage'];
         $result = $incomplete ? 'incomplete' : (($overallFail || ($g['fail_rule'] === 'any_subject' && $failed > 0)) ? 'fail' : 'pass');
@@ -331,7 +363,9 @@ class ExamService
         if ($inst->hasModule('portal')) {
             $n = app(NotificationService::class);
             $classIds = $exam->results()->distinct()->pluck('class_id')->all();
-            $n->notify($n->portalUserIds($exam->branch_id, $classIds, true, true), 'result', 'Result published: '.$exam->name, null, route('tenant.portal', ['institution' => $inst->slug]));
+            // A re-exam concerns the families of those who sat it, whichever session is the current one by then.
+            $who = $exam->isReexam() ? $n->portalUsersOf($exam->results()->pluck('student_id')) : $n->portalUserIds($exam->branch_id, $classIds, true, true);
+            $n->notify($who, 'result', 'Result published: '.$exam->name, null, route('tenant.portal', ['institution' => $inst->slug]));
         }
     }
 

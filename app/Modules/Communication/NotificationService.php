@@ -65,6 +65,13 @@ class NotificationService
             ->when($classIds, fn ($q) => $q->whereIn('student_enrollments.class_id', $classIds))
             ->when($sectionId, fn ($q) => $q->where('student_enrollments.section_id', $sectionId))
             ->pluck('students.id');
+
+        return $this->portalUsersOf($studentIds, $students, $parents);
+    }
+
+    /** Active portal logins of these students and of their parents. */
+    public function portalUsersOf(Collection $studentIds, bool $students = true, bool $parents = true): Collection
+    {
         $ids = collect();
         if ($students) {
             $ids = $ids->merge(DB::table('students')->whereIn('id', $studentIds)->whereNotNull('user_id')->pluck('user_id'));

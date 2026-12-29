@@ -14,9 +14,11 @@ use App\Models\Exams\ExamMark;
 use App\Models\Exams\ExamPaper;
 use App\Modules\Communication\ResultMessages;
 use App\Modules\Exams\ExamService;
+use App\Modules\Exams\ReExam;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -27,13 +29,13 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 /** Exams, their papers (the date sheet) and publishing results. */
 class ExamController extends Controller
 {
-    public function __construct(private TenantContext $tenant, private ExamService $exams) {}
+    public function __construct(private TenantContext $tenant, private ExamService $exams, private ReExam $reexam) {}
 
     public function index(Request $request): Response|JsonResponse
     {
         $sessions = AcademicSession::query()->ordered()->get(['id', 'name', 'is_current']);
         $sessionId = (int) ($request->query('session') ?: $sessions->firstWhere('is_current', true)?->id ?: $sessions->first()?->id);
-        $exams = Exam::query()->where('session_id', $sessionId)->withCount(['papers', 'results'])->orderByDesc('start_date')->orderByDesc('id')->get();
+        $exams = Exam::query()->inSession($sessionId)->withCount(['papers', 'results'])->orderByDesc('start_date')->orderByDesc('id')->get();
         $entered = ExamMark::query()->whereIn('paper_id', ExamPaper::query()->whereIn('exam_id', $exams->pluck('id'))->select('id'))
             ->where(fn ($q) => $q->whereNotNull('marks')->orWhere('is_absent', true))
             ->join('exam_papers', 'exam_papers.id', '=', 'exam_marks.paper_id')->selectRaw('exam_papers.exam_id, count(*) c')->groupBy('exam_papers.exam_id')->pluck('c', 'exam_id');
@@ -58,7 +60,11 @@ class ExamController extends Controller
 
     public function update(Request $request, Exam $exam): RedirectResponse
     {
-        $exam->update($this->validated($request, $exam));
+        $data = $this->validated($request, $exam);
+        if ($exam->type === 'final' && $data['type'] !== 'final' && $this->reexam->of($exam)) {
+            throw ValidationException::withMessages(['type' => 'This exam has a re-exam, so it stays the final exam. Delete the re-exam first.']);
+        }
+        $exam->update($data);
         $this->toast('Exam updated.');
 
         return back();
@@ -68,6 +74,9 @@ class ExamController extends Controller
     {
         if ($exam->isPublished()) {
             return back()->withErrors(['exam' => 'Unpublish the results before deleting this exam.']);
+        }
+        if ($this->reexam->of($exam)) {
+            return back()->withErrors(['exam' => 'This exam has a re-exam. Delete the re-exam first.']);
         }
         $exam->delete();
         $this->toast('Exam deleted.');
@@ -81,10 +90,9 @@ class ExamController extends Controller
         $papers = $exam->papers()->with(['subject:id,name,code,is_optional', 'schoolClass:id,name'])->withCount(['marks as entered_count' => fn ($q) => $q->where(fn ($x) => $x->whereNotNull('marks')->orWhere('is_absent', true))])->get();
         $classes = SchoolClass::query()->ordered()->where('status', 'active')->get(['id', 'name']);
         $enterable = $this->exams->enterablePaperIds($request->user(), $exam);
-        $rosterCounts = [];
-        foreach ($papers->pluck('class_id')->unique() as $cid) {
-            $rosterCounts[$cid] = $this->exams->roster($exam, $cid)->count();
-        }
+        $rosters = $papers->pluck('class_id')->unique()->mapWithKeys(fn ($cid) => [$cid => $this->exams->roster($exam, $cid)]);
+        $again = $exam->isReexam() ? $this->reexam->failed((int) $exam->reexam_of, (int) $exam->reexam_max) : null;
+        $sitting = fn (ExamPaper $p) => $again ? $rosters[$p->class_id]->filter(fn ($e) => in_array($p->subject_id, $again[$e->student_id] ?? [], true))->count() : $rosters[$p->class_id]->count();
 
         return $this->respondPage($request, 'tenant/exams/show', [
             'exam' => $this->examRow($exam) + ['session' => $exam->session?->name],
@@ -94,9 +102,10 @@ class ExamController extends Controller
                 'id' => $p->id, 'class_id' => $p->class_id, 'class' => $p->schoolClass?->name, 'subject_id' => $p->subject_id, 'subject' => $p->subject?->name, 'optional' => (bool) $p->subject?->is_optional,
                 'date' => $p->date?->toDateString(), 'start_time' => $p->start_time ? substr($p->start_time, 0, 5) : null, 'end_time' => $p->end_time ? substr($p->end_time, 0, 5) : null,
                 'total_marks' => $p->total_marks, 'pass_marks' => $p->pass_marks, 'room' => $p->room,
-                'entered' => $p->entered_count, 'students' => $rosterCounts[$p->class_id] ?? 0,
+                'entered' => $p->entered_count, 'students' => $sitting($p),
                 'can_enter' => $enterable === null || $enterable->contains($p->id),
             ]),
+            'reexam' => $this->reexamInfo($request, $exam, $rosters, $again, $papers),
             'passPercentage' => $this->exams->grading()['pass_percentage'],
             'resultSms' => $request->user()->hasPermission('results.publish') ? app(ResultMessages::class)->status($exam) : null,
             'types' => Exam::TYPES,
@@ -104,9 +113,56 @@ class ExamController extends Controller
         ]);
     }
 
+    /**
+     * On a final exam: whether a re-exam can be held, for how many, or the one that was made.
+     * On a re-exam: the exam it belongs to and who sits what.
+     */
+    private function reexamInfo(Request $request, Exam $exam, Collection $rosters, ?Collection $again, Collection $papers): ?array
+    {
+        if ($again !== null) {
+            $names = $papers->pluck('subject.name', 'subject_id');
+
+            return ['of' => $exam->first?->only(['id', 'name']), 'max' => (int) $exam->reexam_max,
+                'students' => $rosters->flatten(1)->map(fn ($e) => ['id' => $e->student_id, 'name' => $e->student->name, 'admission_no' => $e->student->admission_no, 'roll_no' => $e->roll_no,
+                    'class_id' => $e->class_id, 'section' => $e->section?->name, 'subjects' => collect($again[$e->student_id] ?? [])->map(fn ($id) => $names[$id] ?? null)->filter()->values()])->values()];
+        }
+        if ($exam->type !== 'final') {
+            return null;
+        }
+        $made = $this->reexam->of($exam);
+        $max = $this->reexam->max();
+
+        return ['made' => $made ? ['id' => $made->id, 'name' => $made->name, 'published' => $made->isPublished()] : null, 'max' => $max,
+            'calculated' => $exam->results()->exists(), 'students' => $made || ! $max ? 0 : $this->reexam->failed($exam->id, $max)->count(),
+            'can' => $request->user()->is_owner || $request->user()->hasPermission('exams.create'),
+            'settings' => $request->user()->is_owner || $request->user()->hasPermission('settings.edit')];
+    }
+
+    public function storeReexam(Request $request, Exam $exam): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+        ]);
+        $re = $this->reexam->create($exam, $data, $request->user());
+        $this->toast('Re-exam created with the failed subjects of each class. Now set the dates.');
+
+        return redirect()->route('tenant.exams.show', ['institution' => $this->tenant->require()->slug, 'exam' => $re->id]);
+    }
+
+    /** The papers of a re-exam are the failed subjects; they come and go with the results of the final exam. */
+    private function notOnReexam(Exam $exam): void
+    {
+        if ($exam->isReexam()) {
+            throw ValidationException::withMessages(['paper' => 'The papers of a re-exam are the subjects students failed in the final exam. They are added by themselves.']);
+        }
+    }
+
     /** Add papers: every subject of the chosen classes (from Class subjects), skipping ones already added. */
     public function addClasses(Request $request, Exam $exam): RedirectResponse
     {
+        $this->notOnReexam($exam);
         $data = $request->validate(['class_ids' => ['required', 'array', 'min:1'], 'class_ids.*' => ['integer', TenantRules::exists('classes')]]);
         $added = 0;
         $empty = [];
@@ -129,6 +185,7 @@ class ExamController extends Controller
 
     public function storePaper(Request $request, Exam $exam): RedirectResponse
     {
+        $this->notOnReexam($exam);
         $data = $this->paperData($request, $exam);
         ExamPaper::query()->create($data + ['exam_id' => $exam->id]);
         $this->toast('Paper added.');
@@ -159,6 +216,7 @@ class ExamController extends Controller
         if ($exam->isPublished()) {
             return back()->withErrors(['paper' => 'Results are published. Unpublish them before removing papers.']);
         }
+        $this->notOnReexam($exam);
         $n = $paper->marks()->count();
         $paper->delete();
         $this->toast('Paper removed'.($n ? " with {$n} marks." : '.'));
@@ -250,7 +308,7 @@ class ExamController extends Controller
         return $request->validate([
             'session_id' => [$exam ? 'sometimes' : 'required', 'integer', TenantRules::exists('academic_sessions')],
             'name' => ['required', 'string', 'max:120'],
-            'type' => ['required', Rule::in(array_keys(Exam::TYPES))],
+            'type' => ['required', Rule::in($exam?->isReexam() ? [Exam::REEXAM] : array_keys(Exam::TYPES))],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'instructions' => ['nullable', 'string', 'max:1000'],
@@ -281,7 +339,7 @@ class ExamController extends Controller
 
     private function examRow(Exam $e): array
     {
-        return ['id' => $e->id, 'name' => $e->name, 'type' => $e->type, 'type_label' => Exam::TYPES[$e->type] ?? $e->type, 'session_id' => $e->session_id,
+        return ['id' => $e->id, 'name' => $e->name, 'type' => $e->type, 'type_label' => $e->typeLabel(), 'session_id' => $e->session_id,
             'start_date' => $e->start_date?->toDateString(), 'end_date' => $e->end_date?->toDateString(), 'instructions' => $e->instructions,
             'published_at' => $e->published_at?->toIso8601String()];
     }

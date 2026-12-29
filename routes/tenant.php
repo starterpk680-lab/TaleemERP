@@ -363,6 +363,7 @@ Route::middleware('tenant')->group(function () {
                 Route::get('/{exam}', [ExamController::class, 'show'])->middleware($any)->whereNumber('exam')->name('show');
                 Route::put('/{exam}', [ExamController::class, 'update'])->middleware('permission:exams.edit')->whereNumber('exam')->name('update');
                 Route::delete('/{exam}', [ExamController::class, 'destroy'])->middleware('permission:exams.delete')->whereNumber('exam')->name('destroy');
+                Route::post('/{exam}/re-exam', [ExamController::class, 'storeReexam'])->middleware('permission:exams.create')->whereNumber('exam')->name('reexam');
                 Route::post('/{exam}/classes', [ExamController::class, 'addClasses'])->middleware('permission:exams.edit')->whereNumber('exam')->name('classes');
                 Route::post('/{exam}/papers', [ExamController::class, 'storePaper'])->middleware('permission:exams.edit')->whereNumber('exam')->name('papers.store');
                 Route::put('/{exam}/papers/{paper}', [ExamController::class, 'updatePaper'])->middleware('permission:exams.edit')->whereNumber(['exam', 'paper'])->name('papers.update');
