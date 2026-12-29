@@ -1,5 +1,14 @@
 # Changelog
 
+## Re-exam for failed subjects (29 Dec 2026)
+
+- **Settings → Grading → Re-exam after the final exam:** off by default; or for students who failed up to 1 to 10 subjects. Schools that hold none see no change.
+- **Create re-exam** on a calculated final exam: only the students who failed so few subjects, only in those subjects, with the same marks. The papers come and go by themselves when the final exam is corrected. One re-exam for each final exam; the school's rule of that day stays with it.
+- **Result:** the whole final result with the better marks in it. Who was absent keeps the first marks. No positions. Report cards, SMS, the portal and the teachers' app work as for any exam; "Result published" goes only to the families of those who sat it.
+- **Promotion:** such students are set to **Decide later** until the re-exam is calculated, then Promote or Repeat by its result.
+- The re-exam stays in the lists of exams and of marks to enter after the new session is current, until it is published.
+- Migration: `exams.reexam_of`, `exams.reexam_max`.
+
 ## The final exam decides who moves up (29 Dec 2026)
 
 - **Fixed: lost results.** Once students were promoted, calculating their exam again, or correcting one mark for a class that was partly moved, deleted the results of everyone who had moved on. An exam now keeps the students of its own class and session: promoted, repeating and passed out. Its marks can still be corrected.

@@ -59,7 +59,7 @@ class TeacherController extends Controller
         abort_unless($this->tenant->require()->hasModule('exams'), 404);
         $session = AcademicSession::current();
         $svc = app(ExamService::class);
-        $exams = $session ? Exam::query()->where('session_id', $session->id)->orderByDesc('start_date')->orderByDesc('id')->limit(20)->get() : collect();
+        $exams = $session ? Exam::query()->inSession($session->id)->orderByDesc('start_date')->orderByDesc('id')->limit(20)->get() : collect();
 
         return $this->etagJson($request, ['exams' => $exams->map(function (Exam $exam) use ($u, $svc) {
             $ids = $svc->enterablePaperIds($u, $exam);
@@ -71,7 +71,7 @@ class TeacherController extends Controller
                 'from' => $exam->start_date?->toDateString(), 'to' => $exam->end_date?->toDateString(),
                 'papers' => $papers->sortBy(fn ($p) => ($p->schoolClass?->name ?? '').'|'.($p->subject?->name ?? ''))->map(fn ($p) => [
                     'id' => $p->id, 'class' => $p->schoolClass?->name, 'subject' => $p->subject?->name, 'date' => $p->date?->toDateString(),
-                    'total_marks' => $p->total_marks, 'entered' => (int) ($entered[$p->id] ?? 0), 'students' => $svc->roster($exam, $p->class_id)->count(),
+                    'total_marks' => $p->total_marks, 'entered' => (int) ($entered[$p->id] ?? 0), 'students' => $svc->rosterFor($p, $exam)->count(),
                 ])->values(),
             ];
         })->filter(fn ($e) => count($e['papers']) > 0)->values()]);

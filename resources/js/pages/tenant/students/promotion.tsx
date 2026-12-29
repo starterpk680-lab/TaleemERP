@@ -17,19 +17,22 @@ import { cn } from '@/lib/utils';
 import type { ClassOption } from '@/types/students';
 
 type Row = { student_id: number; name: string; admission_no: string; father_name: string | null; section: string; section_id: number; roll_no: number | null; status: string; placed: boolean };
-type Action = 'promote' | 'repeat' | 'leave' | 'graduate';
-type Result = { result: 'pass' | 'fail' | 'incomplete' | string; percentage: number; grade: string; failed_subjects: number };
+type Action = 'promote' | 'repeat' | 'leave' | 'graduate' | 'wait';
+type Result = { result: 'pass' | 'fail' | 'incomplete' | string; percentage: number; grade: string; failed_subjects: number; reexam?: 'waiting' | 'done' };
 type ExamOption = { id: number; name: string; type: string; type_label: string; end_date: string | null; published: boolean };
-type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null; exam: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[]; moved: number; exams: ExamOption[]; finalWaiting: { id: number; name: string } | null; results: Record<number, Result> };
+type Props = { sessions: { id: number; name: string; is_current: boolean }[]; classes: ClassOption[]; filters: { from: number | null; class: number | null; exam: number | null }; suggestedTo: { session: number | null; class: number | null }; students: Row[]; moved: number; exams: ExamOption[]; finalWaiting: { id: number; name: string } | null; results: Record<number, Result>; reexam: { max: number; exam: { id: number; name: string } | null } | null };
 
-const ACTIONS: { value: Action; label: string; tone: string; help: string }[] = [
+const ALL_ACTIONS: { value: Action; label: string; tone: string; help: string }[] = [
     { value: 'promote', label: 'Promote', tone: 'border-success/40 bg-success/10 text-success', help: 'Moves up to the next class in the new session.' },
     { value: 'repeat', label: 'Repeat', tone: 'border-warning/40 bg-warning/10 text-amber-700 dark:text-warning', help: 'Stays in the same class for the new session. No class to choose.' },
     { value: 'graduate', label: 'Pass out', tone: 'border-primary/40 bg-primary/10 text-primary', help: 'Finished school (completed the last class, e.g. Matric or 2nd year). Leaves with a passed-out record.' },
     { value: 'leave', label: 'Left', tone: 'border-destructive/40 bg-destructive/10 text-destructive', help: 'Left the school (moved away, changed school). No class to choose.' },
+    { value: 'wait', label: 'Decide later', tone: 'border-info/40 bg-info/10 text-info', help: 'Waits for the re-exam. Stays here for now; come back when it is decided.' },
 ];
 
-export default function Promotion({ sessions, classes, filters, suggestedTo, students, moved, exams, finalWaiting, results }: Props) {
+export default function Promotion({ sessions, classes, filters, suggestedTo, students, moved, exams, finalWaiting, results, reexam }: Props) {
+    // Waiting is only offered where the school holds a re-exam.
+    const ACTIONS = ALL_ACTIONS.filter((a) => a.value !== 'wait' || reexam);
     useBreadcrumbs([{ title: 'Students', href: tenantUrl(usePage().props.tenant?.slug ?? '', 'students') }, { title: 'Promotion' }]);
     const slug = usePage().props.tenant?.slug ?? '';
     const url = tenantUrl(slug, 'students/promotion');
@@ -41,9 +44,10 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     const exam = exams.find((x) => x.id === filters.exam);
     const fromSession = sessions.find((s) => s.id === filters.from);
     const nextSession = sessions.find((s) => s.id === suggestedTo.session);
-    /** Pass → promote (or pass out from the last class); fail → repeat; no full result → the usual default, to be checked. */
+    /** Pass → promote (or pass out from the last class); fail → repeat, or wait when a re-exam is still to come; no full result → the usual default, to be checked. */
     const suggest = (id: number): Action => {
         const r = results[id];
+        if (r?.reexam === 'waiting') return 'wait';
         if (r?.result === 'fail') return 'repeat';
         return isLast ? 'graduate' : 'promote';
     };
@@ -66,7 +70,8 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     }, [filters.from, filters.class, filters.exam, students]);
     useEffect(() => { if (toClass && toClass.sections.length === 1) form.setData('to_section_id', toClass.sections[0].id); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [form.data.to_class_id]);
 
-    const counts = useMemo(() => { const c: Record<Action, number> = { promote: 0, repeat: 0, leave: 0, graduate: 0 }; Object.values(form.data.decisions).forEach((d) => c[d.action]++); return c; }, [form.data.decisions]);
+    const counts = useMemo(() => { const c: Record<Action, number> = { promote: 0, repeat: 0, leave: 0, graduate: 0, wait: 0 }; Object.values(form.data.decisions).forEach((d) => c[d.action]++); return c; }, [form.data.decisions]);
+    const moving = counts.promote + counts.repeat + counts.leave + counts.graduate;
     const setAll = (a: Action) => form.setData('decisions', Object.fromEntries(pending.map((s) => [s.student_id, { action: a }])));
     const useResults = () => form.setData('decisions', Object.fromEntries(pending.map((s) => [s.student_id, { action: suggest(s.student_id) }])));
     const go = (next: Record<string, unknown>) => router.get(url, { ...filters, ...next }, { preserveScroll: true });
@@ -74,8 +79,8 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         const toSession = sessions.find((s) => s.id === form.data.to_session_id)?.name;
-        if (!(await confirm({ title: `Apply to ${pending.length} students?`, description: `${[counts.promote && `${counts.promote} promoted to ${toClass?.name ?? '—'}`, counts.repeat && `${counts.repeat} repeating ${fromClass?.name}`, counts.graduate && `${counts.graduate} passing out (finished school)`, counts.leave && `${counts.leave} leaving the school`].filter(Boolean).join(', ')} — session ${toSession}. ${exam ? `Results used: ${exam.name}.` : 'No exam results are used.'} New roll numbers are assigned. You can correct individual students afterwards.`, confirmText: 'Apply' }))) return;
-        form.transform((d) => ({ ...d, decisions: Object.fromEntries(Object.entries(d.decisions).map(([id, v]) => [id, { action: v.action, section_id: v.section_id ?? null }])), to_class_id: d.to_class_id || null, to_section_id: d.to_section_id || null, repeat_section_id: d.repeat_section_id || null }));
+        if (!(await confirm({ title: `Apply to ${moving} student${moving === 1 ? '' : 's'}?`, description: `${[counts.promote && `${counts.promote} promoted to ${toClass?.name ?? '—'}`, counts.repeat && `${counts.repeat} repeating ${fromClass?.name}`, counts.graduate && `${counts.graduate} passing out (finished school)`, counts.leave && `${counts.leave} leaving the school`].filter(Boolean).join(', ')} — session ${toSession}. ${exam ? `Results used: ${exam.name}.` : 'No exam results are used.'} New roll numbers are assigned. You can correct individual students afterwards.${counts.wait ? ` ${counts.wait} wait for the re-exam and stay here.` : ''}`, confirmText: 'Apply' }))) return;
+        form.transform((d) => ({ ...d, decisions: Object.fromEntries(Object.entries(d.decisions).filter(([, v]) => v.action !== 'wait').map(([id, v]) => [id, { action: v.action, section_id: v.section_id ?? null }])), to_class_id: d.to_class_id || null, to_section_id: d.to_section_id || null, repeat_section_id: d.repeat_section_id || null }));
         form.post(url, { preserveScroll: true });
     };
 
@@ -96,7 +101,10 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                 </SectionCard>
 
                 {pending.length > 0 && (exam?.type === 'final' ? (
-                    <Alert><CheckCircle2 /><AlertDescription>The final exam “{exam.name}” decides: who passed moves up, who failed repeats. Check the list below, then apply.</AlertDescription></Alert>
+                    <Alert><CheckCircle2 /><AlertDescription><p>The final exam “{exam.name}” decides: who passed moves up, who failed repeats.{' '}
+                        {reexam && (reexam.exam ? <>Who failed {reexam.max === 1 ? '1 subject' : `up to ${reexam.max} subjects`} is decided by <Link href={tenantUrl(slug, `exams/${reexam.exam.id}`)} className="font-medium text-primary hover:underline">{reexam.exam.name}</Link>.{' '}</>
+                            : <>Who failed {reexam.max === 1 ? '1 subject' : `up to ${reexam.max} subjects`} waits for the re-exam, which you create on the <Link href={tenantUrl(slug, `exams/${exam.id}`)} className="font-medium text-primary hover:underline">exam page</Link>.{' '}</>)}
+                        Check the list below, then apply.</p></AlertDescription></Alert>
                 ) : exam ? (
                     <Alert><TriangleAlert /><AlertDescription>“{exam.name}” is a {exam.type_label.toLowerCase()}, not the final exam. Use it only if your school decides by it.</AlertDescription></Alert>
                 ) : (
@@ -134,6 +142,7 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                                 {counts.repeat > 0 && <li>{counts.repeat} repeating: they stay in <b className="text-foreground">{fromClass?.name}</b> for the new session — no class to choose.</li>}
                                 {counts.graduate > 0 && <li>{counts.graduate} passing out: they finished school and are marked as passed out — no class to choose.</li>}
                                 {counts.leave > 0 && <li>{counts.leave} left: they are marked as left the school — no class to choose.</li>}
+                                {counts.wait > 0 && <li>{counts.wait} waiting for the re-exam: they stay here until you decide.</li>}
                                 {isLast && <li>{fromClass?.name} is your highest class, so students are marked as passed out by default.</li>}
                             </ul>
                         </SectionCard>
@@ -150,7 +159,7 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                                     const r = results[s.student_id];
                                     return (
                                         <li key={s.student_id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                                            <div className="min-w-0"><p className="font-medium">{s.roll_no ? <span className="mr-2 text-muted-foreground tabular-nums">{s.roll_no}.</span> : null}{s.name}</p><p className="text-small text-muted-foreground">{s.admission_no} · {s.section}{s.father_name ? ` · ${s.father_name}` : ''}{s.status === 'inactive' ? ' · inactive' : ''}</p>{hasResults && <p className={cn('mt-0.5 text-xs font-medium', r?.result === 'pass' ? 'text-success' : r?.result === 'fail' ? 'text-destructive' : 'text-amber-700 dark:text-warning')}>{r ? `${r.result === 'pass' ? 'Passed' : r.result === 'fail' ? `Failed${r.failed_subjects ? ` in ${r.failed_subjects} subject${r.failed_subjects === 1 ? '' : 's'}` : ''}` : 'Result incomplete'} · ${r.percentage}% · ${r.grade}` : 'No result in this exam'}</p>}</div>
+                                            <div className="min-w-0"><p className="font-medium">{s.roll_no ? <span className="mr-2 text-muted-foreground tabular-nums">{s.roll_no}.</span> : null}{s.name}</p><p className="text-small text-muted-foreground">{s.admission_no} · {s.section}{s.father_name ? ` · ${s.father_name}` : ''}{s.status === 'inactive' ? ' · inactive' : ''}</p>{hasResults && <p className={cn('mt-0.5 text-xs font-medium', r?.result === 'pass' ? 'text-success' : r?.result === 'fail' ? 'text-destructive' : 'text-amber-700 dark:text-warning')}>{r ? `${r.result === 'pass' ? 'Passed' : r.result === 'fail' ? `Failed${r.failed_subjects ? ` in ${r.failed_subjects} subject${r.failed_subjects === 1 ? '' : 's'}` : ''}` : 'Result incomplete'}${r.reexam === 'waiting' ? ', re-exam to come' : r.reexam === 'done' ? ' after the re-exam' : ''} · ${r.percentage}% · ${r.grade}` : 'No result in this exam'}</p>}</div>
                                             {s.placed ? (
                                                 <span className="inline-flex items-center gap-1.5 text-small text-success"><CheckCircle2 className="size-4" /> Already placed in the new session</span>
                                             ) : (
@@ -165,9 +174,9 @@ export default function Promotion({ sessions, classes, filters, suggestedTo, stu
                         </SectionCard>
 
                         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur">
-                            <p className="text-small text-muted-foreground">{counts.promote} promote · {counts.repeat} repeat · {counts.graduate} pass out · {counts.leave} left</p>
+                            <p className="text-small text-muted-foreground">{counts.promote} promote · {counts.repeat} repeat · {counts.graduate} pass out · {counts.leave} left{counts.wait ? ` · ${counts.wait} later` : ''}</p>
                             {(form.errors as Record<string, string>).decisions && <p className="text-small text-destructive">{(form.errors as Record<string, string>).decisions}</p>}
-                            <Button type="submit" loading={form.processing} disabled={pending.length === 0 || !form.data.to_session_id}><ArrowUpCircle /> Apply promotion</Button>
+                            <Button type="submit" loading={form.processing} disabled={moving === 0 || !form.data.to_session_id}><ArrowUpCircle /> Apply promotion</Button>
                         </div>
                     </>
                 )}

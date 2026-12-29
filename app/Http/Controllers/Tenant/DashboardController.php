@@ -158,10 +158,10 @@ class DashboardController extends Controller
             $marks = [];
             if ($inst->hasModule('exams') && $u->hasPermission('marks.enter') && ! $u->hasPermission('marks.enter_all')) {
                 $service = app(ExamService::class);
-                foreach (Exam::query()->where('session_id', $session->id)->whereNull('published_at')->latest('id')->limit(5)->get() as $exam) {
+                foreach (Exam::query()->inSession($session->id)->whereNull('published_at')->latest('id')->limit(5)->get() as $exam) {
                     $ids = $service->enterablePaperIds($u, $exam) ?? collect();
                     foreach (ExamPaper::query()->whereIn('id', $ids)->with(['subject:id,name', 'schoolClass:id,name'])->withCount(['marks as entered' => fn ($q) => $q->where(fn ($x) => $x->whereNotNull('marks')->orWhere('is_absent', true))])->get() as $p) {
-                        $students = $service->roster($exam, $p->class_id)->count();
+                        $students = $service->rosterFor($p, $exam)->count();
                         if ($students > $p->entered) {
                             $marks[] = ['exam_id' => $exam->id, 'paper_id' => $p->id, 'exam' => $exam->name, 'label' => ($p->schoolClass?->name ?? '').' · '.($p->subject?->name ?? ''), 'entered' => $p->entered, 'students' => $students];
                         }
@@ -187,7 +187,7 @@ class DashboardController extends Controller
 
         // Principal / exam controller: exam progress this session.
         if ($inst->hasModule('exams') && $session && $can('results.calculate', 'results.publish')) {
-            $out['exams'] = Exam::query()->where('session_id', $session->id)->withCount(['papers', 'results'])->latest('id')->limit(4)->get()->map(function ($e) {
+            $out['exams'] = Exam::query()->inSession($session->id)->withCount(['papers', 'results'])->latest('id')->limit(4)->get()->map(function ($e) {
                 $paperIds = $e->papers()->pluck('id');
                 $entered = ExamMark::query()->whereIn('paper_id', $paperIds)->where(fn ($q) => $q->whereNotNull('marks')->orWhere('is_absent', true))->count();
 

@@ -61,6 +61,13 @@ No exam moves a student by itself. The **final exam** suggests it, and you confi
 
 The results of the final exam stay, and can still be corrected, after the students have moved.
 
+**Re-exam (supplementary), for schools that hold one.** Switch it on in **Settings → Grading → Re-exam after the final exam** and choose in how many failed subjects a student may sit again. Other schools leave it off and see nothing of it.
+
+1. Calculate the final exam, open it and press **Create re-exam**. The students and their failed subjects are added for you.
+2. Set the dates, print the date sheet, enter the marks and calculate, as for any exam.
+3. The better marks count. The report card of the re-exam shows the whole final result with the new marks in it. Positions stay those of the final exam.
+4. In **Promotion**, students who wait for the re-exam are set to **Decide later** and stay where they are. The others can move up already. After the re-exam, open the class again: passed = Promote, failed = Repeat.
+
 ## 4. Reports
 
 **Reports** (left menu, under Overview) lists every report you are allowed to see, grouped by Students, Attendance, Fees, Accounts, Exams, HR, Communication and Library.

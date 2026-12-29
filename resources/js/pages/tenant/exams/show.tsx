@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { BarChart3, CalendarDays, Lock, LockOpen, MessageSquareText, NotebookPen, Pencil, Plus, Printer, Send, Trash2 } from 'lucide-react';
+import { BarChart3, CalendarDays, Lock, LockOpen, MessageSquareText, NotebookPen, Pencil, Plus, Printer, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
@@ -19,6 +19,14 @@ import { cn } from '@/lib/utils';
 import { dateRange, ExamForm, type ExamRow } from './index';
 
 type Paper = { id: number; class_id: number; class: string | null; subject_id: number; subject: string | null; optional: boolean; date: string | null; start_time: string | null; end_time: string | null; total_marks: number; pass_marks: number | null; room: string | null; entered: number; students: number; can_enter: boolean };
+type Reexam = {
+    max: number;
+    // on a final exam
+    made?: { id: number; name: string; published: boolean } | null; calculated?: boolean; students?: number; can?: boolean; settings?: boolean;
+    // on the re-exam itself
+    of?: { id: number; name: string } | null;
+};
+type Sitting = { id: number; name: string; admission_no: string | null; roll_no: number | null; class_id: number; section: string | null; subjects: string[] };
 type ResultSms = { enabled: boolean; sms_on: boolean; due_at: string | null; queued: number; changed?: number; no_phone: number; last_at: string | null; delivered: number; failed: number; students: number; delay: number; slow: string | null };
 type Props = {
     resultSms: ResultSms | null;
@@ -26,6 +34,7 @@ type Props = {
     classes: { id: number; name: string }[];
     subjects: { id: number; name: string; code: string | null }[];
     papers: Paper[];
+    reexam: (Omit<Reexam, 'students'> & { students?: number | Sitting[] }) | null;
     passPercentage: number;
     types: Record<string, string>;
     can: { create: boolean; edit: boolean; delete: boolean; calculate: boolean; publish: boolean; correct?: boolean; print: boolean; enter: boolean; enter_all: boolean };
@@ -73,7 +82,9 @@ function PaperForm({ paper, exam, url, classes, subjects, passPercentage, onClos
     );
 }
 
-export default function ExamShow({ exam, classes, subjects, papers, passPercentage, types, can, resultSms }: Props) {
+export default function ExamShow({ exam, classes, subjects, papers, passPercentage, types, can, resultSms, reexam }: Props) {
+    const isReexam = exam.type === 'reexam';
+    const sitting = Array.isArray(reexam?.students) ? reexam.students : [];
     const slug = usePage().props.tenant?.slug ?? '';
     const base = tenantUrl(slug, `exams/${exam.id}`);
     useBreadcrumbs([{ title: 'Exams', href: tenantUrl(slug, 'exams') }, { title: exam.name }]);
@@ -127,7 +138,10 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                 {published && resultSms && can.publish && <ResultSmsCard sms={resultSms} url={`${base}/result-sms`} settingsUrl={tenantUrl(slug, 'settings#notifications')} messagesUrl={tenantUrl(slug, 'communication')} />}
                 {papers.length > 0 && <p className="text-small text-muted-foreground">Marks entered: <b className="text-foreground tabular-nums">{totalEntered}</b> of {totalExpected} ({totalExpected ? Math.round((totalEntered * 100) / totalExpected) : 0}%).</p>}
 
-                {can.edit && (
+                {isReexam && reexam?.of && <Alert><RotateCcw /><AlertDescription><p>Re-exam of <Link href={tenantUrl(slug, `exams/${reexam.of.id}`)} className="font-medium text-primary hover:underline">{reexam.of.name}</Link>, for students who failed {reexam.max === 1 ? '1 subject' : `up to ${reexam.max} subjects`}. Each student sits only the failed subjects. The better marks count, and the report card shows the whole final result with the new marks in it. Promotion uses this result.</p></AlertDescription></Alert>}
+                {exam.type === 'final' && reexam && <ReexamCard reexam={reexam as Reexam} exam={exam} slug={slug} url={base} />}
+
+                {can.edit && !isReexam && (
                     <div className="flex flex-wrap gap-2">
                         <Button onClick={() => setAdding(true)}><Plus /> Add classes</Button>
                         <Button variant="outline" onClick={() => setPaperDialog('new')}><Plus /> Add a single paper</Button>
@@ -155,7 +169,7 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                                                 <td className="px-4 py-2.5 text-right whitespace-nowrap">
                                                     {p.can_enter && <Button size="sm" variant={done ? 'outline' : 'default'} asChild><Link href={`${base}/papers/${p.id}/marks`}><NotebookPen /> {published ? 'View marks' : 'Enter marks'}</Link></Button>}
                                                     {can.edit && <Button size="icon" variant="ghost" aria-label={`Edit ${p.subject}`} onClick={() => setPaperDialog(p)}><Pencil /></Button>}
-                                                    {can.edit && !published && <Button size="icon" variant="ghost" aria-label={`Remove ${p.subject}`} onClick={() => removePaper(p)}><Trash2 /></Button>}
+                                                    {can.edit && !published && !isReexam && <Button size="icon" variant="ghost" aria-label={`Remove ${p.subject}`} onClick={() => removePaper(p)}><Trash2 /></Button>}
                                                 </td>
                                             </tr>
                                         );
@@ -163,6 +177,14 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                                 </tbody>
                             </table>
                         </div>
+                        {isReexam && (
+                            <div className="border-t px-4 py-3">
+                                <p className="text-small font-medium">Who sits again</p>
+                                <ul className="mt-1.5 grid gap-x-6 gap-y-1 text-small sm:grid-cols-2">
+                                    {sitting.filter((s) => s.class_id === classId).map((s) => <li key={s.id}>{s.name}<span className="text-muted-foreground"> · {[s.section, s.roll_no ? `Roll ${s.roll_no}` : null].filter(Boolean).join(' · ')}: {s.subjects.join(', ')}</span></li>)}
+                                </ul>
+                            </div>
+                        )}
                     </SectionCard>
                 ))}
             </div>
@@ -187,6 +209,43 @@ export default function ExamShow({ exam, classes, subjects, papers, passPercenta
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/** On a final exam: hold a re-exam for the failed subjects, or open the one that was made. */
+function ReexamCard({ reexam, exam, slug, url }: { reexam: Reexam; exam: ExamRow; slug: string; url: string }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ name: `Re-exam: ${exam.name}`.slice(0, 120), start_date: '', end_date: '' });
+    const upTo = reexam.max === 1 ? '1 subject' : `up to ${reexam.max} subjects`;
+    const n = reexam.students ?? 0;
+    const submit = (e: FormEvent) => { e.preventDefault(); form.post(`${url}/re-exam`); };
+    if (!reexam.made && !reexam.max && !(reexam.settings && reexam.calculated)) return null;
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+            <p className="flex min-w-0 flex-1 basis-60 items-start gap-2 text-small"><RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" /><span>
+                {reexam.made ? <>There is a re-exam for the failed subjects: <b>{reexam.made.name}</b>{reexam.made.published ? ' (published)' : ''}.</>
+                    : !reexam.max ? <>Does your school hold a re-exam for failed subjects? Switch it on in <Link href={tenantUrl(slug, 'settings#grading')} className="font-medium underline">Settings → Grading</Link>.</>
+                        : !reexam.calculated ? <>Your school holds a re-exam for students who failed {upTo}. Calculate the results first, then create it here.</>
+                            : n > 0 ? <><b>{n} {n === 1 ? 'student' : 'students'}</b> failed {upTo} and may sit a re-exam in the failed subjects.</>
+                                : <>Nobody may sit a re-exam: no student failed only {upTo}.</>}
+            </span></p>
+            {reexam.made ? <Button size="sm" variant="outline" asChild><Link href={tenantUrl(slug, `exams/${reexam.made.id}`)}>Open re-exam</Link></Button>
+                : n > 0 && reexam.can && <Button size="sm" onClick={() => setOpen(true)}><Plus /> Create re-exam</Button>}
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent>
+                    <form onSubmit={submit} noValidate className="space-y-4">
+                        <DialogHeader><DialogTitle>Create re-exam</DialogTitle><DialogDescription>{n} {n === 1 ? 'student sits' : 'students sit'} only the subjects they failed. The papers are added for you, with the same marks as before.</DialogDescription></DialogHeader>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <FormField label="Name" htmlFor="re_n" error={form.errors.name} required className="sm:col-span-2"><Input id="re_n" value={form.data.name} maxLength={120} onChange={(e) => form.setData('name', e.target.value)} /></FormField>
+                            <FormField label="Starts on" htmlFor="re_s" error={form.errors.start_date}><Input id="re_s" type="date" value={form.data.start_date} onChange={(e) => form.setData('start_date', e.target.value)} /></FormField>
+                            <FormField label="Ends on" htmlFor="re_e" error={form.errors.end_date}><Input id="re_e" type="date" value={form.data.end_date} min={form.data.start_date || undefined} onChange={(e) => form.setData('end_date', e.target.value)} /></FormField>
+                        </div>
+                        {(form.errors as Record<string, string>).reexam && <p className="text-small text-destructive">{(form.errors as Record<string, string>).reexam}</p>}
+                        <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" loading={form.processing}>Create re-exam</Button></DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }
 
