@@ -94,11 +94,19 @@ Page titles and descriptions (Super Admin → Website → Pages → SEO) lead wi
 
 Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep talking to the ones who reply, all inside Super Admin.
 
-1. **Add schools:** one by one (**Add school**) or **Import list** (Excel .xlsx or CSV; first row: `school, name, email, phone, city`; school and email are needed; emails already on the list are skipped). Only add addresses the school published or gave you.
+1. **Add schools:** one by one (**Add school**) or **Import list** (Excel .xlsx or CSV; first row: `school, name, email, phone, city, agreed`). A school needs an email **or** a mobile number; schools already on the list are skipped. Only add addresses the school published or gave you.
 2. **Send:** tick schools that show *Not contacted*, press **Send intro email**, pick a template, check the preview, **Send**. Emails go out one by one about 7–10 minutes apart, Monday–Saturday in working hours (default 09:00–18:00 Pakistan time), at most **40 a day** (change it in Settings). Slow sending keeps them out of spam folders.
 3. **Follow-up:** if a school has not replied after **4 days**, one short follow-up goes in the same email thread. Never more than one. A reply, an unsubscribe or a bounce stops it.
 4. **Replies:** every 5 minutes the info@ inbox is read (read-only: nothing is marked read, moved or deleted). Replies to these emails appear on the school with a **new** badge. Open the school to read the thread and write back; your reply goes out at once, in the same thread, and does not count toward the daily limit. Use **Edit** to set the stage (Interested, Signed up, Not interested) and keep notes.
 5. **Stopping:** every email has an unsubscribe link (and Gmail's one-click unsubscribe). A school that clicks it, replies "stop", or whose address bounces is never emailed again automatically.
+
+**Schools without an email: SMS and WhatsApp**
+
+- **At once, nothing to set up:** open the school, press **Use “Short SMS”** or write your own words, then **Open in WhatsApp** or **Open in SMS app**. The text is filled in on the device you are using; you press send there. It is noted in the conversation.
+- **Send SMS from the website:** goes through your own Android phone with the TaleemERP SMS app. Connect the phone in a school account of your own (Communication → SMS settings), then choose that account in Marketing → Settings → SMS and confirm that the SIM is yours. **Never a customer's account.** The SMS are also listed there under Communication.
+- **Only who agreed:** tick **They agreed to get SMS** when the person gave you the number. Without it “Send SMS” stays off. SMS to people who did not agree are against PTA rules; they can be reported to 9000 and the SIM blocked. If the same SIM sends the SMS to parents, those stop as well.
+- **Send intro SMS** for ticked schools works like the emails: one by one, same hours, at most 20 a day (Settings, up to 50). One number gets it once. There is no automatic second SMS.
+- **Answers come to the phone**, not to the website. If someone says no, set the stage to *Not interested* under Edit: nothing goes to them any more.
 
 **Main inbox, not Promotions:** keep **Email style = Personal** (Settings). Emails then look like one you typed yourself: plain text, no links or images. Also set your own name (sender), write short emails that end with a question, avoid words like "free", "offer", "discount", and send slowly. Gmail decides per person; a school that replies once usually gets your next emails in the main inbox. **Tracked** style shows opens and clicks, but Gmail more often files it under Promotions.
 

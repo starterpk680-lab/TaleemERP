@@ -12,7 +12,7 @@ import { tenantUrl } from '@/lib/urls';
 import type { Paginated } from '@/types/pagination';
 
 type Batch = { id: number; title: string; channel: 'sms' | 'whatsapp'; source: string; total: number; sent: number; failed: number; parts: number; cost: number; status: string; by: string | null; created_at: string | null };
-export const sources: Record<string, string> = { bulk: 'Bulk', single: 'Single', absent_alert: 'Absence alert', notice: 'Notice', fee_reminder: 'Fee reminder' };
+export const sources: Record<string, string> = { bulk: 'Bulk', marketing: 'Marketing', single: 'Single', absent_alert: 'Absence alert', notice: 'Notice', fee_reminder: 'Fee reminder' };
 
 export default function Outbox({ batches, filters }: { batches: Paginated<Batch>; filters: { source: string | null } }) {
     useBreadcrumbs([{ title: 'Outbox' }]);

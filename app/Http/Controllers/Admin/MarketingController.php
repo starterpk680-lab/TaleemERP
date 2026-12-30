@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Phone\PhoneNumber;
 use App\Http\Controllers\Controller;
 use App\Models\Marketing\MarketingMessage;
 use App\Models\Marketing\MarketingProspect;
 use App\Models\Marketing\MarketingTemplate;
 use App\Modules\Marketing\MarketingInbox;
 use App\Modules\Marketing\Outreach;
+use App\Modules\Marketing\OutreachSms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -33,19 +35,23 @@ class MarketingController extends Controller
         'stopped' => ['unsubscribed', 'bounced', 'not_interested'],
     ];
 
-    public function __construct(private Outreach $outreach, private MarketingInbox $inbox, private AuditLogger $audit) {}
+    public function __construct(private Outreach $outreach, private MarketingInbox $inbox, private AuditLogger $audit, private OutreachSms $sms) {}
 
     public function index(Request $request): Response
     {
+        $this->sms->sync();
         $status = array_key_exists((string) $request->query('status'), self::FILTERS) ? (string) $request->query('status') : 'all';
         $search = trim((string) $request->query('search', ''));
         $items = MarketingProspect::query()
             ->when(self::FILTERS[$status], fn ($q, $in) => $q->whereIn('status', $in))
-            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('school_name', 'like', "%{$search}%")->orWhere('contact_name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%")))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('school_name', 'like', "%{$search}%")->orWhere('contact_name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")
+                ->when(ltrim((string) preg_replace('/\D/', '', $search), '0'), fn ($x, $digits) => strlen($digits) >= 4 ? $x->orWhere('sms_to', 'like', "%{$digits}%") : $x)))
             ->orderByDesc('unread_replies')->orderByRaw("FIELD(status, 'replied', 'interested', 'contacted', 'queued', 'new') desc")->latest('id')
             ->paginate(25)->withQueryString()
             ->through(fn (MarketingProspect $p) => [
-                ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up']),
+                ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up', 'sms_ok']),
+                'can_email' => $p->canEmail(),
+                'can_sms' => $p->canSms(),
                 'last_contacted_at' => $p->last_contacted_at?->toIso8601String(),
                 'opened_at' => $p->opened_at?->toIso8601String(),
                 'clicked_at' => $p->clicked_at?->toIso8601String(),
@@ -73,9 +79,13 @@ class MarketingController extends Controller
                 'sender' => $this->outreach->senderName(),
                 'inbox' => $this->inbox->lastCheck(),
                 'inbox_ready' => $this->inbox->configured(),
+                'sms_today' => $this->outreach->sentToday('sms'),
+                'sms_waiting' => $this->outreach->waiting('sms'),
+                'sms_ready' => $this->smsReady(),
                 'mail_password_set' => filled(config('mail.mailers.smtp.password')),
             ],
             'stats' => $this->outreach->stats(),
+            'smsSenders' => $this->sms->senders(),
         ]);
     }
 
@@ -113,7 +123,10 @@ class MarketingController extends Controller
         return redirect('/admin/marketing');
     }
 
-    /** CSV or Excel: school, name (owner/principal), email, phone, city. Duplicates and bad emails are skipped. */
+    /**
+     * CSV or Excel: school, name (owner/principal), email, phone, city, agreed. An email or a mobile number
+     * is needed. Duplicates and bad emails are skipped. Only "yes" under "agreed" allows SMS from our phone.
+     */
     public function import(Request $request): RedirectResponse
     {
         $request->validate(['file' => ['required', 'file', 'max:5120', 'mimes:csv,txt,xlsx']]);
@@ -130,10 +143,10 @@ class MarketingController extends Controller
                     $cells = array_map(fn ($c) => trim((string) ($c instanceof \DateTimeInterface ? $c->format('Y-m-d') : $c)), $row->toArray());
                     if ($map === null) {
                         $map = $this->columns($cells);
-                        if (! isset($map['email'], $map['school_name'])) {
+                        if (! isset($map['school_name']) || ! (isset($map['email']) || isset($map['phone']))) {
                             $reader->close();
 
-                            return back()->withErrors(['file' => 'The first row must name the columns: school, name, email, phone, city (school and email are needed).']);
+                            return back()->withErrors(['file' => 'The first row must name the columns: school, name, email, phone, city, agreed (school, and email or phone, are needed).']);
                         }
 
                         continue;
@@ -143,14 +156,18 @@ class MarketingController extends Controller
                     }
                     $get = fn (string $k) => isset($map[$k]) ? ($cells[$map[$k]] ?? '') : '';
                     $email = Str::lower($get('email'));
-                    if ($get('school_name') === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL) || MarketingProspect::query()->where('email', $email)->exists()) {
+                    $mobile = PhoneNumber::normalize($get('phone'));
+                    $known = $email !== ''
+                        ? ! filter_var($email, FILTER_VALIDATE_EMAIL) || MarketingProspect::query()->where('email', $email)->exists()
+                        : ! $mobile || MarketingProspect::query()->where('sms_to', $mobile)->exists();
+                    if ($get('school_name') === '' || $known) {
                         $skipped++;
 
                         continue;
                     }
                     $p = MarketingProspect::query()->create([
                         'school_name' => Str::limit($get('school_name'), 185, ''), 'contact_name' => Str::limit($get('contact_name'), 115, '') ?: null,
-                        'email' => $email, 'phone' => Str::limit($get('phone'), 38, '') ?: null, 'city' => Str::limit($get('city'), 78, '') ?: null, 'status' => 'new',
+                        'email' => $email ?: null, 'sms_ok' => $mobile && in_array(Str::lower($get('agreed')), ['yes', 'y', '1', 'true', 'haan', 'han', 'ji'], true), 'phone' => Str::limit($get('phone'), 38, '') ?: null, 'city' => Str::limit($get('city'), 78, '') ?: null, 'status' => 'new',
                     ]);
                     $p->forceFill(['created_by' => $request->user()->id])->save();
                     $added++;
@@ -161,7 +178,7 @@ class MarketingController extends Controller
         } catch (Throwable $e) {
             return back()->withErrors(['file' => 'Could not read the file. Save it as CSV or Excel (.xlsx) and try again.']);
         }
-        $this->toast("{$added} school".($added === 1 ? '' : 's').' added'.($skipped ? ", {$skipped} skipped (missing school or email, invalid email, or already on the list)." : '.'));
+        $this->toast("{$added} school".($added === 1 ? '' : 's').' added'.($skipped ? ", {$skipped} skipped (no school name, no valid email or mobile number, or already on the list)." : '.'));
 
         return back();
     }
@@ -173,15 +190,19 @@ class MarketingController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:1000'],
             'ids.*' => ['integer'],
-            'template_id' => ['required', Rule::exists('marketing_templates', 'id')->where('kind', 'intro')],
+            'template_id' => ['required', Rule::exists('marketing_templates', 'id')->whereIn('kind', ['intro', 'sms'])],
         ]);
         $template = MarketingTemplate::query()->findOrFail($data['template_id']);
+        $sms = $template->kind === 'sms';
+        if ($sms && ! $this->smsReady()) {
+            return back()->withErrors(['template_id' => 'Choose the phone that sends SMS first (Marketing → Settings).']);
+        }
         $r = $this->outreach->queueIntro(MarketingProspect::query()->whereIn('id', $data['ids'])->orderBy('id')->get(), $template, $request->user());
-        $this->audit->log('marketing.queued', null, "Queued {$r['queued']} introduction emails ({$template->name})", userId: $request->user()->id);
-        $limit = (int) $this->outreach->settings()['daily_limit'];
+        $this->audit->log('marketing.queued', null, "Queued {$r['queued']} introduction ".($sms ? 'SMS' : 'emails')." ({$template->name})", userId: $request->user()->id);
+        $limit = (int) $this->outreach->settings()[$sms ? 'sms_daily_limit' : 'daily_limit'];
         $this->toast($r['queued']
-            ? "{$r['queued']} email".($r['queued'] === 1 ? '' : 's')." will go out a few minutes apart (up to {$limit} a day, working hours).".($r['skipped'] ? " {$r['skipped']} already contacted, skipped." : '')
-            : 'Nothing to send: the selected schools were already contacted.', $r['queued'] ? 'success' : 'warning');
+            ? "{$r['queued']} ".($sms ? 'SMS' : 'email'.($r['queued'] === 1 ? '' : 's'))." will go out a few minutes apart (up to {$limit} a day, working hours).".($r['skipped'] ? " {$r['skipped']} skipped: already contacted, or ".($sms ? 'no mobile number that may be texted.' : 'no email.') : '')
+            : 'Nothing to send: the selected schools were already contacted, or '.($sms ? 'have no mobile number that may be texted.' : 'have no email.'), $r['queued'] ? 'success' : 'warning');
 
         return back();
     }
@@ -189,16 +210,20 @@ class MarketingController extends Controller
     public function show(MarketingProspect $prospect): Response
     {
         $prospect->forceFill(['unread_replies' => 0])->saveQuietly();
+        $this->sms->sync($prospect);
+        $sms = MarketingTemplate::query()->where('kind', 'sms')->orderByDesc('is_default')->orderBy('name')->get();
 
         return Inertia::render('admin/marketing/show', [
             'prospect' => [
-                ...$prospect->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'followed_up']),
+                ...$prospect->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'followed_up', 'sms_ok', 'sms_to']),
+                'can_sms' => $prospect->canSms(),
+                'may_contact' => $prospect->mayContact(),
                 'follow_up_at' => $prospect->follow_up_at?->toIso8601String(),
                 'can_email' => $prospect->canEmail(),
                 'unsubscribe_url' => $this->outreach->unsubscribeUrl($prospect),
             ],
             'messages' => $prospect->messages()->orderBy('id')->get()->map(fn (MarketingMessage $m) => [
-                ...$m->only(['id', 'direction', 'kind', 'subject', 'body', 'status', 'error']),
+                ...$m->only(['id', 'direction', 'kind', 'channel', 'subject', 'body', 'status', 'error']),
                 'new_text' => $m->direction === 'in' ? MarketingInbox::newText($m->body) : null,
                 'opened_at' => $m->opened_at?->toIso8601String(),
                 'last_opened_at' => $m->last_opened_at?->toIso8601String(),
@@ -206,17 +231,54 @@ class MarketingController extends Controller
                 'clicked_at' => $m->clicked_at?->toIso8601String(),
                 'click_count' => $m->click_count,
                 'bounced' => $m->bounced_at !== null,
-                'delivered' => $m->status === 'sent' && $m->bounced_at === null && ($m->sent_at?->lte(now()->subMinutes(Outreach::DELIVERED_AFTER_MINUTES)) || $m->opened_at || $prospect->replied_at),
+                'delivered' => $m->channel === 'email' && $m->status === 'sent' && $m->bounced_at === null && ($m->sent_at?->lte(now()->subMinutes(Outreach::DELIVERED_AFTER_MINUTES)) || $m->opened_at || $prospect->replied_at),
                 'tracked' => $m->track_token !== null,
                 'at' => ($m->received_at ?? $m->sent_at ?? $m->send_after ?? $m->created_at)?->toIso8601String(),
             ]),
             'statuses' => MarketingProspect::STATUSES,
+            'smsReady' => $this->smsReady(),
+            'smsTexts' => $sms->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'body' => $this->outreach->render($t, $prospect)['body']]),
         ]);
+    }
+
+    /** One SMS from our phone, now. */
+    public function text(Request $request, MarketingProspect $prospect): RedirectResponse
+    {
+        $data = $request->validate(['body' => ['required', 'string', 'min:2', 'max:480']]);
+        $stop = match (true) {
+            ! $prospect->mayContact() => 'This school asked not to be contacted, or signed up. Change the stage first.',
+            ! $prospect->canSms() => 'Tick “They agreed to get SMS” under Edit first.',
+            ! $this->smsReady() => 'Choose the phone that sends SMS first (Marketing → Settings).',
+            default => null,
+        };
+        if ($stop) {
+            return back()->withErrors(['body' => $stop]);
+        }
+        $m = $this->outreach->text($prospect, $data['body'], $request->user());
+        $this->toast($m->status === 'failed' ? 'Could not send: '.$m->error : 'SMS given to your phone.', $m->status === 'failed' ? 'error' : 'success');
+
+        return back();
+    }
+
+    /** The text was opened in WhatsApp or the SMS app on this device: note it in the conversation. */
+    public function opened(Request $request, MarketingProspect $prospect): RedirectResponse
+    {
+        $data = $request->validate(['via' => ['required', Rule::in(['whatsapp', 'sms_app'])], 'body' => ['required', 'string', 'min:2', 'max:2000']]);
+        abort_unless($prospect->sms_to && $prospect->mayContact(), 422);
+        $this->outreach->noteOpened($prospect, $data['via'], $data['body'], $request->user());
+
+        return back();
+    }
+
+    private function smsReady(): bool
+    {
+        return $this->sms->sender($this->outreach->settings()['sms_institution_id']) !== null;
     }
 
     public function reply(Request $request, MarketingProspect $prospect): RedirectResponse
     {
         $data = $request->validate(['body' => ['required', 'string', 'min:2', 'max:8000']]);
+        abort_unless($prospect->canEmail(), 422, 'No emails go to this school.');
         $m = $this->outreach->reply($prospect, $data['body'], $request->user());
         $this->toast($m->status === 'sent' ? 'Reply sent.' : 'Could not send: '.$m->error, $m->status === 'sent' ? 'success' : 'error');
 
@@ -225,13 +287,13 @@ class MarketingController extends Controller
 
     public function cancel(MarketingMessage $message): RedirectResponse
     {
-        abort_unless($message->status === 'queued', 422, 'Only emails that are still waiting can be cancelled.');
+        abort_unless($message->status === 'queued', 422, 'Only messages that are still waiting can be cancelled.');
         $message->forceFill(['status' => 'cancelled', 'error' => 'Cancelled by '.auth()->user()->name.'.'])->save();
         $p = $message->prospect;
         if ($p->status === 'queued' && ! $p->messages()->where('status', 'queued')->exists()) {
             $p->forceFill(['status' => $p->last_contacted_at ? 'contacted' : 'new'])->save();
         }
-        $this->toast('Email cancelled.');
+        $this->toast('Cancelled.');
 
         return back();
     }
@@ -243,12 +305,12 @@ class MarketingController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'kind' => ['required', Rule::in(array_keys(MarketingTemplate::KINDS))],
-            'subject' => ['required', 'string', 'max:200'],
-            'body' => ['required', 'string', 'max:3000'],
+            'subject' => ['nullable', 'required_unless:kind,sms', 'string', 'max:200'],
+            'body' => ['required', 'string', $request->input('kind') === 'sms' ? 'max:480' : 'max:3000'],
             'is_default' => ['boolean'],
         ]);
         $template ??= new MarketingTemplate;
-        $template->fill($data)->save();
+        $template->fill([...$data, 'subject' => $data['kind'] === 'sms' ? '' : $data['subject']])->save();
         if ($template->is_default) {
             MarketingTemplate::query()->where('kind', $template->kind)->whereKeyNot($template->id)->update(['is_default' => false]);
         }
@@ -279,7 +341,16 @@ class MarketingController extends Controller
             'style' => ['required', Rule::in(Outreach::STYLES)],
             'imap_host' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9.-]+$/i'],
             'imap_port' => ['required', 'integer', 'min:1', 'max:65535'],
-        ]);
+            'sms_institution_id' => ['nullable', 'integer', Rule::in($this->sms->senders()->pluck('id')->all())],
+            'sms_daily_limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:50'],
+        ], ['sms_institution_id.in' => 'This account has no working SMS connection.']);
+        $before = $this->outreach->settings()['sms_institution_id'];
+        $phone = $data['sms_institution_id'] ?? null;
+        if ($phone && $phone !== $before) {
+            // Never by accident a customer's SIM.
+            $request->validate(['sms_own' => ['accepted']], ['sms_own.accepted' => 'Confirm that this is your own phone and SIM.']);
+            $this->audit->log('marketing.sms_phone', null, 'Marketing SMS go through the phone of '.$this->sms->sender($phone)?->name, userId: $request->user()->id);
+        }
         $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies')]);
         $this->toast('Marketing settings saved.');
 
@@ -297,16 +368,24 @@ class MarketingController extends Controller
     /** @return array<string, mixed> */
     private function validateProspect(Request $request, ?MarketingProspect $p = null): array
     {
-        $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => Str::lower(trim((string) $request->input('email'))) ?: null]);
+        $mobile = PhoneNumber::normalize($request->input('phone'));
 
         return $request->validate([
             'school_name' => ['required', 'string', 'max:190'],
             'contact_name' => ['nullable', 'string', 'max:120'],
-            'email' => ['required', 'email:rfc', 'max:190', Rule::unique('marketing_prospects', 'email')->ignore($p?->id)],
-            'phone' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190', Rule::unique('marketing_prospects', 'email')->ignore($p?->id)],
+            'phone' => ['nullable', 'string', 'max:40', function ($attribute, $value, $fail) use ($request, $mobile, $p) {
+                if (! $mobile && ($request->input('email') === null || $request->boolean('sms_ok'))) {
+                    $fail('Enter a Pakistani mobile number, like 0300-1234567.');
+                } elseif ($mobile && $mobile !== $p?->sms_to && MarketingProspect::query()->where('sms_to', $mobile)->exists()) {
+                    $fail('This number is already on the list.');
+                }
+            }],
+            'sms_ok' => ['sometimes', 'boolean'],
             'city' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:5000'],
-        ], ['email.unique' => 'This email is already on the list.']);
+        ], ['email.unique' => 'This email is already on the list.', 'email.required_without' => 'Enter an email or a mobile number.']);
     }
 
     /** Finds the columns by their names in the first row (English, a few common words). @return array<string, int> */
@@ -318,6 +397,7 @@ class MarketingController extends Controller
             'email' => ['email', 'e mail', 'email address', 'e mail address', 'mail'],
             'phone' => ['phone', 'mobile', 'phone number', 'contact number', 'whatsapp', 'cell'],
             'city' => ['city', 'town', 'district', 'location'],
+            'agreed' => ['agreed', 'sms', 'sms ok', 'allowed', 'permission'],
         ];
         $map = [];
         foreach ($header as $i => $h) {

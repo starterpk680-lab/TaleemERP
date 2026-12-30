@@ -4,10 +4,10 @@ namespace App\Models\Marketing;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** A short email for introducing TaleemERP to a school. {placeholders} are filled per school. */
+/** A short email or SMS for introducing TaleemERP to a school. {placeholders} are filled per school. */
 class MarketingTemplate extends Model
 {
-    public const KINDS = ['intro' => 'First email', 'follow_up' => 'Follow-up'];
+    public const KINDS = ['intro' => 'First email', 'follow_up' => 'Follow-up', 'sms' => 'First SMS'];
 
     /** What can be written in a template, and what it becomes. */
     public const PLACEHOLDERS = [

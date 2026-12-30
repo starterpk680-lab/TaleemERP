@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Ban, Check, CheckCheck, Clock, Eye, MousePointerClick, CornerDownLeft, Mail, MailWarning, Pencil, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, Ban, Check, CheckCheck, Clock, Eye, MousePointerClick, CornerDownLeft, Mail, MailWarning, MessageCircle, MessageSquareText, Pencil, Send, Smartphone, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useConfirm } from '@/components/feedback/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
@@ -9,20 +9,24 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { cn } from '@/lib/utils';
-import { ProspectDialog, STAGE, type Prospect } from './index';
+import { ProspectDialog, smsLength, STAGE, type Prospect } from './index';
 
-type Message = { id: number; direction: 'out' | 'in'; kind: string; subject: string; body: string; new_text: string | null; status: string; error: string | null; at: string | null;
+type Message = { id: number; direction: 'out' | 'in'; kind: string; channel: 'email' | 'sms' | 'sms_app' | 'whatsapp'; subject: string | null; body: string; new_text: string | null; status: string; error: string | null; at: string | null;
     opened_at: string | null; last_opened_at: string | null; open_count: number; clicked_at: string | null; click_count: number; bounced: boolean; delivered: boolean; tracked: boolean;
 };
 type Props = {
-    prospect: Prospect & { can_email: boolean; unsubscribe_url: string };
+    prospect: Prospect & { can_email: boolean; can_sms: boolean; may_contact: boolean; sms_to: string | null; unsubscribe_url: string };
     messages: Message[];
     statuses: Record<string, string>;
+    smsReady: boolean;
+    smsTexts: { id: number; name: string; body: string }[];
 };
 
-const KIND: Record<string, string> = { intro: 'Introduction', follow_up: 'Follow-up', manual: 'Your reply', reply: 'Their reply', bounce: 'Not delivered' };
+const KIND: Record<string, string> = { intro: 'Introduction', follow_up: 'Follow-up', manual: 'You wrote', reply: 'Their reply', bounce: 'Not delivered' };
 
-export default function MarketingConversation({ prospect, messages, statuses }: Props) {
+export default function MarketingConversation({ prospect, messages, statuses, smsReady, smsTexts }: Props) {
+    const [by, setBy] = useState<'email' | 'sms'>(prospect.can_email ? 'email' : 'sms');
+    const canPhone = Boolean(prospect.sms_to) && prospect.may_contact;
     useBreadcrumbs([{ title: 'Platform' }, { title: 'Marketing', href: '/admin/marketing' }, { title: prospect.school_name }]);
     const confirm = useConfirm();
     const [editing, setEditing] = useState(false);
@@ -32,7 +36,7 @@ export default function MarketingConversation({ prospect, messages, statuses }: 
         form.post(`/admin/marketing/prospects/${prospect.id}/reply`, { preserveScroll: true, onSuccess: () => form.reset() });
     };
     const remove = async () => {
-        if (await confirm({ title: `Remove ${prospect.school_name}?`, description: 'The school and its emails are deleted from Marketing.', confirmText: 'Remove', tone: 'danger' })) {
+        if (await confirm({ title: `Remove ${prospect.school_name}?`, description: 'The school and its messages are deleted from Marketing.', confirmText: 'Remove', tone: 'danger' })) {
             router.delete(`/admin/marketing/prospects/${prospect.id}`);
         }
     };
@@ -59,10 +63,18 @@ export default function MarketingConversation({ prospect, messages, statuses }: 
                 </div>
 
                 <div className="mx-auto max-w-3xl space-y-4">
-                    {messages.length === 0 && <p className="surface-card p-6 text-center text-sm text-muted-foreground">No emails yet. Select this school on the list and press “Send intro email”, or write below.</p>}
+                    {messages.length === 0 && <p className="surface-card p-6 text-center text-sm text-muted-foreground">Nothing sent yet. Write below, or select this school on the list to send the intro.</p>}
                     {messages.map((m) => <Bubble key={m.id} m={m} />)}
 
-                    {prospect.can_email ? (
+                    {prospect.can_email && canPhone && (
+                        <div className="flex gap-2" role="group" aria-label="Write by">
+                            <Button type="button" size="sm" variant={by === 'email' ? 'default' : 'outline'} aria-pressed={by === 'email'} onClick={() => setBy('email')}><Mail /> Email</Button>
+                            <Button type="button" size="sm" variant={by === 'sms' ? 'default' : 'outline'} aria-pressed={by === 'sms'} onClick={() => setBy('sms')}><MessageSquareText /> SMS or WhatsApp</Button>
+                        </div>
+                    )}
+                    {canPhone && (by === 'sms' || !prospect.can_email) ? (
+                        <TextForm prospect={prospect} ready={smsReady} texts={smsTexts} />
+                    ) : prospect.can_email ? (
                         <form onSubmit={send} className="surface-card space-y-3 p-4">
                             <label htmlFor="reply" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name}</label>
                             <Textarea id="reply" rows={6} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message… It goes out at once, in the same email thread." />
@@ -71,13 +83,52 @@ export default function MarketingConversation({ prospect, messages, statuses }: 
                         </form>
                     ) : (
                         <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
-                            <Ban className="mt-0.5 size-4 shrink-0" /> No more emails go to this school ({statuses[prospect.status]}). Change the stage under Edit if they ask you to write again.
+                            <Ban className="mt-0.5 size-4 shrink-0" /> {prospect.may_contact ? 'There is no address to write to. Add an email or a mobile number under Edit.' : `Nothing more goes to this school (${statuses[prospect.status]}). Change the stage under Edit if they ask you to write again.`}
                         </p>
                     )}
                 </div>
             </div>
             <ProspectDialog open={editing} onClose={() => setEditing(false)} prospect={prospect} statuses={statuses} />
         </>
+    );
+}
+
+/** SMS from our phone, or the same text opened in WhatsApp or the SMS app of this device. */
+function TextForm({ prospect, ready, texts }: { prospect: Props['prospect']; ready: boolean; texts: Props['smsTexts'] }) {
+    const form = useForm({ body: '' });
+    const text = form.data.body.trim();
+    const to = prospect.sms_to ?? '';
+    const links = { whatsapp: `https://wa.me/${to.replace('+', '')}?text=${encodeURIComponent(text)}`, sms_app: `sms:${to}?body=${encodeURIComponent(text)}` };
+    const direct = ready && prospect.can_sms;
+    const send = (e: FormEvent) => {
+        e.preventDefault();
+        if (direct) form.post(`/admin/marketing/prospects/${prospect.id}/sms`, { preserveScroll: true, onSuccess: () => form.reset() });
+    };
+    const opened = (via: keyof typeof links) =>
+        router.post(`/admin/marketing/prospects/${prospect.id}/opened`, { via, body: text }, { preserveScroll: true, onSuccess: () => form.reset() });
+    const empty = text.length < 2;
+    return (
+        <form onSubmit={send} className="surface-card space-y-3 p-4">
+            <label htmlFor="sms" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name} on {prospect.phone}</label>
+            {texts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {texts.map((t) => <Button key={t.id} type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.body)}>Use “{t.name}”</Button>)}
+                </div>
+            )}
+            <Textarea id="sms" rows={5} maxLength={480} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message…" />
+            <p className="text-xs text-muted-foreground">{smsLength(text)}</p>
+            {form.errors.body && <p className="text-sm text-destructive">{form.errors.body}</p>}
+            <div className="flex flex-wrap gap-2">
+                <Button type="submit" loading={form.processing} disabled={empty || !direct}><Send /> Send SMS</Button>
+                {([['whatsapp', 'Open in WhatsApp', MessageCircle], ['sms_app', 'Open in SMS app', Smartphone]] as const).map(([via, label, Icon]) =>
+                    empty ? <Button key={via} type="button" variant="outline" disabled><Icon /> {label}</Button>
+                        : <Button key={via} variant="outline" asChild><a href={links[via]} target={via === 'whatsapp' ? '_blank' : undefined} rel="noreferrer" onClick={() => opened(via)}><Icon /> {label}</a></Button>)}
+            </div>
+            <p className="text-xs text-muted-foreground">
+                {!ready ? <>“Send SMS” needs your phone: <Link href="/admin/marketing#settings" className="underline">Marketing → Settings → SMS</Link>. </> : !prospect.can_sms ? 'To use “Send SMS”, tick “They agreed to get SMS” under Edit. ' : ''}
+                “Open in…” puts the text into the app on this device, and you press send there. Answers come to that phone, not here.
+            </p>
+        </form>
     );
 }
 
@@ -90,12 +141,12 @@ function Bubble({ m }: { m: Message }) {
         <div className={cn('flex', incoming ? 'justify-start' : 'justify-end')}>
             <article className={cn('w-full max-w-[85%] rounded-2xl border p-4 text-sm', incoming ? 'rounded-tl-sm bg-card' : 'rounded-tr-sm bg-primary/5', m.kind === 'bounce' && 'border-destructive/40 bg-destructive/5')}>
                 <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    {m.kind === 'bounce' ? <MailWarning className="size-3.5 text-destructive" /> : incoming ? <CornerDownLeft className="size-3.5" /> : <Mail className="size-3.5" />}
-                    <span className="font-medium text-foreground">{KIND[m.kind] ?? m.kind}</span>
+                    {m.kind === 'bounce' ? <MailWarning className="size-3.5 text-destructive" /> : incoming ? <CornerDownLeft className="size-3.5" /> : m.channel === 'email' ? <Mail className="size-3.5" /> : <MessageSquareText className="size-3.5" />}
+                    <span className="font-medium text-foreground">{KIND[m.kind] ?? m.kind}{m.channel === 'whatsapp' ? ' · WhatsApp' : m.channel !== 'email' ? ' · SMS' : ''}</span>
                     {m.at && <span>{formatDate(m.at, true)}</span>}
                     <OutStatus m={m} />
                 </header>
-                <p className="mb-2 font-medium">{m.subject}</p>
+                {m.subject && <p className="mb-2 font-medium">{m.subject}</p>}
                 <p className="break-words whitespace-pre-line">{text}</p>
                 {shortened && (
                     <button type="button" className="mt-2 text-xs text-primary hover:underline" onClick={() => setFull((f) => !f)}>{full ? 'Hide quoted text' : 'Show full email'}</button>
@@ -117,6 +168,15 @@ function OutStatus({ m }: { m: Message }) {
     }
     if (m.status === 'failed') return <span className="ml-auto text-destructive">Failed: {m.error}</span>;
     if (m.status === 'cancelled') return <span className="ml-auto">Cancelled</span>;
+    if (m.status === 'manual') return <span className="ml-auto">Opened in {m.channel === 'whatsapp' ? 'WhatsApp' : 'the SMS app'}</span>;
+    if (m.channel === 'sms') {
+        return (
+            <span className="ml-auto inline-flex items-center gap-1">
+                {m.status === 'handed' ? <Clock className="size-3" /> : m.status === 'delivered' ? <CheckCheck className="size-3.5 text-success" /> : <Check className="size-3.5" />}
+                {m.status === 'handed' ? 'Waiting for your phone' : m.status === 'delivered' ? 'Delivered' : 'Sent'}
+            </span>
+        );
+    }
     if (m.bounced) return <span className="ml-auto inline-flex items-center gap-1 text-destructive"><MailWarning className="size-3" /> Not delivered</span>;
     return (
         <span className="ml-auto inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">

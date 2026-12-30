@@ -23,6 +23,7 @@ use App\Modules\Diary\DiaryService;
 use App\Modules\Fees\InvoiceService;
 use App\Modules\Marketing\MarketingInbox;
 use App\Modules\Marketing\Outreach;
+use App\Modules\Marketing\OutreachSms;
 use App\Modules\Platform\Archive\SchoolClosure;
 use App\Modules\Reminders\ReminderService;
 use App\Support\LocalDate;
@@ -182,6 +183,7 @@ Schedule::call(function () {
     if (! MarketingProspect::query()->exists()) {
         return;
     }
+    app(OutreachSms::class)->sync();
     $outreach = app(Outreach::class);
     $outreach->queueFollowUps();
     $outreach->sendDue();

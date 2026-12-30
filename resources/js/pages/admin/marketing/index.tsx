@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MousePointerClick, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { FilterBar } from '@/components/data/filter-bar';
 import { Pagination } from '@/components/data/pagination';
@@ -23,17 +23,19 @@ import { useBreadcrumbs } from '@/lib/page-meta';
 import type { Paginated } from '@/types/pagination';
 
 export type Prospect = {
-    id: number; school_name: string; contact_name: string | null; email: string; phone: string | null; city: string | null; status: string; notes: string | null;
+    id: number; school_name: string; contact_name: string | null; email: string | null; phone: string | null; city: string | null; status: string; notes: string | null;
     unread_replies: number; followed_up: boolean; last_contacted_at: string | null; replied_at: string | null; follow_up_at: string | null;
-    opened_at?: string | null; clicked_at?: string | null;
+    opened_at?: string | null; clicked_at?: string | null; sms_ok?: boolean; can_email?: boolean; can_sms?: boolean;
 };
 type Template = { id: number; name: string; kind: string; subject: string; body: string; is_default: boolean };
-type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number };
-type Sending = { sent_today: number; waiting: number; from: string; sender: string; inbox: { at: string; ok: boolean; found: number; message: string } | null; inbox_ready: boolean; mail_password_set: boolean };
+type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number; sms_institution_id: number | null; sms_daily_limit: number };
+type Sending = { sent_today: number; waiting: number; from: string; sender: string; inbox: { at: string; ok: boolean; found: number; message: string } | null; inbox_ready: boolean; mail_password_set: boolean; sms_today: number; sms_waiting: number; sms_ready: boolean };
+type SmsSender = { id: number; name: string; via: string; ready: boolean };
 type Props = {
     items: Paginated<Prospect>; filters: { status: string; search: string }; statuses: Record<string, string>; counts: Record<string, number>;
     templates: Template[]; kinds: Record<string, string>; placeholders: Record<string, string>; settings: Settings; sending: Sending;
-    stats: { sent: number; delivered: number; opened: number; clicked: number; replied: number; bounced: number };
+    stats: { sent: number; delivered: number; opened: number; clicked: number; replied: number; bounced: number; texted: number };
+    smsSenders: SmsSender[];
 };
 
 /** Badge colours for the school's stage. */
@@ -54,6 +56,14 @@ export function fill(text: string, p: Pick<Prospect, 'school_name' | 'contact_na
         .replaceAll('{site}', site);
 }
 
+/** How long an SMS is; special signs and Urdu make its parts shorter. */
+export function smsLength(text: string): string {
+    const plain = /^[\x20-\x5f\x61-\x7e\n\r]*$/.test(text) && !/[\\^{}[\]~|]/.test(text);
+    const [one, more] = plain ? [160, 153] : [70, 67];
+    const parts = text.length <= one ? 1 : Math.ceil(text.length / more);
+    return `${text.length} letters, ${parts} SMS`;
+}
+
 export default function Marketing(props: Props) {
     useBreadcrumbs([{ title: 'Platform' }, { title: 'Marketing' }]);
     const [tab, setTab] = useHashTab(TABS, 'schools');
@@ -65,7 +75,7 @@ export default function Marketing(props: Props) {
             <div className="space-y-6">
                 <PageHeader
                     title="Marketing"
-                    description={`Introduce ${'TaleemERP'} to schools by email from ${sending.from}. Replies come back here. ${sending.sent_today} sent today · ${sending.waiting} waiting.`}
+                    description={`Introduce ${'TaleemERP'} to schools by email from ${sending.from}, or by SMS and WhatsApp. Today: ${sending.sent_today} emails sent, ${sending.waiting} waiting${sending.sms_ready || sending.sms_waiting ? ` · ${sending.sms_today} SMS sent, ${sending.sms_waiting} waiting` : ''}.`}
                 />
                 <Funnel stats={props.stats} tracking={props.settings.style === 'tracked'} />
                 <Tabs value={tab} onValueChange={setTab}>
@@ -84,18 +94,19 @@ export default function Marketing(props: Props) {
 }
 
 function Funnel({ stats, tracking }: { stats: Props['stats']; tracking: boolean }) {
-    if (stats.sent === 0) return null;
-    const pct = (n: number) => `${Math.round((n / stats.sent) * 100)}%`;
+    if (stats.sent === 0 && stats.texted === 0) return null;
+    const pct = (n: number) => (stats.sent ? `${Math.round((n / stats.sent) * 100)}%` : '—');
     const schools = (n: number) => `${n} school${n === 1 ? '' : 's'}`;
     const items = [
         { label: 'Schools emailed', value: String(stats.sent), sub: stats.bounced ? `${stats.bounced} bounced` : 'all time' },
         { label: 'Delivered', value: pct(stats.delivered), sub: schools(stats.delivered) },
         { label: 'Opened', value: tracking || stats.opened ? pct(stats.opened) : '—', sub: tracking ? `${schools(stats.opened)} · approximate` : 'personal style: not tracked' },
         { label: 'Clicked the link', value: tracking || stats.clicked ? pct(stats.clicked) : '—', sub: schools(stats.clicked) },
-        { label: 'Replied', value: pct(stats.replied), sub: schools(stats.replied) },
+        { label: 'Replied', value: pct(stats.replied), sub: `${schools(stats.replied)} by email` },
+        ...(stats.texted ? [{ label: 'SMS / WhatsApp', value: String(stats.texted), sub: 'schools written to' }] : []),
     ];
     return (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
             {items.map((i) => (
                 <div key={i.label} className="surface-card px-4 py-3">
                     <p className="text-xs text-muted-foreground">{i.label}</p>
@@ -110,20 +121,24 @@ function Funnel({ stats, tracking }: { stats: Props['stats']; tracking: boolean 
 /* ------------------------------------------------------------------ Schools */
 
 function Schools({ items, filters, statuses, counts, templates, sending }: Props) {
-    const [selected, setSelected] = useState<number[]>([]);
+    const [picked, setPicked] = useState<Prospect[]>([]);
+    const selected = picked.map((p) => p.id);
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(false);
-    const [sendOpen, setSendOpen] = useState(false);
-    const intros = templates.filter((t) => t.kind === 'intro');
-    const sendable = items.data.filter((p) => p.status === 'new').map((p) => p.id);
-    const allOnPage = sendable.length > 0 && sendable.every((id) => selected.includes(id));
-    const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    const [sendBy, setSendBy] = useState<'email' | 'sms' | null>(null);
+    const byEmail = picked.filter((p) => p.can_email);
+    const bySms = picked.filter((p) => p.can_sms);
+    const sendTo = sendBy === 'sms' ? bySms : byEmail;
+    const free = (p: Prospect) => p.status === 'new' && Boolean(p.can_email || p.can_sms);
+    const sendable = items.data.filter(free);
+    const allOnPage = sendable.length > 0 && sendable.every((p) => selected.includes(p.id));
+    const toggle = (p: Prospect) => setPicked((s) => (s.some((x) => x.id === p.id) ? s.filter((x) => x.id !== p.id) : [...s, p]));
 
     const filterTabs = [
         { value: 'all', label: 'All', count: counts.all },
         { value: 'new', label: 'Not contacted', count: counts.new },
         { value: 'queued', label: 'Waiting', count: counts.queued },
-        { value: 'contacted', label: 'Emailed', count: counts.contacted },
+        { value: 'contacted', label: 'Contacted', count: counts.contacted },
         { value: 'replied', label: 'Replied', count: counts.replied },
         { value: 'interested', label: 'Interested', count: counts.interested },
         { value: 'converted', label: 'Signed up', count: counts.converted },
@@ -133,18 +148,23 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
     return (
         <div className="space-y-4">
             {!sending.mail_password_set && (
-                <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Email sending is not set up on the server, so nothing can be sent yet.</p>
+                <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Email sending is not set up on the server, so no emails can be sent yet.</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={() => setAdding(true)}><Plus /> Add school</Button>
                 <Button variant="outline" onClick={() => setImporting(true)}><FileUp /> Import list</Button>
-                <Button variant="outline" className="ml-auto" disabled={selected.length === 0} onClick={() => setSendOpen(true)}>
-                    <Send /> Send intro email{selected.length ? ` (${selected.length})` : ''}
-                </Button>
+                <div className="flex flex-wrap gap-2 sm:ml-auto">
+                    <Button variant="outline" disabled={byEmail.length === 0} onClick={() => setSendBy('email')}>
+                        <Send /> Send intro email{byEmail.length ? ` (${byEmail.length})` : ''}
+                    </Button>
+                    <Button variant="outline" disabled={bySms.length === 0} onClick={() => setSendBy('sms')}>
+                        <MessageSquareText /> Send intro SMS{bySms.length ? ` (${bySms.length})` : ''}
+                    </Button>
+                </div>
             </div>
-            <FilterBar url="/admin/marketing" filters={filters} searchPlaceholder="School, name, email, city…" tabs={{ key: 'status', items: filterTabs }} />
+            <FilterBar url="/admin/marketing" filters={filters} searchPlaceholder="School, name, email, phone, city…" tabs={{ key: 'status', items: filterTabs }} />
             {items.data.length === 0 ? (
-                <EmptyState icon={Megaphone} title="No schools yet" description="Add a school, or import a list (school, owner or principal name, email, phone, city). Then select schools and send the intro email." />
+                <EmptyState icon={Megaphone} title="No schools yet" description="Add a school, or import a list (school, owner or principal name, email or mobile number, city). Then select schools and send the intro email or SMS." />
             ) : (
                 <div className="surface-card overflow-hidden">
                     <div className="overflow-x-auto">
@@ -153,27 +173,28 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
                                 <tr>
                                     <th className="w-10 px-3 py-2.5">
                                         <Checkbox aria-label="Select all not contacted on this page" checked={allOnPage} disabled={sendable.length === 0}
-                                            onCheckedChange={(c) => setSelected((s) => (c ? Array.from(new Set([...s, ...sendable])) : s.filter((id) => !sendable.includes(id))))} />
+                                            onCheckedChange={(c) => setPicked((s) => { const rest = s.filter((p) => !sendable.some((x) => x.id === p.id)); return c ? [...rest, ...sendable] : rest; })} />
                                     </th>
                                     <th className="px-3 py-2.5 font-medium">School</th>
                                     <th className="px-3 py-2.5 font-medium">Contact</th>
                                     <th className="px-3 py-2.5 font-medium">Stage</th>
-                                    <th className="px-3 py-2.5 font-medium">Last email</th>
+                                    <th className="px-3 py-2.5 font-medium">Last message</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
                                 {items.data.map((p) => (
                                     <tr key={p.id} className={p.unread_replies ? 'bg-primary/5' : undefined}>
                                         <td className="px-3 py-2.5">
-                                            <Checkbox aria-label={`Select ${p.school_name}`} checked={selected.includes(p.id)} disabled={p.status !== 'new'} onCheckedChange={() => toggle(p.id)} />
+                                            <Checkbox aria-label={`Select ${p.school_name}`} checked={selected.includes(p.id)} disabled={!free(p)} onCheckedChange={() => toggle(p)} />
                                         </td>
                                         <td className="px-3 py-2.5">
                                             <Link href={`/admin/marketing/prospects/${p.id}`} className="font-medium hover:underline">{p.school_name}</Link>
-                                            <p className="text-xs text-muted-foreground">{[p.city, p.phone].filter(Boolean).join(' · ') || '—'}</p>
+                                            <p className="text-xs text-muted-foreground">{p.city || '—'}</p>
                                         </td>
                                         <td className="px-3 py-2.5">
                                             <p>{p.contact_name || '—'}</p>
-                                            <p className="text-xs text-muted-foreground">{p.email}</p>
+                                            <p className="text-xs text-muted-foreground">{p.email || 'No email'}</p>
+                                            {p.phone && <p className="text-xs whitespace-nowrap text-muted-foreground">{p.phone}{p.can_sms ? ' · SMS ok' : ''}</p>}
                                         </td>
                                         <td className="px-3 py-2.5">
                                             <div className="flex flex-wrap items-center gap-1.5">
@@ -199,7 +220,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
 
             <ProspectDialog open={adding} onClose={() => setAdding(false)} />
             <ImportDialog open={importing} onClose={() => setImporting(false)} />
-            <SendDialog open={sendOpen} onClose={() => setSendOpen(false)} ids={selected} intros={intros} first={items.data.find((p) => p.id === selected[0]) ?? null} sender={sending.sender} onSent={() => setSelected([])} />
+            {sendBy && <SendDialog key={sendBy} sms={sendBy === 'sms'} smsReady={sending.sms_ready} onClose={() => setSendBy(null)} ids={sendTo.map((p) => p.id)} intros={templates.filter((t) => t.kind === (sendBy === 'sms' ? 'sms' : 'intro'))} first={sendTo[0] ?? null} sender={sending.sender} onSent={() => setPicked([])} />}
         </div>
     );
 }
@@ -207,7 +228,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
 export function ProspectDialog({ open, onClose, prospect, statuses }: { open: boolean; onClose: () => void; prospect?: Prospect; statuses?: Record<string, string> }) {
     const form = useForm({
         school_name: prospect?.school_name ?? '', contact_name: prospect?.contact_name ?? '', email: prospect?.email ?? '', phone: prospect?.phone ?? '',
-        city: prospect?.city ?? '', notes: prospect?.notes ?? '', status: prospect?.status ?? '',
+        city: prospect?.city ?? '', sms_ok: prospect?.sms_ok ?? false, notes: prospect?.notes ?? '', status: prospect?.status ?? '',
     });
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -220,7 +241,7 @@ export function ProspectDialog({ open, onClose, prospect, statuses }: { open: bo
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{prospect ? 'Edit school' : 'Add a school'}</DialogTitle>
-                    <DialogDescription>Only add schools whose email you got from them or from a public listing.</DialogDescription>
+                    <DialogDescription>An email or a mobile number is enough.</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="grid gap-4" noValidate>
                     <FormField label="School / institution" htmlFor="mp_school" error={form.errors.school_name} required>
@@ -230,18 +251,22 @@ export function ProspectDialog({ open, onClose, prospect, statuses }: { open: bo
                         <FormField label="Owner or principal" htmlFor="mp_name" error={form.errors.contact_name}>
                             <Input id="mp_name" value={form.data.contact_name} onChange={(e) => form.setData('contact_name', e.target.value)} placeholder="e.g. Mr. Ahmed Raza" />
                         </FormField>
-                        <FormField label="Email" htmlFor="mp_email" error={form.errors.email} required>
+                        <FormField label="Email" htmlFor="mp_email" error={form.errors.email}>
                             <Input id="mp_email" type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
                         </FormField>
-                        <FormField label="Phone" htmlFor="mp_phone" error={form.errors.phone}>
-                            <Input id="mp_phone" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} />
+                        <FormField label="Mobile number" htmlFor="mp_phone" error={form.errors.phone}>
+                            <Input id="mp_phone" type="tel" placeholder="0300-1234567" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} />
                         </FormField>
                         <FormField label="City" htmlFor="mp_city" error={form.errors.city}>
                             <Input id="mp_city" value={form.data.city} onChange={(e) => form.setData('city', e.target.value)} />
                         </FormField>
                     </div>
+                    <label className="flex items-start gap-2.5 text-sm">
+                        <Checkbox className="mt-0.5" checked={form.data.sms_ok} disabled={!form.data.phone.trim()} onCheckedChange={(c) => form.setData('sms_ok', c === true)} />
+                        <span><span className="font-medium">They agreed to get SMS</span><br /><span className="text-muted-foreground">They gave you this number themselves. SMS to people who did not agree are against PTA rules and can get your SIM blocked.</span></span>
+                    </label>
                     {prospect && statuses && (
-                        <FormField label="Stage" htmlFor="mp_status" error={form.errors.status} hint="“Not interested”, “Signed up”, “Unsubscribed” and “Bounced” stop all automatic emails.">
+                        <FormField label="Stage" htmlFor="mp_status" error={form.errors.status} hint="“Not interested”, “Signed up” and “Unsubscribed” stop all messages. Choose one of them if they answer an SMS with “no”.">
                             <NativeSelect id="mp_status" value={form.data.status} onChange={(e) => form.setData('status', e.target.value)}>
                                 {Object.entries(statuses).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </NativeSelect>
@@ -276,8 +301,8 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
                 <form onSubmit={submit} className="grid gap-4" noValidate>
                     <div className="rounded-lg border bg-muted/40 p-3 text-sm">
                         <p className="font-medium">Columns</p>
-                        <p className="mt-1 font-mono text-xs">school · name · email · phone · city</p>
-                        <p className="mt-2 text-xs text-muted-foreground">“school” and “email” are needed. “name” is the owner or principal. Emails already on the list are skipped.</p>
+                        <p className="mt-1 font-mono text-xs">school · name · email · phone · city · agreed</p>
+                        <p className="mt-2 text-xs text-muted-foreground">“school” is needed, and an email or a mobile number. “name” is the owner or principal. Write “yes” under “agreed” only for those who agreed to get SMS. Schools already on the list are skipped.</p>
                     </div>
                     <FormField label="File" htmlFor="mp_file" error={form.errors.file} required>
                         <Input id="mp_file" type="file" accept=".xlsx,.csv,.txt" onChange={(e) => form.setData('file', e.target.files?.[0] ?? null)} />
@@ -292,20 +317,22 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
     );
 }
 
-function SendDialog({ open, onClose, ids, intros, first, sender, onSent }: { open: boolean; onClose: () => void; ids: number[]; intros: Template[]; first: Prospect | null; sender: string; onSent: () => void }) {
+function SendDialog({ sms, smsReady, onClose, ids, intros, first, sender, onSent }: { sms: boolean; smsReady: boolean; onClose: () => void; ids: number[]; intros: Template[]; first: Prospect | null; sender: string; onSent: () => void }) {
     const [templateId, setTemplateId] = useState<number | ''>(intros.find((t) => t.is_default)?.id ?? intros[0]?.id ?? '');
     const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const t = intros.find((x) => x.id === templateId);
     const send = () =>
-        router.post('/admin/marketing/send', { ids, template_id: templateId }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: () => { onSent(); onClose(); } });
+        router.post('/admin/marketing/send', { ids, template_id: templateId }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: (e) => setError(Object.values(e)[0] ?? null), onSuccess: () => { onSent(); onClose(); } });
     return (
-        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle>Send the intro email to {ids.length} school{ids.length === 1 ? '' : 's'}</DialogTitle>
+                    <DialogTitle>Send the intro {sms ? 'SMS' : 'email'} to {ids.length} school{ids.length === 1 ? '' : 's'}</DialogTitle>
                     <DialogDescription>They go out one by one, a few minutes apart, in working hours, within your daily limit.</DialogDescription>
                 </DialogHeader>
-                <FormField label="Template" htmlFor="ms_tpl">
+                {sms && !smsReady && <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Choose the phone that sends SMS first: Marketing → Settings → SMS. Without it, open a school and use “Open in WhatsApp”.</p>}
+                <FormField label="Template" htmlFor="ms_tpl" error={error ?? undefined}>
                     <NativeSelect id="ms_tpl" value={templateId} onChange={(e) => setTemplateId(Number(e.target.value))}>
                         {intros.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </NativeSelect>
@@ -313,14 +340,14 @@ function SendDialog({ open, onClose, ids, intros, first, sender, onSent }: { ope
                 {t && (
                     <div className="rounded-lg border bg-muted/30 p-4 text-sm">
                         <p className="text-xs text-muted-foreground">Preview{first ? ` for ${first.school_name}` : ''}</p>
-                        <p className="mt-1 font-medium">{fill(t.subject, first, sender)}</p>
+                        {!sms && <p className="mt-1 font-medium">{fill(t.subject, first, sender)}</p>}
                         <p className="mt-3 whitespace-pre-line">{fill(t.body, first, sender)}</p>
-                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">+ one line at the bottom saying they can reply “stop” to get no more emails.</p>
+                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">{sms ? `${smsLength(fill(t.body, first, sender))}. Answers come to that phone as SMS, not here.` : '+ one line at the bottom saying they can reply “stop” to get no more emails.'}</p>
                     </div>
                 )}
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-                    <Button onClick={send} loading={busy} disabled={!t}><Send /> Send</Button>
+                    <Button onClick={send} loading={busy} disabled={!t || (sms && !smsReady)}><Send /> Send</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -351,7 +378,7 @@ function Templates({ templates, kinds, placeholders, sending }: Props) {
                                 <Button size="icon" variant="ghost" aria-label={`Delete ${t.name}`} onClick={async () => { if (await confirm({ title: `Delete “${t.name}”?`, confirmText: 'Delete', tone: 'danger' })) router.delete(`/admin/marketing/templates/${t.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
                             </div>
                         </div>
-                        <p className="mt-3 text-sm font-medium">{fill(t.subject, null, sending.sender)}</p>
+                        {t.kind !== 'sms' && <p className="mt-3 text-sm font-medium">{fill(t.subject, null, sending.sender)}</p>}
                         <p className="mt-2 text-sm whitespace-pre-line text-muted-foreground">{fill(t.body, null, sending.sender)}</p>
                     </article>
                 ))}
@@ -387,20 +414,20 @@ function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { te
                                 </NativeSelect>
                             </FormField>
                         </div>
-                        <FormField label="Subject" htmlFor="mt_subject" error={form.errors.subject} required hint={form.data.kind === 'follow_up' ? 'Follow-ups are sent as “Re: <first email’s subject>” so they stay in the same conversation.' : undefined}>
+                        {form.data.kind !== 'sms' && <FormField label="Subject" htmlFor="mt_subject" error={form.errors.subject} required hint={form.data.kind === 'follow_up' ? 'Follow-ups are sent as “Re: <first email’s subject>” so they stay in the same conversation.' : undefined}>
                             <Input id="mt_subject" value={form.data.subject} onChange={(e) => form.setData('subject', e.target.value)} />
-                        </FormField>
-                        <FormField label="Message" htmlFor="mt_body" error={form.errors.body} required hint={`${lines} lines`}>
+                        </FormField>}
+                        <FormField label="Message" htmlFor="mt_body" error={form.errors.body} required hint={form.data.kind === 'sms' ? smsLength(fill(form.data.body, null, sender)) : `${lines} lines`}>
                             <Textarea id="mt_body" rows={10} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} />
                         </FormField>
-                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.data.is_default} onCheckedChange={(c) => form.setData('is_default', c === true)} /> Default for {kinds[form.data.kind]?.toLowerCase()}</label>
+                        <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.data.is_default} onCheckedChange={(c) => form.setData('is_default', c === true)} /> Default for {form.data.kind === 'sms' ? 'first SMS' : kinds[form.data.kind]?.toLowerCase()}</label>
                         <div className="text-xs text-muted-foreground">
                             {Object.entries(placeholders).map(([k, v]) => <span key={k} className="mr-3 inline-block"><code className="rounded bg-muted px-1">{k}</code> {v}</span>)}
                         </div>
                     </div>
                     <div className="rounded-lg border bg-muted/30 p-4 text-sm">
                         <p className="text-xs text-muted-foreground">Preview</p>
-                        <p className="mt-1 font-medium">{fill(form.data.subject, null, sender) || '—'}</p>
+                        {form.data.kind !== 'sms' && <p className="mt-1 font-medium">{fill(form.data.subject, null, sender) || '—'}</p>}
                         <p className="mt-3 whitespace-pre-line">{fill(form.data.body, null, sender)}</p>
                     </div>
                     <DialogFooter className="lg:col-span-2">
@@ -415,8 +442,9 @@ function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { te
 
 /* ------------------------------------------------------------------ Settings */
 
-function SettingsTab({ settings, sending }: Props) {
-    const form = useForm(settings);
+function SettingsTab({ settings, sending, smsSenders }: Props) {
+    const form = useForm({ ...settings, sms_own: false });
+    const phone = smsSenders.find((s) => s.id === form.data.sms_institution_id);
     const [checking, setChecking] = useState(false);
     const save = (e: FormEvent) => {
         e.preventDefault();
@@ -481,6 +509,28 @@ function SettingsTab({ settings, sending }: Props) {
                             <RefreshCw /> Check now
                         </Button>
                     </div>
+                </div>
+            </SectionCard>
+            <SectionCard className="lg:col-span-2" title={<span className="flex items-center gap-2"><MessageSquareText className="size-4 text-primary" /> SMS</span>} description="For schools that gave you a mobile number but no email. They go out through your own phone, one by one.">
+                <div className="grid gap-4">
+                    {smsSenders.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">No school account has a working SMS connection yet. Use a school account of your own and connect your phone there: Communication → SMS settings → School phone. Until then you can open a school here and use “Open in WhatsApp”.</p>}
+                    <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                        <FormField label="Send through the phone of" htmlFor="ms_sms" error={form.errors.sms_institution_id} hint="Only an account of your own, never a customer’s. The SMS are also listed there under Communication.">
+                            <NativeSelect id="ms_sms" value={form.data.sms_institution_id ?? ''} onChange={(e) => form.setData((d) => ({ ...d, sms_institution_id: e.target.value ? Number(e.target.value) : null, sms_own: false }))}>
+                                <option value="">Do not send SMS</option>
+                                {smsSenders.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.via}{s.ready ? '' : ' (phone not reachable)'}</option>)}
+                            </NativeSelect>
+                        </FormField>
+                        <FormField label="Most per day" htmlFor="ms_smslimit" error={form.errors.sms_daily_limit}><Input id="ms_smslimit" type="number" min={1} max={50} value={form.data.sms_daily_limit} onChange={(e) => form.setData('sms_daily_limit', Number(e.target.value))} /></FormField>
+                    </div>
+                    {phone && phone.id !== settings.sms_institution_id && (
+                        <div>
+                            <label className="flex items-start gap-2.5 text-sm"><Checkbox className="mt-0.5" checked={form.data.sms_own} onCheckedChange={(c) => form.setData('sms_own', c === true)} /> <span className="font-medium">This is my own phone and SIM, not a customer’s.</span></label>
+                            {form.errors.sms_own && <p className="mt-1 text-sm text-destructive">{form.errors.sms_own}</p>}
+                        </div>
+                    )}
+                    {phone && !phone.ready && <p className="text-sm text-destructive">This phone cannot be reached now. Open the TaleemERP SMS app on it.</p>}
+                    <p className="text-xs text-muted-foreground">Same hours as the emails. If the network blocks this SIM for too many SMS, SMS to the parents of this account stop as well, so keep the number low.</p>
                 </div>
             </SectionCard>
             <div className="lg:col-span-2">
