@@ -71,4 +71,37 @@ class MarketingProspect extends Model
     {
         return $this->sms_to !== null && $this->sms_ok && $this->mayContact();
     }
+
+    /**
+     * The languages in which this school got something from us by [channel] (null = by any), or will.
+     *
+     * @return list<string>
+     */
+    public function got(?string $channel = null): array
+    {
+        $langs = $this->messages->where('direction', 'out')->whereNotIn('status', ['failed', 'cancelled'])
+            ->when($channel, fn ($m) => $m->where('channel', $channel))->pluck('lang');
+
+        return array_values(array_filter(['en', 'ur'], fn ($l) => $langs->contains($l) || $langs->contains('both')));
+    }
+
+    /**
+     * The languages of a first message it may still get by [channel]: both while nothing was sent;
+     * after that the other one, once, as long as it has not answered.
+     *
+     * @return list<string>
+     */
+    public function mayGet(string $channel): array
+    {
+        if (! ($channel === 'sms' ? $this->canSms() : $this->canEmail())) {
+            return [];
+        }
+        $got = $this->got($channel);
+
+        return match (true) {
+            $this->status === 'new' => ['en', 'ur'],
+            $this->status === 'contacted' && $got !== [] && $this->replied_at === null => array_values(array_diff(['en', 'ur'], $got)),
+            default => [],
+        };
+    }
 }

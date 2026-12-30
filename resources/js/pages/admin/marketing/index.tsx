@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Smartphone, Trash2, TriangleAlert } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { FilterBar } from '@/components/data/filter-bar';
 import { Pagination } from '@/components/data/pagination';
 import { EmptyState } from '@/components/empty-state';
@@ -20,14 +20,18 @@ import { Textarea } from '@/components/ui/textarea';
 import { useHashTab } from '@/hooks/use-hash-tab';
 import { formatDate, timeAgo } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
+import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types/pagination';
 
 export type Prospect = {
     id: number; school_name: string; contact_name: string | null; email: string | null; phone: string | null; city: string | null; status: string; notes: string | null;
     unread_replies: number; followed_up: boolean; last_contacted_at: string | null; replied_at: string | null; follow_up_at: string | null;
     opened_at?: string | null; clicked_at?: string | null; sms_ok?: boolean; can_email?: boolean; can_sms?: boolean;
+    /** Languages of a first message it may still get, and those it got. */
+    send?: { email: Lang[]; sms: Lang[] }; got?: Lang[];
 };
-type Template = { id: number; name: string; kind: string; subject: string; body: string; is_default: boolean };
+type Lang = 'en' | 'ur';
+type Template = { id: number; name: string; kind: string; subject: string; body: string; subject_ur: string | null; body_ur: string | null; is_default: boolean };
 type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number; sms_daily_limit: number };
 type Sending = { sent_today: number; waiting: number; from: string; sender: string; inbox: { at: string; ok: boolean; found: number; message: string } | null; inbox_ready: boolean; mail_password_set: boolean; sms_today: number; sms_waiting: number; sms_ready: boolean };
 type Phone = { id: number; name: string; sims: { slot: number; carrier?: string | null; number?: string | null }[] | null; sim_slot: number | null; paused: boolean; battery: number | null; last_seen_at: string | null; status: string; status_label: string; sms_allowed: boolean | null };
@@ -46,12 +50,17 @@ export const STAGE: Record<string, string> = {
 };
 const TABS = ['schools', 'templates', 'settings'] as const;
 
+/** A text in Urdu, from right to left. */
+export function Urdu({ children, className }: { children: ReactNode; className?: string }) {
+    return <p dir="rtl" lang="ur" className={cn('font-urdu text-base leading-loose whitespace-pre-line', className)}>{children}</p>;
+}
+
 /** The same filling the server does, for the preview. */
-export function fill(text: string, p: Pick<Prospect, 'school_name' | 'contact_name' | 'city'> | null, sender: string): string {
+export function fill(text: string, p: Pick<Prospect, 'school_name' | 'contact_name' | 'city'> | null, sender: string, lang: Lang = 'en'): string {
     const site = typeof window !== 'undefined' ? window.location.host : '';
     return text
         .replaceAll('{school}', p?.school_name ?? 'Al-Noor School')
-        .replaceAll('{name}', p?.contact_name?.trim() || 'Sir/Madam')
+        .replaceAll('{name}', p?.contact_name?.trim() || (lang === 'ur' ? 'جناب' : 'Sir/Madam'))
         .replaceAll('{city}', p?.city ?? '')
         .replaceAll('{sender}', sender)
         .replaceAll('{site}', site);
@@ -127,10 +136,10 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(false);
     const [sendBy, setSendBy] = useState<'email' | 'sms' | null>(null);
-    const byEmail = picked.filter((p) => p.can_email);
-    const bySms = picked.filter((p) => p.can_sms);
+    const byEmail = picked.filter((p) => p.send?.email.length);
+    const bySms = picked.filter((p) => p.send?.sms.length);
     const sendTo = sendBy === 'sms' ? bySms : byEmail;
-    const free = (p: Prospect) => p.status === 'new' && Boolean(p.can_email || p.can_sms);
+    const free = (p: Prospect) => Boolean(p.send?.email.length || p.send?.sms.length);
     const sendable = items.data.filter(free);
     const allOnPage = sendable.length > 0 && sendable.every((p) => selected.includes(p.id));
     const toggle = (p: Prospect) => setPicked((s) => (s.some((x) => x.id === p.id) ? s.filter((x) => x.id !== p.id) : [...s, p]));
@@ -173,7 +182,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
                             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                                 <tr>
                                     <th className="w-10 px-3 py-2.5">
-                                        <Checkbox aria-label="Select all not contacted on this page" checked={allOnPage} disabled={sendable.length === 0}
+                                        <Checkbox aria-label="Select all on this page that can get a first message" checked={allOnPage} disabled={sendable.length === 0}
                                             onCheckedChange={(c) => setPicked((s) => { const rest = s.filter((p) => !sendable.some((x) => x.id === p.id)); return c ? [...rest, ...sendable] : rest; })} />
                                     </th>
                                     <th className="px-3 py-2.5 font-medium">School</th>
@@ -207,6 +216,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
                                                 ) : null}
                                                 {p.unread_replies > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground"><Inbox className="size-3" /> {p.unread_replies} new</span>}
                                             </div>
+                                            {p.got && p.got.length > 0 && <p className="mt-0.5 text-xs text-muted-foreground">{p.got.length === 2 ? 'English and Urdu' : p.got[0] === 'ur' ? 'Urdu only' : 'English only'}</p>}
                                             {p.follow_up_at && p.status === 'contacted' && <p className="mt-0.5 text-xs text-muted-foreground">Follow-up {formatDate(p.follow_up_at)}</p>}
                                         </td>
                                         <td className="px-3 py-2.5 text-muted-foreground">{p.last_contacted_at ? timeAgo(p.last_contacted_at) : '—'}</td>
@@ -221,7 +231,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
 
             <ProspectDialog open={adding} onClose={() => setAdding(false)} />
             <ImportDialog open={importing} onClose={() => setImporting(false)} />
-            {sendBy && <SendDialog key={sendBy} sms={sendBy === 'sms'} smsReady={sending.sms_ready} onClose={() => setSendBy(null)} ids={sendTo.map((p) => p.id)} intros={templates.filter((t) => t.kind === (sendBy === 'sms' ? 'sms' : 'intro'))} first={sendTo[0] ?? null} sender={sending.sender} onSent={() => setPicked([])} />}
+            {sendBy && <SendDialog key={sendBy} sms={sendBy === 'sms'} smsReady={sending.sms_ready} onClose={() => setSendBy(null)} to={sendTo} intros={templates.filter((t) => t.kind === (sendBy === 'sms' ? 'sms' : 'intro'))} sender={sending.sender} onSent={() => setPicked([])} />}
         </div>
     );
 }
@@ -318,18 +328,27 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
     );
 }
 
-function SendDialog({ sms, smsReady, onClose, ids, intros, first, sender, onSent }: { sms: boolean; smsReady: boolean; onClose: () => void; ids: number[]; intros: Template[]; first: Prospect | null; sender: string; onSent: () => void }) {
+function SendDialog({ sms, smsReady, onClose, to, intros, sender, onSent }: { sms: boolean; smsReady: boolean; onClose: () => void; to: Prospect[]; intros: Template[]; sender: string; onSent: () => void }) {
     const [templateId, setTemplateId] = useState<number | ''>(intros.find((t) => t.is_default)?.id ?? intros[0]?.id ?? '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [picked, setPicked] = useState<Lang | 'both'>('both');
     const t = intros.find((x) => x.id === templateId);
+    const lang = t?.body_ur ? picked : 'en';
+    const wanted: Lang[] = lang === 'both' ? ['en', 'ur'] : [lang];
+    // What each school still gets: a school that has one language gets only the other.
+    const gets = to.map((p) => ({ p, langs: wanted.filter((l) => (sms ? p.send?.sms : p.send?.email)?.includes(l)) })).filter((x) => x.langs.length > 0);
+    const groups = [['en,ur', 'English and Urdu'], ['en', 'English'], ['ur', 'Urdu']].map(([k, label]) => ({ label, n: gets.filter((x) => x.langs.join() === k).length })).filter((x) => x.n > 0);
+    const first = gets[0]?.p ?? to[0] ?? null;
+    const shows = gets[0]?.langs ?? wanted;
+    const schools = (n: number) => `${n} school${n === 1 ? '' : 's'}`;
     const send = () =>
-        router.post('/admin/marketing/send', { ids, template_id: templateId }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: (e) => setError(Object.values(e)[0] ?? null), onSuccess: () => { onSent(); onClose(); } });
+        router.post('/admin/marketing/send', { ids: gets.map((x) => x.p.id), template_id: templateId, lang }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: (e) => setError(Object.values(e)[0] ?? null), onSuccess: () => { onSent(); onClose(); } });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle>Send the intro {sms ? 'SMS' : 'email'} to {ids.length} school{ids.length === 1 ? '' : 's'}</DialogTitle>
+                    <DialogTitle>Send the intro {sms ? 'SMS' : 'email'} to {schools(gets.length)}</DialogTitle>
                     <DialogDescription>They go out one by one, a few minutes apart, in working hours, within your daily limit.</DialogDescription>
                 </DialogHeader>
                 {sms && !smsReady && <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Connect your phone first: Marketing → Settings → SMS. Without it, open a school and use “Open in WhatsApp”.</p>}
@@ -338,17 +357,36 @@ function SendDialog({ sms, smsReady, onClose, ids, intros, first, sender, onSent
                         {intros.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </NativeSelect>
                 </FormField>
-                {t && (
+                {t?.body_ur ? (
+                    <div>
+                        <p className="mb-1.5 text-sm font-medium">Language</p>
+                        <div className="flex flex-wrap gap-2" role="group" aria-label="Language">
+                            {([['both', 'English and Urdu'], ['en', 'English'], ['ur', 'Urdu']] as const).map(([v, label]) => <Button key={v} type="button" size="sm" variant={lang === v ? 'default' : 'outline'} aria-pressed={lang === v} onClick={() => setPicked(v)}>{label}</Button>)}
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            {groups.length === 0 ? 'The schools you ticked got this language already.' : `${groups.map((g) => `${g.label}: ${schools(g.n)}`).join(' · ')}.`}
+                            {lang === 'both' && groups.length > 0 && (sms ? ' Two SMS, a minute apart; each counts for the daily limit.' : ' One email with both texts.')}
+                            {' '}A school that got one language gets only the other.
+                        </p>
+                    </div>
+                ) : <p className="text-xs text-muted-foreground">This template has no Urdu text yet. Add it under Templates.</p>}
+                {t && gets.length > 0 && (
                     <div className="rounded-lg border bg-muted/30 p-4 text-sm">
                         <p className="text-xs text-muted-foreground">Preview{first ? ` for ${first.school_name}` : ''}</p>
-                        {!sms && <p className="mt-1 font-medium">{fill(t.subject, first, sender)}</p>}
-                        <p className="mt-3 whitespace-pre-line">{fill(t.body, first, sender)}</p>
-                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">{sms ? `${smsLength(fill(t.body, first, sender))}. Answers come to that phone as SMS, not here.` : '+ one line at the bottom saying they can reply “stop” to get no more emails.'}</p>
+                        {shows.includes('en') && <>
+                            {!sms && <p className="mt-1 font-medium">{fill(t.subject, first, sender)}</p>}
+                            <p className="mt-3 whitespace-pre-line">{fill(t.body, first, sender)}</p>
+                        </>}
+                        {shows.includes('ur') && t.body_ur && <>
+                            {!sms && <Urdu className="mt-3 font-medium">{fill(t.subject_ur || t.subject, first, sender, 'ur')}</Urdu>}
+                            <Urdu className="mt-2">{fill(t.body_ur, first, sender, 'ur')}</Urdu>
+                        </>}
+                        <p className="mt-3 border-t pt-2 text-xs text-muted-foreground">{sms ? `${shows.map((l) => `${l === 'ur' ? 'Urdu' : 'English'}: ${smsLength(fill((l === 'ur' ? t.body_ur : t.body) ?? '', first, sender, l))}`).join(' · ')}. Answers come to that phone as SMS, not here.` : '+ one line at the bottom saying they can reply “stop” to get no more emails.'}</p>
                     </div>
                 )}
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-                    <Button onClick={send} loading={busy} disabled={!t || (sms && !smsReady)}><Send /> Send</Button>
+                    <Button onClick={send} loading={busy} disabled={!t || gets.length === 0 || (sms && !smsReady)}><Send /> Send</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -372,7 +410,7 @@ function Templates({ templates, kinds, placeholders, sending }: Props) {
                         <div className="flex items-start justify-between gap-2">
                             <div>
                                 <h3 className="font-heading text-h4">{t.name}</h3>
-                                <p className="text-xs text-muted-foreground">{kinds[t.kind]}{t.is_default ? ' · default' : ''}</p>
+                                <p className="text-xs text-muted-foreground">{kinds[t.kind]}{t.is_default ? ' · default' : ''} · {t.body_ur ? 'English and Urdu' : <span className="font-medium text-warning">no Urdu yet</span>}</p>
                             </div>
                             <div className="flex gap-1">
                                 <Button size="icon" variant="ghost" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}><Pencil /></Button>
@@ -381,6 +419,10 @@ function Templates({ templates, kinds, placeholders, sending }: Props) {
                         </div>
                         {t.kind !== 'sms' && <p className="mt-3 text-sm font-medium">{fill(t.subject, null, sending.sender)}</p>}
                         <p className="mt-2 text-sm whitespace-pre-line text-muted-foreground">{fill(t.body, null, sending.sender)}</p>
+                        {t.body_ur && <div className="mt-3 border-t pt-3">
+                            {t.kind !== 'sms' && t.subject_ur && <Urdu className="font-medium">{fill(t.subject_ur, null, sending.sender, 'ur')}</Urdu>}
+                            <Urdu className="text-muted-foreground">{fill(t.body_ur, null, sending.sender, 'ur')}</Urdu>
+                        </div>}
                     </article>
                 ))}
             </div>
@@ -390,7 +432,7 @@ function Templates({ templates, kinds, placeholders, sending }: Props) {
 }
 
 function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { template: Template | null; kinds: Record<string, string>; placeholders: Record<string, string>; sender: string; onClose: () => void }) {
-    const form = useForm({ name: template?.name ?? '', kind: template?.kind ?? 'intro', subject: template?.subject ?? '', body: template?.body ?? '', is_default: template?.is_default ?? false });
+    const form = useForm({ name: template?.name ?? '', kind: template?.kind ?? 'intro', subject: template?.subject ?? '', body: template?.body ?? '', subject_ur: template?.subject_ur ?? '', body_ur: template?.body_ur ?? '', is_default: template?.is_default ?? false });
     const lines = useMemo(() => form.data.body.split('\n').filter((l) => l.trim()).length, [form.data.body]);
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -419,7 +461,13 @@ function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { te
                             <Input id="mt_subject" value={form.data.subject} onChange={(e) => form.setData('subject', e.target.value)} />
                         </FormField>}
                         <FormField label="Message" htmlFor="mt_body" error={form.errors.body} required hint={form.data.kind === 'sms' ? smsLength(fill(form.data.body, null, sender)) : `${lines} lines`}>
-                            <Textarea id="mt_body" rows={10} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} />
+                            <Textarea id="mt_body" rows={form.data.kind === 'sms' ? 4 : 8} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} />
+                        </FormField>
+                        {form.data.kind !== 'sms' && <FormField label="Subject in Urdu" htmlFor="mt_subject_ur" error={form.errors.subject_ur}>
+                            <Input id="mt_subject_ur" dir="rtl" lang="ur" className="font-urdu" value={form.data.subject_ur} onChange={(e) => form.setData('subject_ur', e.target.value)} />
+                        </FormField>}
+                        <FormField label="Message in Urdu" htmlFor="mt_body_ur" error={form.errors.body_ur} hint={form.data.kind === 'sms' && form.data.body_ur ? smsLength(fill(form.data.body_ur, null, sender, 'ur')) : 'The same message in Urdu. The placeholders work here too.'}>
+                            <Textarea id="mt_body_ur" dir="rtl" lang="ur" className="font-urdu text-base leading-loose" rows={form.data.kind === 'sms' ? 3 : 7} value={form.data.body_ur} onChange={(e) => form.setData('body_ur', e.target.value)} />
                         </FormField>
                         <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.data.is_default} onCheckedChange={(c) => form.setData('is_default', c === true)} /> Default for {form.data.kind === 'sms' ? 'first SMS' : kinds[form.data.kind]?.toLowerCase()}</label>
                         <div className="text-xs text-muted-foreground">
@@ -430,6 +478,10 @@ function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { te
                         <p className="text-xs text-muted-foreground">Preview</p>
                         {form.data.kind !== 'sms' && <p className="mt-1 font-medium">{fill(form.data.subject, null, sender) || '—'}</p>}
                         <p className="mt-3 whitespace-pre-line">{fill(form.data.body, null, sender)}</p>
+                        {form.data.body_ur.trim() && <div className="mt-4 border-t pt-3">
+                            {form.data.kind !== 'sms' && form.data.subject_ur && <Urdu className="font-medium">{fill(form.data.subject_ur, null, sender, 'ur')}</Urdu>}
+                            <Urdu>{fill(form.data.body_ur, null, sender, 'ur')}</Urdu>
+                        </div>}
                     </div>
                     <DialogFooter className="lg:col-span-2">
                         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>

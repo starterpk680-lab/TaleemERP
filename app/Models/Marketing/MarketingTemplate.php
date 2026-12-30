@@ -18,7 +18,7 @@ class MarketingTemplate extends Model
         '{site}' => 'Website address',
     ];
 
-    protected $fillable = ['name', 'kind', 'subject', 'body', 'is_default'];
+    protected $fillable = ['name', 'kind', 'subject', 'body', 'subject_ur', 'body_ur', 'is_default'];
 
     protected function casts(): array
     {

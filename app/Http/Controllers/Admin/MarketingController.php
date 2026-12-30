@@ -45,7 +45,7 @@ class MarketingController extends Controller
         $this->sms->sync();
         $status = array_key_exists((string) $request->query('status'), self::FILTERS) ? (string) $request->query('status') : 'all';
         $search = trim((string) $request->query('search', ''));
-        $items = MarketingProspect::query()
+        $items = MarketingProspect::query()->with('messages:id,prospect_id,direction,channel,status,lang')
             ->when(self::FILTERS[$status], fn ($q, $in) => $q->whereIn('status', $in))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('school_name', 'like', "%{$search}%")->orWhere('contact_name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")
                 ->when(ltrim((string) preg_replace('/\D/', '', $search), '0'), fn ($x, $digits) => strlen($digits) >= 4 ? $x->orWhere('sms_to', 'like', "%{$digits}%") : $x)))
@@ -55,6 +55,8 @@ class MarketingController extends Controller
                 ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up', 'sms_ok']),
                 'can_email' => $p->canEmail(),
                 'can_sms' => $p->canSms(),
+                'send' => ['email' => $p->mayGet('email'), 'sms' => $p->mayGet('sms')],
+                'got' => $p->got(),
                 'last_contacted_at' => $p->last_contacted_at?->toIso8601String(),
                 'opened_at' => $p->opened_at?->toIso8601String(),
                 'clicked_at' => $p->clicked_at?->toIso8601String(),
@@ -71,7 +73,7 @@ class MarketingController extends Controller
                 ...collect(self::FILTERS)->map(fn ($in) => $in === null ? $counts->sum() : collect($in)->sum(fn ($s) => (int) ($counts[$s] ?? 0)))->all(),
                 'unread' => (int) MarketingProspect::query()->sum('unread_replies'),
             ],
-            'templates' => MarketingTemplate::query()->orderBy('kind')->orderByDesc('is_default')->orderBy('name')->get(['id', 'name', 'kind', 'subject', 'body', 'is_default']),
+            'templates' => MarketingTemplate::query()->orderBy('kind')->orderByDesc('is_default')->orderBy('name')->get(['id', 'name', 'kind', 'subject', 'body', 'subject_ur', 'body_ur', 'is_default']),
             'kinds' => MarketingTemplate::KINDS,
             'placeholders' => MarketingTemplate::PLACEHOLDERS,
             'settings' => $this->outreach->settings(),
@@ -199,18 +201,23 @@ class MarketingController extends Controller
             'ids' => ['required', 'array', 'min:1', 'max:1000'],
             'ids.*' => ['integer'],
             'template_id' => ['required', Rule::exists('marketing_templates', 'id')->whereIn('kind', ['intro', 'sms'])],
+            'lang' => ['sometimes', Rule::in(['en', 'ur', 'both'])],
         ]);
+        $lang = $data['lang'] ?? 'en';
         $template = MarketingTemplate::query()->findOrFail($data['template_id']);
         $sms = $template->kind === 'sms';
         if ($sms && ! $this->sms->ready()) {
             return back()->withErrors(['template_id' => 'Connect your phone first: Marketing → Settings → SMS.']);
         }
-        $r = $this->outreach->queueIntro(MarketingProspect::query()->whereIn('id', $data['ids'])->orderBy('id')->get(), $template, $request->user());
-        $this->audit->log('marketing.queued', null, "Queued {$r['queued']} introduction ".($sms ? 'SMS' : 'emails')." ({$template->name})", userId: $request->user()->id);
+        if ($lang !== 'en' && blank($template->body_ur)) {
+            return back()->withErrors(['template_id' => 'This template has no Urdu text yet. Add it under Templates.']);
+        }
+        $r = $this->outreach->queueIntro(MarketingProspect::query()->with('messages')->whereIn('id', $data['ids'])->orderBy('id')->get(), $template, $request->user(), $lang);
+        $this->audit->log('marketing.queued', null, "Queued {$r['messages']} introduction ".($sms ? 'SMS' : 'emails')." for {$r['queued']} schools ({$template->name}, {$lang})", userId: $request->user()->id);
         $limit = (int) $this->outreach->settings()[$sms ? 'sms_daily_limit' : 'daily_limit'];
         $this->toast($r['queued']
-            ? "{$r['queued']} ".($sms ? 'SMS' : 'email'.($r['queued'] === 1 ? '' : 's'))." will go out a few minutes apart (up to {$limit} a day, working hours).".($r['skipped'] ? " {$r['skipped']} skipped: already contacted, or ".($sms ? 'no mobile number that may be texted.' : 'no email.') : '')
-            : 'Nothing to send: the selected schools were already contacted, or '.($sms ? 'have no mobile number that may be texted.' : 'have no email.'), $r['queued'] ? 'success' : 'warning');
+            ? "{$r['messages']} ".($sms ? 'SMS' : 'email'.($r['messages'] === 1 ? '' : 's'))." to {$r['queued']} school".($r['queued'] === 1 ? '' : 's')." will go out a few minutes apart (up to {$limit} a day, working hours).".($r['skipped'] ? " {$r['skipped']} skipped: they got it already, or have ".($sms ? 'no mobile number that may be texted.' : 'no email.') : '')
+            : 'Nothing to send: the selected schools got it already, or '.($sms ? 'have no mobile number that may be texted.' : 'have no email.'), $r['queued'] ? 'success' : 'warning');
 
         return back();
     }
@@ -231,7 +238,7 @@ class MarketingController extends Controller
                 'unsubscribe_url' => $this->outreach->unsubscribeUrl($prospect),
             ],
             'messages' => $prospect->messages()->orderBy('id')->get()->map(fn (MarketingMessage $m) => [
-                ...$m->only(['id', 'direction', 'kind', 'channel', 'subject', 'body', 'status', 'error']),
+                ...$m->only(['id', 'direction', 'kind', 'channel', 'lang', 'subject', 'body', 'status', 'error']),
                 'new_text' => $m->direction === 'in' ? MarketingInbox::newText($m->body) : null,
                 'opened_at' => $m->opened_at?->toIso8601String(),
                 'last_opened_at' => $m->last_opened_at?->toIso8601String(),
@@ -245,7 +252,7 @@ class MarketingController extends Controller
             ]),
             'statuses' => MarketingProspect::STATUSES,
             'smsReady' => $this->sms->ready(),
-            'smsTexts' => $sms->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'body' => $this->outreach->render($t, $prospect)['body']]),
+            'smsTexts' => $sms->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'en' => $this->outreach->render($t, $prospect)['body'], 'ur' => filled($t->body_ur) ? $this->outreach->render($t, $prospect, 'ur')['body'] : null]),
         ]);
     }
 
@@ -310,10 +317,13 @@ class MarketingController extends Controller
             'kind' => ['required', Rule::in(array_keys(MarketingTemplate::KINDS))],
             'subject' => ['nullable', 'required_unless:kind,sms', 'string', 'max:200'],
             'body' => ['required', 'string', $request->input('kind') === 'sms' ? 'max:480' : 'max:3000'],
+            'subject_ur' => ['nullable', 'string', 'max:200'],
+            // Urdu letters fill an SMS sooner: 335 are 5 SMS.
+            'body_ur' => ['nullable', 'string', $request->input('kind') === 'sms' ? 'max:335' : 'max:3000'],
             'is_default' => ['boolean'],
         ]);
         $template ??= new MarketingTemplate;
-        $template->fill([...$data, 'subject' => $data['kind'] === 'sms' ? '' : $data['subject']])->save();
+        $template->fill([...$data, 'subject' => $data['kind'] === 'sms' ? '' : $data['subject'], 'subject_ur' => $data['kind'] === 'sms' ? null : ($data['subject_ur'] ?? null)])->save();
         if ($template->is_default) {
             MarketingTemplate::query()->where('kind', $template->kind)->whereKeyNot($template->id)->update(['is_default' => false]);
         }

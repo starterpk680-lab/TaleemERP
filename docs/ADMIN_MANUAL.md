@@ -108,6 +108,14 @@ Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep t
 - **Send intro SMS** for ticked schools works like the emails: one by one, same hours, at most 20 a day (Settings, up to 50). One number gets it once. There is no automatic second SMS.
 - **Answers come to the phone**, not to the website. If someone says no, set the stage to *Not interested* under Edit: nothing goes to them any more.
 
+**English and Urdu**
+
+- Every template holds both: **Message** and **Message in Urdu** (Marketing → Templates). The starter templates have Urdu already. If you rewrote one in English, write its Urdu too: a card says *no Urdu yet* until then.
+- When sending, choose **English and Urdu**, **English** or **Urdu**. An email has both texts, English first. SMS go as two, a minute apart, and each counts for the daily limit, so 20 a day are 10 schools in both languages.
+- **Schools that already got English:** tick them again (their stage shows *English only*) and send. They get only the Urdu, once, as long as they have not answered. The window shows how many schools get what before you press Send.
+- The follow-up email comes in the same language or languages as the first one.
+- In a conversation, **Use “Short SMS”** offers English, Urdu or Both for WhatsApp and SMS.
+
 **Main inbox, not Promotions:** keep **Email style = Personal** (Settings). Emails then look like one you typed yourself: plain text, no links or images. Also set your own name (sender), write short emails that end with a question, avoid words like "free", "offer", "discount", and send slowly. Gmail decides per person; a school that replies once usually gets your next emails in the main inbox. **Tracked** style shows opens and clicks, but Gmail more often files it under Promotions.
 
 **Delivered / opened / clicked:** the top of Marketing shows how many schools were emailed, delivered, opened, clicked the link and replied. On each email in a conversation you see *Delivered* (no bounce within 2 hours), *Opened 2×* and *Clicked*. Opens are a rough guide only: Outlook often blocks the image (missed opens), Apple Mail loads it automatically (false opens). A click or a reply is real interest. Opens and clicks are only recorded in **Tracked** style.

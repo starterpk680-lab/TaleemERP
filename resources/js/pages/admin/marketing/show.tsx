@@ -19,7 +19,7 @@ type Props = {
     messages: Message[];
     statuses: Record<string, string>;
     smsReady: boolean;
-    smsTexts: { id: number; name: string; body: string }[];
+    smsTexts: { id: number; name: string; en: string; ur: string | null }[];
 };
 
 const KIND: Record<string, string> = { intro: 'Introduction', follow_up: 'Follow-up', manual: 'You wrote', reply: 'Their reply', bounce: 'Not delivered' };
@@ -77,7 +77,7 @@ export default function MarketingConversation({ prospect, messages, statuses, sm
                     ) : prospect.can_email ? (
                         <form onSubmit={send} className="surface-card space-y-3 p-4">
                             <label htmlFor="reply" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name}</label>
-                            <Textarea id="reply" rows={6} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message… It goes out at once, in the same email thread." />
+                            <Textarea id="reply" rows={6} className="[unicode-bidi:plaintext]" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message… It goes out at once, in the same email thread." />
                             {form.errors.body && <p className="text-sm text-destructive">{form.errors.body}</p>}
                             <div className="flex justify-end"><Button type="submit" loading={form.processing} disabled={form.data.body.trim().length < 2}><Send /> Send</Button></div>
                         </form>
@@ -111,15 +111,22 @@ function TextForm({ prospect, ready, texts }: { prospect: Props['prospect']; rea
         <form onSubmit={send} className="surface-card space-y-3 p-4">
             <label htmlFor="sms" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name} on {prospect.phone}</label>
             {texts.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                    {texts.map((t) => <Button key={t.id} type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.body)}>Use “{t.name}”</Button>)}
+                <div className="space-y-2">
+                    {texts.map((t) => (
+                        <div key={t.id} className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Use “{t.name}”:</span>
+                            <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.en)}>English</Button>
+                            {t.ur && <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.ur ?? '')}>Urdu</Button>}
+                            {t.ur && <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', `${t.en}\n\n${t.ur}`)}>Both</Button>}
+                        </div>
+                    ))}
                 </div>
             )}
-            <Textarea id="sms" rows={5} maxLength={480} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message…" />
-            <p className="text-xs text-muted-foreground">{smsLength(text)}</p>
+            <Textarea id="sms" rows={6} maxLength={1000} className="[unicode-bidi:plaintext]" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message…" />
+            <p className="text-xs text-muted-foreground">{smsLength(text)}{text.length > 480 ? ' · too long for “Send SMS” (480 letters)' : ''}</p>
             {form.errors.body && <p className="text-sm text-destructive">{form.errors.body}</p>}
             <div className="flex flex-wrap gap-2">
-                <Button type="submit" loading={form.processing} disabled={empty || !direct}><Send /> Send SMS</Button>
+                <Button type="submit" loading={form.processing} disabled={empty || !direct || text.length > 480}><Send /> Send SMS</Button>
                 {([['whatsapp', 'Open in WhatsApp', MessageCircle], ['sms_app', 'Open in SMS app', Smartphone]] as const).map(([via, label, Icon]) =>
                     empty ? <Button key={via} type="button" variant="outline" disabled><Icon /> {label}</Button>
                         : <Button key={via} variant="outline" asChild><a href={links[via]} target={via === 'whatsapp' ? '_blank' : undefined} rel="noreferrer" onClick={() => opened(via)}><Icon /> {label}</a></Button>)}
@@ -146,8 +153,8 @@ function Bubble({ m }: { m: Message }) {
                     {m.at && <span>{formatDate(m.at, true)}</span>}
                     <OutStatus m={m} />
                 </header>
-                {m.subject && <p className="mb-2 font-medium">{m.subject}</p>}
-                <p className="break-words whitespace-pre-line">{text}</p>
+                {m.subject && <p className="mb-2 font-medium [unicode-bidi:plaintext]">{m.subject}</p>}
+                <p className="break-words whitespace-pre-line [unicode-bidi:plaintext]">{text}</p>
                 {shortened && (
                     <button type="button" className="mt-2 text-xs text-primary hover:underline" onClick={() => setFull((f) => !f)}>{full ? 'Hide quoted text' : 'Show full email'}</button>
                 )}
