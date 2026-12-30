@@ -103,10 +103,19 @@ Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep t
 **Schools without an email: SMS and WhatsApp**
 
 - **At once, nothing to set up:** open the school, press **Use “Short SMS”** or write your own words, then **Open in WhatsApp** or **Open in SMS app**. The text is filled in on the device you are using; you press send there. It is noted in the conversation.
+- **Is the number on WhatsApp?** Press **Check WhatsApp** above the list. For each number, press **Open … in WhatsApp**: a chat opens, or WhatsApp says the number is not there. Nothing is sent. Come back and press **Chat opened** or **Not on WhatsApp**. The answer is kept and shown on the school; a changed number has to be checked again. WhatsApp offers no official way to look this up by itself, and unofficial tools can get your number banned.
 - **Send SMS from the website:** goes through **your own** Android phone. Install the TaleemERP SMS app on it, open Marketing → Settings → SMS, press **Connect my phone**, and scan the QR code or type the code in the app. Try it with **Send test SMS**. Only your phone is shown there: phones of schools are never listed or used for marketing, and no school sees yours. The app works for one account at a time, so a phone that sends for a school must be disconnected there first.
 - **Only who agreed:** tick **They agreed to get SMS** when the person gave you the number. Without it “Send SMS” stays off. SMS to people who did not agree are against PTA rules; they can be reported to 9000 and the SIM blocked.
 - **Send intro SMS** for ticked schools works like the emails: one by one, same hours, at most 20 a day (Settings, up to 50). One number gets it once. There is no automatic second SMS.
 - **Answers come to the phone**, not to the website. If someone says no, set the stage to *Not interested* under Edit: nothing goes to them any more.
+
+**English and Urdu**
+
+- Every template holds both: **Message** and **Message in Urdu** (Marketing → Templates). The starter templates have Urdu already. If you rewrote one in English, write its Urdu too: a card says *no Urdu yet* until then.
+- When sending, choose **English and Urdu**, **English** or **Urdu**. An email has both texts, English first. SMS go as two, a minute apart, and each counts for the daily limit, so 20 a day are 10 schools in both languages.
+- **Schools that already got English:** tick them again (their stage shows *English only*) and send. They get only the Urdu, once, as long as they have not answered. The window shows how many schools get what before you press Send.
+- The follow-up email comes in the same language or languages as the first one.
+- In a conversation, **Use “Short SMS”** offers English, Urdu or Both for WhatsApp and SMS.
 
 **Main inbox, not Promotions:** keep **Email style = Personal** (Settings). Emails then look like one you typed yourself: plain text, no links or images. Also set your own name (sender), write short emails that end with a question, avoid words like "free", "offer", "discount", and send slowly. Gmail decides per person; a school that replies once usually gets your next emails in the main inbox. **Tracked** style shows opens and clicks, but Gmail more often files it under Promotions.
 

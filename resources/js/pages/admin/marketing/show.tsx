@@ -10,21 +10,23 @@ import { formatDate } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { cn } from '@/lib/utils';
 import { ProspectDialog, smsLength, STAGE, type Prospect } from './index';
+import { waLink, WhatsAppCheck, WhatsAppMark } from './whatsapp';
 
 type Message = { id: number; direction: 'out' | 'in'; kind: string; channel: 'email' | 'sms' | 'sms_app' | 'whatsapp'; subject: string | null; body: string; new_text: string | null; status: string; error: string | null; at: string | null;
     opened_at: string | null; last_opened_at: string | null; open_count: number; clicked_at: string | null; click_count: number; bounced: boolean; delivered: boolean; tracked: boolean;
 };
 type Props = {
-    prospect: Prospect & { can_email: boolean; can_sms: boolean; may_contact: boolean; sms_to: string | null; unsubscribe_url: string };
+    prospect: Prospect & { can_email: boolean; can_sms: boolean; may_contact: boolean; sms_to: string | null; whatsapp: boolean | null; unsubscribe_url: string };
     messages: Message[];
     statuses: Record<string, string>;
     smsReady: boolean;
-    smsTexts: { id: number; name: string; body: string }[];
+    smsTexts: { id: number; name: string; en: string; ur: string | null }[];
 };
 
 const KIND: Record<string, string> = { intro: 'Introduction', follow_up: 'Follow-up', manual: 'You wrote', reply: 'Their reply', bounce: 'Not delivered' };
 
 export default function MarketingConversation({ prospect, messages, statuses, smsReady, smsTexts }: Props) {
+    const [checking, setChecking] = useState(false);
     const [by, setBy] = useState<'email' | 'sms'>(prospect.can_email ? 'email' : 'sms');
     const canPhone = Boolean(prospect.sms_to) && prospect.may_contact;
     useBreadcrumbs([{ title: 'Platform' }, { title: 'Marketing', href: '/admin/marketing' }, { title: prospect.school_name }]);
@@ -59,8 +61,19 @@ export default function MarketingConversation({ prospect, messages, statuses, sm
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <StatusBadge status={STAGE[prospect.status] ?? 'inactive'} label={statuses[prospect.status]} />
                     {prospect.follow_up_at && prospect.status === 'contacted' && <span className="text-muted-foreground">Follow-up planned {formatDate(prospect.follow_up_at)}</span>}
+                    {canPhone && (
+                        <button type="button" className="inline-flex items-center gap-1.5 hover:underline" aria-expanded={checking} onClick={() => setChecking((c) => !c)}>
+                            <WhatsAppMark on={prospect.whatsapp} /> <span className="text-xs text-primary">{prospect.whatsapp === null ? 'Check' : 'Check again'}</span>
+                        </button>
+                    )}
                     {prospect.notes && <span className="text-muted-foreground">· {prospect.notes}</span>}
                 </div>
+
+                {checking && canPhone && prospect.sms_to && (
+                    <div className="surface-card max-w-md p-4">
+                        <WhatsAppCheck school={{ id: prospect.id, phone: prospect.phone ?? prospect.sms_to, sms_to: prospect.sms_to }} onAnswered={() => setChecking(false)} />
+                    </div>
+                )}
 
                 <div className="mx-auto max-w-3xl space-y-4">
                     {messages.length === 0 && <p className="surface-card p-6 text-center text-sm text-muted-foreground">Nothing sent yet. Write below, or select this school on the list to send the intro.</p>}
@@ -77,7 +90,7 @@ export default function MarketingConversation({ prospect, messages, statuses, sm
                     ) : prospect.can_email ? (
                         <form onSubmit={send} className="surface-card space-y-3 p-4">
                             <label htmlFor="reply" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name}</label>
-                            <Textarea id="reply" rows={6} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message… It goes out at once, in the same email thread." />
+                            <Textarea id="reply" rows={6} className="[unicode-bidi:plaintext]" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message… It goes out at once, in the same email thread." />
                             {form.errors.body && <p className="text-sm text-destructive">{form.errors.body}</p>}
                             <div className="flex justify-end"><Button type="submit" loading={form.processing} disabled={form.data.body.trim().length < 2}><Send /> Send</Button></div>
                         </form>
@@ -98,7 +111,7 @@ function TextForm({ prospect, ready, texts }: { prospect: Props['prospect']; rea
     const form = useForm({ body: '' });
     const text = form.data.body.trim();
     const to = prospect.sms_to ?? '';
-    const links = { whatsapp: `https://wa.me/${to.replace('+', '')}?text=${encodeURIComponent(text)}`, sms_app: `sms:${to}?body=${encodeURIComponent(text)}` };
+    const links = { whatsapp: waLink(to, text), sms_app: `sms:${to}?body=${encodeURIComponent(text)}` };
     const direct = ready && prospect.can_sms;
     const send = (e: FormEvent) => {
         e.preventDefault();
@@ -111,22 +124,29 @@ function TextForm({ prospect, ready, texts }: { prospect: Props['prospect']; rea
         <form onSubmit={send} className="surface-card space-y-3 p-4">
             <label htmlFor="sms" className="text-sm font-medium">Write to {prospect.contact_name || prospect.school_name} on {prospect.phone}</label>
             {texts.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                    {texts.map((t) => <Button key={t.id} type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.body)}>Use “{t.name}”</Button>)}
+                <div className="space-y-2">
+                    {texts.map((t) => (
+                        <div key={t.id} className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Use “{t.name}”:</span>
+                            <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.en)}>English</Button>
+                            {t.ur && <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', t.ur ?? '')}>Urdu</Button>}
+                            {t.ur && <Button type="button" size="sm" variant="outline" onClick={() => form.setData('body', `${t.en}\n\n${t.ur}`)}>Both</Button>}
+                        </div>
+                    ))}
                 </div>
             )}
-            <Textarea id="sms" rows={5} maxLength={480} value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message…" />
-            <p className="text-xs text-muted-foreground">{smsLength(text)}</p>
+            <Textarea id="sms" rows={6} maxLength={1000} className="[unicode-bidi:plaintext]" value={form.data.body} onChange={(e) => form.setData('body', e.target.value)} placeholder="Your message…" />
+            <p className="text-xs text-muted-foreground">{smsLength(text)}{text.length > 480 ? ' · too long for “Send SMS” (480 letters)' : ''}</p>
             {form.errors.body && <p className="text-sm text-destructive">{form.errors.body}</p>}
             <div className="flex flex-wrap gap-2">
-                <Button type="submit" loading={form.processing} disabled={empty || !direct}><Send /> Send SMS</Button>
+                <Button type="submit" loading={form.processing} disabled={empty || !direct || text.length > 480}><Send /> Send SMS</Button>
                 {([['whatsapp', 'Open in WhatsApp', MessageCircle], ['sms_app', 'Open in SMS app', Smartphone]] as const).map(([via, label, Icon]) =>
-                    empty ? <Button key={via} type="button" variant="outline" disabled><Icon /> {label}</Button>
+                    empty || (via === 'whatsapp' && prospect.whatsapp === false) ? <Button key={via} type="button" variant="outline" disabled><Icon /> {label}</Button>
                         : <Button key={via} variant="outline" asChild><a href={links[via]} target={via === 'whatsapp' ? '_blank' : undefined} rel="noreferrer" onClick={() => opened(via)}><Icon /> {label}</a></Button>)}
             </div>
             <p className="text-xs text-muted-foreground">
                 {!ready ? <>“Send SMS” needs your phone: <Link href="/admin/marketing#settings" className="underline">Marketing → Settings → SMS</Link>. </> : !prospect.can_sms ? 'To use “Send SMS”, tick “They agreed to get SMS” under Edit. ' : ''}
-                “Open in…” puts the text into the app on this device, and you press send there. Answers come to that phone, not here.
+                {prospect.whatsapp === false ? 'This number is not on WhatsApp. ' : ''}“Open in…” puts the text into the app on this device, and you press send there. Answers come to that phone, not here.
             </p>
         </form>
     );
@@ -146,8 +166,8 @@ function Bubble({ m }: { m: Message }) {
                     {m.at && <span>{formatDate(m.at, true)}</span>}
                     <OutStatus m={m} />
                 </header>
-                {m.subject && <p className="mb-2 font-medium">{m.subject}</p>}
-                <p className="break-words whitespace-pre-line">{text}</p>
+                {m.subject && <p className="mb-2 font-medium [unicode-bidi:plaintext]">{m.subject}</p>}
+                <p className="break-words whitespace-pre-line [unicode-bidi:plaintext]">{text}</p>
                 {shortened && (
                     <button type="button" className="mt-2 text-xs text-primary hover:underline" onClick={() => setFull((f) => !f)}>{full ? 'Hide quoted text' : 'Show full email'}</button>
                 )}

@@ -93,6 +93,7 @@ Route::middleware('permission:platform.marketing.manage')->prefix('marketing')->
     Route::post('/prospects/{prospect}/reply', [MarketingController::class, 'reply'])->middleware('throttle:30,1')->name('reply');
     Route::post('/prospects/{prospect}/sms', [MarketingController::class, 'text'])->middleware('throttle:20,1')->name('sms');
     Route::post('/prospects/{prospect}/opened', [MarketingController::class, 'opened'])->middleware('throttle:30,1')->name('opened');
+    Route::put('/prospects/{prospect}/whatsapp', [MarketingController::class, 'whatsapp'])->name('whatsapp');
     Route::post('/send', [MarketingController::class, 'send'])->middleware('throttle:20,1')->name('send');
     Route::post('/messages/{message}/cancel', [MarketingController::class, 'cancel'])->name('cancel');
     Route::post('/templates', [MarketingController::class, 'saveTemplate'])->name('templates.store');

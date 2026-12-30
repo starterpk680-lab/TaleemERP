@@ -179,7 +179,7 @@ class MarketingSmsTest extends TestCase
         $this->assertSame(0, app(Outreach::class)->sendDue()); // two a day
         $sms = $this->ofPlatform(fn () => Message::query()->orderBy('id')->get());
         $this->assertSame(['+923000000001', '+923000000002'], $sms->pluck('to')->all());
-        $this->assertSame("Assalam-o-Alaikum Sir/Madam. TaleemERP keeps fees, attendance and results of a school in one place. May I show it to School 1 for 10 minutes?\nZubair", $sms[0]->body);
+        $this->assertSame("Assalam-o-Alaikum Sir/Madam. I made TaleemERP for schools: fees, attendance and results in one place. Can I have 10 minutes to show it to you?\nZubair", $sms[0]->body);
         $this->assertSame('marketing', $this->ofPlatform(fn () => MessageBatch::query()->first()->source));
         $this->assertSame(['contacted', 'contacted', 'queued'], $ok->map(fn ($p) => $p->fresh()->status)->all());
         $this->assertSame([0, 0], [app(Outreach::class)->sentToday(), $this->inOwn(fn () => Message::query()->count())]);
@@ -250,6 +250,33 @@ class MarketingSmsTest extends TestCase
         $this->assertSame(0, app(Outreach::class)->sendDue());
         $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('stats.texted', 1)->where('stats.sent', 0));
         $this->post("/admin/marketing/prospects/{$p->id}/opened", ['via' => 'telegram', 'body' => 'x y'])->assertSessionHasErrors('via');
+    }
+
+    public function test_whatsapp_is_checked_by_hand_and_kept(): void
+    {
+        $p = $this->school('City School', '0300-1234567');
+        $off = $this->school('Star School', '0300-7654321');
+        $off->forceFill(['status' => 'not_interested'])->save();
+        $land = $this->school('Old School', '042-35761234');
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('toCheck.total', 1)->has('toCheck.schools', 1)->where('toCheck.schools.0.sms_to', '+923001234567'));
+
+        $this->put("/admin/marketing/prospects/{$p->id}/whatsapp", [])->assertSessionHasErrors('on');
+        $this->put("/admin/marketing/prospects/{$p->id}/whatsapp", ['on' => 'maybe'])->assertSessionHasErrors('on');
+        $this->assertNull($p->fresh()->whatsapp);
+        $this->putJson("/admin/marketing/prospects/{$land->id}/whatsapp", ['on' => true])->assertStatus(422);
+
+        $this->put("/admin/marketing/prospects/{$p->id}/whatsapp", ['on' => true])->assertSessionHasNoErrors();
+        $this->assertTrue($p->fresh()->whatsapp);
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('toCheck.total', 0));
+        $this->get("/admin/marketing/prospects/{$p->id}")->assertInertia(fn (Assert $a) => $a->where('prospect.whatsapp', true));
+        $this->put("/admin/marketing/prospects/{$p->id}/whatsapp", ['on' => false]);
+        $this->assertFalse($p->fresh()->whatsapp);
+
+        // The same number written another way keeps the answer; another number has to be checked again.
+        $p->fresh()->update(['phone' => '+92 300 1234567']);
+        $this->assertFalse($p->fresh()->whatsapp);
+        $p->fresh()->update(['phone' => '0301-1234567']);
+        $this->assertNull($p->fresh()->whatsapp);
     }
 
     public function test_writing_by_hand_replaces_the_waiting_intro(): void

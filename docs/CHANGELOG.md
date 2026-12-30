@@ -1,5 +1,16 @@
 # Changelog
 
+## Marketing in English and Urdu (30 Dec 2026)
+
+- **Templates** hold an English and an Urdu text. The four starter templates have both. One whose English was rewritten keeps its Urdu empty, and a new "(with Urdu)" template is added if no template of that kind has Urdu.
+- **Sending:** English and Urdu, English, or Urdu. One email with both texts; two SMS, a minute apart.
+- **A school that got one language can be sent the other**, once, as long as it has not answered. The list shows which it got.
+- The follow-up comes in the language of the first email. A first message that still waits is not sent any more once the school has answered.
+- Conversations offer the texts in English, Urdu or both. Urdu is shown from right to left, also in the emails.
+- **Friendlier words:** the Urdu starter texts, and the short SMS in both languages, read like a note from a person ("Can I have 10 minutes to show it to you?").
+- **On WhatsApp or not:** **Check WhatsApp** goes through the numbers one by one in WhatsApp and keeps the answer on the school.
+- Migrations `2027_01_28_000001`: `marketing_templates.subject_ur`, `body_ur`; `marketing_messages.lang`. `2027_01_28_000002`: `marketing_prospects.whatsapp`.
+
 ## Marketing SMS through the Super Admin's own phone (30 Dec 2026)
 
 - **Changed:** Marketing → Settings no longer lists the SMS phones of schools. The Super Admin connects **his own phone** there (code or QR, as schools do), chooses the SIM, can pause, remove and test it.

@@ -56,6 +56,9 @@ class Outreach
 
     public const TZ = 'Asia/Karachi';
 
+    /** Between the English and the Urdu of one email. */
+    private const BETWEEN = "\n\n— — —\n\n";
+
     public function __construct(private PlatformSettings $platform, private OutreachSms $sms) {}
 
     /** @return array<string, mixed> */
@@ -78,22 +81,52 @@ class Outreach
 
     /* ------------------------------------------------------------------ Templates */
 
-    /** @return array{subject: string, body: string} */
-    public function render(MarketingTemplate|array $template, MarketingProspect $p): array
+    /**
+     * [lang] en, ur or both: an email then has the Urdu under the English. A template without Urdu gives English.
+     *
+     * @return array{subject: string, body: string, lang: string}
+     */
+    public function render(MarketingTemplate $template, MarketingProspect $p, string $lang = 'en'): array
     {
-        $t = $template instanceof MarketingTemplate ? $template->only(['subject', 'body']) : $template;
-        $values = [
+        $lang = filled($template->body_ur) ? $lang : 'en';
+        $site = preg_replace('#^https?://#', '', rtrim((string) config('app.url'), '/'));
+        $fill = fn (?string $text, bool $ur) => trim(strtr((string) $text, [
             '{school}' => $p->school_name,
-            '{name}' => trim((string) $p->contact_name) ?: 'Sir/Madam',
+            '{name}' => trim((string) $p->contact_name) ?: ($ur ? 'جناب' : 'Sir/Madam'),
             '{city}' => trim((string) $p->city),
-            '{sender}' => $this->senderName(),
-            '{site}' => preg_replace('#^https?://#', '', rtrim((string) config('app.url'), '/')),
-        ];
+            '{sender}' => $ur && trim((string) $this->settings()['sender_name']) === '' ? config('app.name').' ٹیم' : $this->senderName(),
+            '{site}' => $site,
+        ]));
+        $en = ['subject' => $fill($template->subject, false), 'body' => $fill($template->body, false)];
+        $ur = ['subject' => $fill($template->subject_ur, true) ?: $en['subject'], 'body' => $fill($template->body_ur, true)];
 
-        return [
-            'subject' => trim(strtr((string) $t['subject'], $values)),
-            'body' => trim(strtr((string) $t['body'], $values)),
-        ];
+        return match ($lang) {
+            'ur' => $ur,
+            'both' => ['subject' => $en['subject'] === $ur['subject'] ? $en['subject'] : "{$en['subject']} | {$ur['subject']}", 'body' => $en['body'].self::BETWEEN.$ur['body']],
+            default => $en,
+        } + ['lang' => $lang];
+    }
+
+    /** The language of a text written by hand: a line of Urdu, a line of English, or both. */
+    public static function langOf(string $text): string
+    {
+        $lines = collect(preg_split('/\R/u', $text));
+        $ur = $lines->contains(fn ($l) => self::isUrdu($l));
+        $en = $lines->contains(fn ($l) => ! self::isUrdu($l) && preg_match_all('/[A-Za-z]{2,}/', $l) >= 3);
+
+        return $ur ? ($en ? 'both' : 'ur') : 'en';
+    }
+
+    /** The line reads from right to left: its first letter is Urdu, or it has more Urdu than Latin letters. */
+    private static function isUrdu(string $line): bool
+    {
+        return preg_match('/^[^\p{L}]*\p{Arabic}/u', $line) === 1 || preg_match_all('/\p{Arabic}/u', $line) > preg_match_all('/\p{Latin}/u', $line);
+    }
+
+    /** Plain text has no direction: a mark at both ends keeps full stops and names of an Urdu line in place. */
+    public static function rightToLeft(string $text): string
+    {
+        return preg_replace_callback('/^.+$/mu', fn ($m) => self::isUrdu($m[0]) ? "\u{200F}{$m[0]}\u{200F}" : $m[0], $text);
     }
 
     public function tracking(): bool
@@ -101,14 +134,18 @@ class Outreach
         return $this->settings()['style'] === 'tracked';
     }
 
-    public function footer(MarketingProspect $p): string
+    public function footer(MarketingProspect $p, string $lang = 'en'): string
     {
-        if (! $this->tracking()) {
-            // A personal email: a sentence, no link. Replies with "stop" are picked up by the inbox reader.
-            return "\n\nIf you'd rather I didn't email again, just reply \"stop\".";
-        }
+        $name = config('app.name');
+        // A personal email: a sentence, no link. Replies with "stop" are picked up by the inbox reader.
+        $en = $this->tracking() ? "If you would prefer not to receive emails from {$name}, reply \"stop\" or open: ".$this->unsubscribeUrl($p) : "If you'd rather I didn't email again, just reply \"stop\".";
+        $ur = 'اگر آپ مزید ای میل نہیں چاہتے تو جواب میں صرف "stop" لکھ دیں۔';
 
-        return "\n\n—\nIf you would prefer not to receive emails from ".config('app.name').', reply "stop" or open: '.$this->unsubscribeUrl($p);
+        return ($this->tracking() ? "\n\n—\n" : "\n\n").match ($lang) {
+            'ur' => $this->tracking() ? $ur."\n".$this->unsubscribeUrl($p) : $ur,
+            'both' => $en."\n".$ur,
+            default => $en,
+        };
     }
 
     /**
@@ -121,7 +158,7 @@ class Outreach
         $e = fn (string $t) => htmlspecialchars($t, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $link = '<a href="'.$e(url('/m/c/'.$token)).'" style="color:#0f766e">'.$e($site).'</a>';
         $paragraphs = array_map(
-            fn (string $para) => '<p style="margin:0 0 14px">'.str_replace($e($site), $link, nl2br($e(trim($para)), false)).'</p>',
+            fn (string $para) => (self::isUrdu($para) ? '<p dir="rtl" lang="ur" style="margin:0 0 14px;text-align:right;line-height:2">' : '<p style="margin:0 0 14px">').str_replace($e($site), $link, nl2br($e(trim($para)), false)).'</p>',
             array_filter(preg_split('/\R{2,}/', trim($body)), fn ($x) => trim($x) !== ''),
         );
         if (! str_contains($body, $site)) {
@@ -200,37 +237,52 @@ class Outreach
      * Queues the first email or SMS for each school (only schools not contacted yet), spaced out.
      * An SMS template goes by SMS, to schools that agreed to it, once to each number.
      *
+     * [lang] both: one email with both texts, or two SMS a minute apart (Urdu in an SMS with English would
+     * make the English cost double). A school that got one language gets only the other.
+     *
      * @param  iterable<MarketingProspect>  $prospects
-     * @return array{queued: int, skipped: int}
+     * @return array{queued: int, skipped: int, messages: int} schools queued and skipped, and messages made
      */
-    public function queueIntro(iterable $prospects, MarketingTemplate $template, ?User $by): array
+    public function queueIntro(iterable $prospects, MarketingTemplate $template, ?User $by, string $lang = 'en'): array
     {
         $queued = 0;
         $skipped = 0;
+        $made = 0;
         $sms = $template->kind === 'sms';
+        $wanted = blank($template->body_ur) ? ['en'] : ($lang === 'both' ? ['en', 'ur'] : [$lang]);
         $at = $this->nextSlot($this->lastScheduled($sms ? 'sms' : 'email'));
         foreach ($prospects as $p) {
-            if ($p->status !== 'new' || ! ($sms ? $p->canSms() && ! $this->textedBefore($p) : $p->canEmail())) {
+            $langs = array_values(array_intersect($wanted, $p->mayGet($sms ? 'sms' : 'email')));
+            if ($sms) {
+                $langs = array_values(array_filter($langs, fn ($l) => ! $this->textedBefore($p, $l)));
+            }
+            if (! $langs) {
                 $skipped++;
 
                 continue;
             }
-            $mail = $this->render($template, $p);
-            DB::transaction(function () use ($p, $mail, $template, $by, $at, $sms) {
-                $p->messages()->create([
-                    'direction' => 'out', 'kind' => 'intro', 'channel' => $sms ? 'sms' : 'email', 'subject' => $sms ? null : $mail['subject'], 'body' => $mail['body'],
-                    'status' => 'queued', 'send_after' => $at, 'template_id' => $template->id, 'created_by' => $by?->id,
-                ]);
-                $p->forceFill(['status' => 'queued'])->save();
+            $texts = array_map(fn ($l) => $this->render($template, $p, $l), $sms || count($langs) === 1 ? $langs : ['both']);
+            DB::transaction(function () use ($p, $texts, $template, $by, $at, $sms) {
+                foreach ($texts as $i => $text) {
+                    $p->messages()->create([
+                        'direction' => 'out', 'kind' => 'intro', 'channel' => $sms ? 'sms' : 'email', 'lang' => $text['lang'], 'subject' => $sms ? null : $text['subject'], 'body' => $text['body'],
+                        'status' => 'queued', 'send_after' => $at->copy()->addMinutes($i), 'template_id' => $template->id, 'created_by' => $by?->id,
+                    ]);
+                }
+                if ($p->status === 'new') {
+                    $p->forceFill(['status' => 'queued'])->save();
+                }
             });
+            $p->unsetRelation('messages');
+            $made += count($texts);
             $queued++;
             $at = $this->nextSlot($at->addMinutes(self::GAP_MINUTES)->addSeconds(random_int(0, 150)));
         }
 
-        return ['queued' => $queued, 'skipped' => $skipped];
+        return ['queued' => $queued, 'skipped' => $skipped, 'messages' => $made];
     }
 
-    /** Schools emailed once, no reply, follow-up time reached: one short follow-up each. */
+    /** Schools emailed once, no reply, follow-up time reached: one short follow-up each, in the language of the first email. */
     public function queueFollowUps(): int
     {
         $s = $this->settings();
@@ -246,9 +298,10 @@ class Outreach
         $due = MarketingProspect::query()->where('status', 'contacted')->where('followed_up', false)->whereNotNull('follow_up_at')->where('follow_up_at', '<=', now())->limit(200)->get();
         foreach ($due as $p) {
             $first = $p->messages()->where('direction', 'out')->where('channel', 'email')->where('status', 'sent')->orderBy('id')->first();
-            $mail = $this->render($template, $p);
+            $got = $p->got('email');
+            $mail = $this->render($template, $p, count($got) === 2 ? 'both' : ($got[0] ?? 'en'));
             $p->messages()->create([
-                'direction' => 'out', 'kind' => 'follow_up',
+                'direction' => 'out', 'kind' => 'follow_up', 'lang' => $mail['lang'],
                 'subject' => $first ? 'Re: '.preg_replace('/^(re:\s*)+/i', '', (string) $first->subject) : $mail['subject'],
                 'body' => $mail['body'], 'in_reply_to' => $first?->message_id,
                 'status' => 'queued', 'send_after' => $at, 'template_id' => $template->id,
@@ -285,7 +338,7 @@ class Outreach
             ->where('send_after', '<=', now())->orderBy('send_after')->limit(min($left, $maxPerRun))->get();
         $sent = 0;
         foreach ($due as $m) {
-            if (! $m->prospect || ! ($channel === 'sms' ? $m->prospect->canSms() : $m->prospect->canEmail()) || ($m->kind === 'follow_up' && $m->prospect->replied_at)) {
+            if (! $m->prospect || ! ($channel === 'sms' ? $m->prospect->canSms() : $m->prospect->canEmail()) || $m->prospect->replied_at) {
                 $m->forceFill(['status' => 'cancelled', 'error' => 'Not sent: the school replied, unsubscribed or was marked not to be contacted.'])->save();
 
                 continue;
@@ -304,7 +357,7 @@ class Outreach
         $m = $p->messages()->create([
             'direction' => 'out', 'kind' => 'manual',
             'subject' => 'Re: '.preg_replace('/^(re:\s*)+/i', '', (string) ($firstSubject ?: config('app.name'))),
-            'body' => trim($body), 'in_reply_to' => $last?->message_id, 'status' => 'queued', 'send_after' => now(), 'created_by' => $by?->id,
+            'lang' => self::langOf($body), 'body' => trim($body), 'in_reply_to' => $last?->message_id, 'status' => 'queued', 'send_after' => now(), 'created_by' => $by?->id,
         ]);
         $this->deliver($m);
 
@@ -314,7 +367,7 @@ class Outreach
     /** An SMS written in the conversation: handed to the phone straight away. */
     public function text(MarketingProspect $p, string $body, ?User $by): MarketingMessage
     {
-        $m = $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => 'sms', 'body' => trim($body), 'status' => 'queued', 'send_after' => now(), 'created_by' => $by?->id]);
+        $m = $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => 'sms', 'lang' => self::langOf($body), 'body' => trim($body), 'status' => 'queued', 'send_after' => now(), 'created_by' => $by?->id]);
         if ($this->deliver($m)) {
             $this->dropIntro($p);
         }
@@ -325,7 +378,7 @@ class Outreach
     /** Opened in WhatsApp or the SMS app of the Super Admin's own phone, who sends it there himself. */
     public function noteOpened(MarketingProspect $p, string $channel, string $body, ?User $by): void
     {
-        $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => $channel, 'body' => trim($body), 'status' => 'manual', 'sent_at' => now(), 'created_by' => $by?->id]);
+        $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => $channel, 'lang' => self::langOf($body), 'body' => trim($body), 'status' => 'manual', 'sent_at' => now(), 'created_by' => $by?->id]);
         $this->sms->contacted($p);
         $this->dropIntro($p);
     }
@@ -336,10 +389,10 @@ class Outreach
         $p->messages()->where('status', 'queued')->where('kind', 'intro')->update(['status' => 'cancelled', 'error' => 'Cancelled: you wrote to them yourself.', 'updated_at' => now()]);
     }
 
-    /** The number got an SMS already, perhaps under another school of the same owner. */
-    private function textedBefore(MarketingProspect $p): bool
+    /** The number got an SMS in this language already, perhaps under another school of the same owner. */
+    private function textedBefore(MarketingProspect $p, string $lang): bool
     {
-        return MarketingMessage::query()->where('direction', 'out')->where('channel', 'sms')->whereIn('status', ['queued', 'handed', 'sent', 'delivered'])
+        return MarketingMessage::query()->where('direction', 'out')->where('channel', 'sms')->whereIn('lang', [$lang, 'both'])->whereIn('status', ['queued', 'handed', 'sent', 'delivered'])
             ->whereHas('prospect', fn ($q) => $q->where('sms_to', $p->sms_to))->exists();
     }
 
@@ -363,7 +416,7 @@ class Outreach
         ])));
 
         try {
-            Mail::raw($m->body.$this->footer($p), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references, $html, $track) {
+            Mail::raw(self::rightToLeft($m->body.$this->footer($p, (string) ($m->lang ?? 'en'))), function (Message $mail) use ($m, $p, $id, $from, $fromName, $references, $html, $track) {
                 if ($html !== null) {
                     // Same words as the plain text, plus the open pixel and the tracked site link.
                     $mail->getSymfonyMessage()->html($html);
