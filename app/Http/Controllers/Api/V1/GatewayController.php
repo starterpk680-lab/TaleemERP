@@ -49,7 +49,7 @@ class GatewayController extends Controller
             'sims' => ['nullable', 'array', 'max:4'], 'sims.*.slot' => ['integer', 'between:0,3'], 'sims.*.carrier' => ['nullable', 'string', 'max:40'], 'sims.*.number' => ['nullable', 'string', 'max:20'],
         ]);
         $entry = Cache::pull(SmsSettingsController::pairKey($data['code']));
-        $school = is_array($entry) ? Institution::query()->whereKey($entry['institution'])->where('status', 'active')->first() : null;
+        $school = is_array($entry) ? Institution::withPlatform()->whereKey($entry['institution'])->where('status', 'active')->first() : null;
         if ($school && ! empty($data['school']) && strtolower(trim($data['school'])) !== $school->slug) {
             $school = null;
         }

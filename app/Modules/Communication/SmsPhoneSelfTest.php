@@ -43,7 +43,7 @@ class SmsPhoneSelfTest
             if ($now->lt($from) || $now->gte($from->addHours(self::TRY_HOURS)) || $provider->quietUntil()) {
                 continue;
             }
-            $school = Institution::query()->find($provider->institution_id);
+            $school = Institution::withPlatform()->find($provider->institution_id);
             if ($school?->isActive()) {
                 $n += $this->tenant->runAs($school, fn () => $this->test($provider, $now->toDateString()));
             }

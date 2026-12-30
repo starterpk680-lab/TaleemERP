@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EmailTemplateController;
 use App\Http\Controllers\Admin\InstitutionController;
 use App\Http\Controllers\Admin\MarketingController;
+use App\Http\Controllers\Admin\MarketingPhoneController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\QuestionBankController;
@@ -98,6 +99,10 @@ Route::middleware('permission:platform.marketing.manage')->prefix('marketing')->
     Route::put('/templates/{template}', [MarketingController::class, 'saveTemplate'])->name('templates.update');
     Route::delete('/templates/{template}', [MarketingController::class, 'deleteTemplate'])->name('templates.destroy');
     Route::put('/settings', [MarketingController::class, 'saveSettings'])->name('settings');
+    Route::post('/phone/pair', [MarketingPhoneController::class, 'pair'])->middleware('throttle:10,1')->name('phone.pair');
+    Route::post('/phone/test', [MarketingPhoneController::class, 'test'])->middleware('throttle:5,1')->name('phone.test');
+    Route::put('/phone/{phone}', [MarketingPhoneController::class, 'update'])->whereNumber('phone')->name('phone.update');
+    Route::delete('/phone/{phone}', [MarketingPhoneController::class, 'destroy'])->whereNumber('phone')->name('phone.destroy');
     Route::post('/inbox/check', [MarketingController::class, 'checkInbox'])->middleware('throttle:6,1')->name('inbox');
 });
 

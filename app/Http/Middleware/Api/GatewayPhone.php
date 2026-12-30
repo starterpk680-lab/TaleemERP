@@ -28,7 +28,7 @@ class GatewayPhone
             return $this->refuse(403, 'key_missing', 'The website did not receive this phone\'s key. The phone keeps trying.');
         }
         $phone = str_starts_with($token, 'gw_') ? SmsPhone::query()->withoutGlobalScopes()->where('token_hash', SmsPhone::hashToken($token))->first() : null;
-        $school = $phone ? Institution::query()->find($phone->institution_id) : null;
+        $school = $phone ? Institution::withPlatform()->find($phone->institution_id) : null;
         if (! $phone || ! $school) {
             return $this->refuse(401, 'phone_removed', 'This phone is not connected to a school. Pair it again from SMS settings.');
         }

@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Admin;
 use App\Core\Audit\AuditLogger;
 use App\Core\Phone\PhoneNumber;
 use App\Http\Controllers\Controller;
+use App\Models\Communication\SmsPhone;
 use App\Models\Marketing\MarketingMessage;
 use App\Models\Marketing\MarketingProspect;
 use App\Models\Marketing\MarketingTemplate;
+use App\Modules\Communication\SmsPhoneHealth;
 use App\Modules\Marketing\MarketingInbox;
 use App\Modules\Marketing\Outreach;
 use App\Modules\Marketing\OutreachSms;
+use App\Modules\Platform\Services\AppReleases;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -81,11 +84,16 @@ class MarketingController extends Controller
                 'inbox_ready' => $this->inbox->configured(),
                 'sms_today' => $this->outreach->sentToday('sms'),
                 'sms_waiting' => $this->outreach->waiting('sms'),
-                'sms_ready' => $this->smsReady(),
+                'sms_ready' => $this->sms->ready(),
                 'mail_password_set' => filled(config('mail.mailers.smtp.password')),
             ],
             'stats' => $this->outreach->stats(),
-            'smsSenders' => $this->sms->senders(),
+            'phones' => $this->sms->phones()->map(fn (SmsPhone $p) => [
+                ...$p->only(['id', 'name', 'sims', 'sim_slot', 'paused', 'battery']), 'last_seen_at' => $p->last_seen_at?->toIso8601String(),
+                'status' => SmsPhoneHealth::of($p)['status'], 'status_label' => SmsPhoneHealth::of($p)['label'], 'sms_allowed' => $p->device['sms_allowed'] ?? null,
+            ]),
+            'smsAppUrl' => app(AppReleases::class)->latest('sms') ? url('/download') : config('taleem.sms_app_url'),
+            'pairing' => session('pairing'),
         ]);
     }
 
@@ -194,8 +202,8 @@ class MarketingController extends Controller
         ]);
         $template = MarketingTemplate::query()->findOrFail($data['template_id']);
         $sms = $template->kind === 'sms';
-        if ($sms && ! $this->smsReady()) {
-            return back()->withErrors(['template_id' => 'Choose the phone that sends SMS first (Marketing → Settings).']);
+        if ($sms && ! $this->sms->ready()) {
+            return back()->withErrors(['template_id' => 'Connect your phone first: Marketing → Settings → SMS.']);
         }
         $r = $this->outreach->queueIntro(MarketingProspect::query()->whereIn('id', $data['ids'])->orderBy('id')->get(), $template, $request->user());
         $this->audit->log('marketing.queued', null, "Queued {$r['queued']} introduction ".($sms ? 'SMS' : 'emails')." ({$template->name})", userId: $request->user()->id);
@@ -236,7 +244,7 @@ class MarketingController extends Controller
                 'at' => ($m->received_at ?? $m->sent_at ?? $m->send_after ?? $m->created_at)?->toIso8601String(),
             ]),
             'statuses' => MarketingProspect::STATUSES,
-            'smsReady' => $this->smsReady(),
+            'smsReady' => $this->sms->ready(),
             'smsTexts' => $sms->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'body' => $this->outreach->render($t, $prospect)['body']]),
         ]);
     }
@@ -248,7 +256,7 @@ class MarketingController extends Controller
         $stop = match (true) {
             ! $prospect->mayContact() => 'This school asked not to be contacted, or signed up. Change the stage first.',
             ! $prospect->canSms() => 'Tick “They agreed to get SMS” under Edit first.',
-            ! $this->smsReady() => 'Choose the phone that sends SMS first (Marketing → Settings).',
+            ! $this->sms->ready() => 'Connect your phone first: Marketing → Settings → SMS.',
             default => null,
         };
         if ($stop) {
@@ -268,11 +276,6 @@ class MarketingController extends Controller
         $this->outreach->noteOpened($prospect, $data['via'], $data['body'], $request->user());
 
         return back();
-    }
-
-    private function smsReady(): bool
-    {
-        return $this->sms->sender($this->outreach->settings()['sms_institution_id']) !== null;
     }
 
     public function reply(Request $request, MarketingProspect $prospect): RedirectResponse
@@ -341,16 +344,8 @@ class MarketingController extends Controller
             'style' => ['required', Rule::in(Outreach::STYLES)],
             'imap_host' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9.-]+$/i'],
             'imap_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'sms_institution_id' => ['nullable', 'integer', Rule::in($this->sms->senders()->pluck('id')->all())],
             'sms_daily_limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:50'],
-        ], ['sms_institution_id.in' => 'This account has no working SMS connection.']);
-        $before = $this->outreach->settings()['sms_institution_id'];
-        $phone = $data['sms_institution_id'] ?? null;
-        if ($phone && $phone !== $before) {
-            // Never by accident a customer's SIM.
-            $request->validate(['sms_own' => ['accepted']], ['sms_own.accepted' => 'Confirm that this is your own phone and SIM.']);
-            $this->audit->log('marketing.sms_phone', null, 'Marketing SMS go through the phone of '.$this->sms->sender($phone)?->name, userId: $request->user()->id);
-        }
+        ]);
         $this->outreach->saveSettings([...$data, 'sender_name' => trim((string) ($data['sender_name'] ?? '')), 'follow_up' => $request->boolean('follow_up'), 'read_replies' => $request->boolean('read_replies')]);
         $this->toast('Marketing settings saved.');
 

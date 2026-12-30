@@ -103,8 +103,8 @@ Introduce TaleemERP to schools by email, from **info@taleemerp.net**, and keep t
 **Schools without an email: SMS and WhatsApp**
 
 - **At once, nothing to set up:** open the school, press **Use “Short SMS”** or write your own words, then **Open in WhatsApp** or **Open in SMS app**. The text is filled in on the device you are using; you press send there. It is noted in the conversation.
-- **Send SMS from the website:** goes through your own Android phone with the TaleemERP SMS app. Connect the phone in a school account of your own (Communication → SMS settings), then choose that account in Marketing → Settings → SMS and confirm that the SIM is yours. **Never a customer's account.** The SMS are also listed there under Communication.
-- **Only who agreed:** tick **They agreed to get SMS** when the person gave you the number. Without it “Send SMS” stays off. SMS to people who did not agree are against PTA rules; they can be reported to 9000 and the SIM blocked. If the same SIM sends the SMS to parents, those stop as well.
+- **Send SMS from the website:** goes through **your own** Android phone. Install the TaleemERP SMS app on it, open Marketing → Settings → SMS, press **Connect my phone**, and scan the QR code or type the code in the app. Try it with **Send test SMS**. Only your phone is shown there: phones of schools are never listed or used for marketing, and no school sees yours. The app works for one account at a time, so a phone that sends for a school must be disconnected there first.
+- **Only who agreed:** tick **They agreed to get SMS** when the person gave you the number. Without it “Send SMS” stays off. SMS to people who did not agree are against PTA rules; they can be reported to 9000 and the SIM blocked.
 - **Send intro SMS** for ticked schools works like the emails: one by one, same hours, at most 20 a day (Settings, up to 50). One number gets it once. There is no automatic second SMS.
 - **Answers come to the phone**, not to the website. If someone says no, set the stage to *Not interested* under Edit: nothing goes to them any more.
 

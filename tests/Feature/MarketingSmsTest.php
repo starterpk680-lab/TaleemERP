@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Core\Settings\PlatformSettings;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Communication\Message;
 use App\Models\Communication\MessageBatch;
 use App\Models\Communication\MessageProvider;
+use App\Models\Communication\SmsPhone;
 use App\Models\Institution;
 use App\Models\Marketing\MarketingMessage;
 use App\Models\Marketing\MarketingProspect;
@@ -63,22 +65,99 @@ class MarketingSmsTest extends TestCase
         $this->assertSame(['One' => true, 'Two' => false, 'Five' => false], MarketingProspect::query()->orderBy('id')->get()->mapWithKeys(fn ($p) => [$p->school_name => $p->canSms()])->all());
     }
 
-    public function test_the_phone_must_be_chosen_and_confirmed(): void
+    /** Super Admin: get a code; SMS app: pair with it. Returns the phone's key. */
+    private function pairOwnPhone(): string
     {
-        $this->makeInstitution('Customer School', 'customer'); // no SMS connection
-        $provider = $this->connect();
-        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->has('smsSenders', 1)->where('smsSenders.0.name', 'Noor Academy')->where('sending.sms_ready', false));
-        $save = fn (array $d) => $this->put('/admin/marketing/settings', [...app(Outreach::class)->settings(), ...$d]);
-        $save(['sms_institution_id' => $this->own->id])->assertSessionHasErrors('sms_own');
-        $save(['sms_institution_id' => Institution::query()->where('slug', 'customer')->value('id'), 'sms_own' => true])->assertSessionHasErrors('sms_institution_id');
-        $save(['sms_institution_id' => $this->own->id, 'sms_own' => true, 'sms_daily_limit' => 51])->assertSessionHasErrors('sms_daily_limit');
-        $this->assertNull(app(Outreach::class)->settings()['sms_institution_id']);
-        $save(['sms_institution_id' => $this->own->id, 'sms_own' => true])->assertSessionHasNoErrors();
-        $save(['daily_limit' => 30])->assertSessionHasNoErrors(); // not asked again
-        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('sending.sms_ready', true)->where('settings.sms_institution_id', $this->own->id));
-        // Switched off in the school: nothing goes out any more.
-        $this->inOwn(fn () => $provider->forceFill(['is_active' => false])->save());
-        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('sending.sms_ready', false));
+        $this->post('/admin/marketing/phone/pair')->assertSessionHasNoErrors();
+        $pairing = session('pairing');
+        $this->assertStringStartsWith('<svg', $pairing['qr']);
+
+        return $this->postJson('/api/v1/gateway/pair', ['code' => $pairing['code'], 'device' => ['brand' => 'TECNO', 'model' => 'CN5'], 'sims' => [['slot' => 0, 'carrier' => 'Jazz']]])
+            ->assertCreated()->assertJsonPath('school.name', config('app.name').' Marketing')->json('token');
+    }
+
+    public function test_the_super_admin_connects_his_own_phone_and_it_sends(): void
+    {
+        $this->schoolPhone(); // a school has one too
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->has('phones', 0)->missing('smsSenders')->where('sending.sms_ready', false));
+        $token = $this->pairOwnPhone();
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->has('phones', 1)->where('phones.0.name', 'TECNO CN5')->where('phones.0.sims.0.carrier', 'Jazz')->where('sending.sms_ready', true));
+
+        $p = $this->school('City School', '0300-1234567');
+        $this->post("/admin/marketing/prospects/{$p->id}/sms", ['body' => 'Salam'])->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/phone/test', ['phone' => '123'])->assertSessionHasErrors('phone');
+        $this->post('/admin/marketing/phone/test', ['phone' => '0333-1112223'])->assertSessionHasNoErrors();
+        $jobs = $this->withToken($token)->postJson('/api/v1/gateway/jobs', ['limit' => 10])->assertOk()->json('jobs');
+        $this->assertSame(['+923001234567', '+923331112223'], array_column($jobs, 'to'));
+        $this->withToken($token)->postJson('/api/v1/gateway/report', ['results' => [['id' => $jobs[0]['id'], 'status' => 'delivered']]])->assertOk();
+        $this->withToken($token)->postJson('/api/v1/gateway/heartbeat', ['battery' => 40])->assertOk()->assertJsonPath('active', true);
+        $this->flushHeaders()->actingAs($this->admin);
+        app(OutreachSms::class)->sync();
+        $this->assertSame('delivered', $p->messages()->value('status'));
+
+        // Pause, SIM, remove.
+        $id = app(OutreachSms::class)->phones()->first()->id;
+        $this->put("/admin/marketing/phone/{$id}", ['sim_slot' => 0, 'paused' => true])->assertSessionHasNoErrors();
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->where('phones.0.paused', true)->where('phones.0.sim_slot', 0)->where('sending.sms_ready', false));
+        $this->delete("/admin/marketing/phone/{$id}")->assertSessionHasNoErrors();
+        $this->assertCount(0, app(OutreachSms::class)->phones());
+        $this->withToken($token)->postJson('/api/v1/gateway/jobs')->assertUnauthorized();
+    }
+
+    public function test_phones_of_schools_and_of_the_platform_never_meet(): void
+    {
+        $theirs = $this->schoolPhone();
+        $this->pairOwnPhone();
+        // The Super Admin's page neither shows nor reaches the phone of a school.
+        $this->get('/admin/marketing')->assertInertia(fn (Assert $a) => $a->has('phones', 1)->where('phones.0.name', 'TECNO CN5'))->assertDontSee('School Samsung');
+        $this->put("/admin/marketing/phone/{$theirs->id}", ['paused' => true])->assertNotFound();
+        $this->delete("/admin/marketing/phone/{$theirs->id}")->assertNotFound();
+        $p = $this->school('City School', '0300-1234567');
+        $this->post("/admin/marketing/prospects/{$p->id}/sms", ['body' => 'Salam']);
+        $this->assertSame(0, $this->inOwn(fn () => Message::query()->count()));
+
+        // A setting saved with the first version, which used the phone of a school, does nothing.
+        app(PlatformSettings::class)->set('marketing.settings', ['sms_institution_id' => $this->own->id]);
+        $this->assertArrayNotHasKey('sms_institution_id', app(Outreach::class)->settings());
+
+        // A school sees its own phone only, and not the other schools' either.
+        [$other, $otherOwner] = $this->makeInstitution('Other', 'other');
+        $owner = User::query()->withoutGlobalScopes()->where('institution_id', $this->own->id)->firstOrFail();
+        $this->actingAs($owner)->get('/app/noor/communication/sms-settings')->assertOk()->assertSee('School Samsung')->assertDontSee('TECNO CN5');
+        $this->actingAs($otherOwner)->get('/app/other/communication/sms-settings')->assertOk()->assertDontSee('School Samsung')->assertDontSee('TECNO CN5');
+        $mine = app(OutreachSms::class)->phones()->first()->id;
+        $this->actingAs($owner)->delete("/app/noor/communication/sms-phones/{$mine}")->assertNotFound();
+        foreach (['post' => 'phone/pair', 'put' => "phone/{$mine}", 'delete' => "phone/{$mine}"] as $verb => $path) {
+            $this->actingAs($owner)->{$verb}("/admin/marketing/{$path}")->assertNotFound();
+        }
+    }
+
+    public function test_the_platforms_own_account_is_no_school(): void
+    {
+        $count = Institution::query()->count();
+        $this->pairOwnPhone();
+        $account = app(OutreachSms::class)->account();
+        $this->assertSame($count, Institution::query()->count());
+        $this->assertNull(Institution::query()->find($account->id));
+        $this->get('/admin/institutions')->assertOk()->assertDontSee('_platform');
+        $this->get("/admin/institutions/{$account->id}")->assertNotFound();
+        $this->getJson('/api/v1/schools?q=Marketing')->assertDontSee('_platform');
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/auth/login', ['school' => '_platform', 'login' => $this->admin->email, 'password' => 'password', 'device_name' => 'x'])->assertUnprocessable();
+        $this->get('/app/_platform')->assertDontSee('Marketing phone');
+    }
+
+    public function test_without_a_phone_the_intro_waits(): void
+    {
+        $this->choose();
+        $p = $this->school('City School', '0300-1234567');
+        $this->post('/admin/marketing/send', ['ids' => [$p->id], 'template_id' => MarketingTemplate::query()->where('kind', 'sms')->value('id')])->assertSessionHasNoErrors();
+        app(TenantContext::class)->runAs(app(OutreachSms::class)->account(), fn () => SmsPhone::query()->delete());
+        $this->travel(1)->hours();
+        $this->assertSame(0, app(Outreach::class)->sendDue());
+        $this->assertSame(['queued', 'queued'], [$p->fresh()->status, $p->messages()->value('status')]);
+        $this->choose();
+        $this->assertSame(1, app(Outreach::class)->sendDue());
     }
 
     public function test_the_intro_goes_by_sms_to_those_who_agreed_slowly(): void
@@ -98,12 +177,12 @@ class MarketingSmsTest extends TestCase
         $this->travel(1)->hours();
         $this->assertSame(2, app(Outreach::class)->sendDue());
         $this->assertSame(0, app(Outreach::class)->sendDue()); // two a day
-        $sms = $this->inOwn(fn () => Message::query()->orderBy('id')->get());
+        $sms = $this->ofPlatform(fn () => Message::query()->orderBy('id')->get());
         $this->assertSame(['+923000000001', '+923000000002'], $sms->pluck('to')->all());
         $this->assertSame("Assalam-o-Alaikum Sir/Madam. TaleemERP keeps fees, attendance and results of a school in one place. May I show it to School 1 for 10 minutes?\nZubair", $sms[0]->body);
-        $this->assertSame('marketing', $this->inOwn(fn () => MessageBatch::query()->first()->source));
+        $this->assertSame('marketing', $this->ofPlatform(fn () => MessageBatch::query()->first()->source));
         $this->assertSame(['contacted', 'contacted', 'queued'], $ok->map(fn ($p) => $p->fresh()->status)->all());
-        $this->assertSame([0, 0], [app(Outreach::class)->sentToday(), Message::query()->withoutGlobalScopes()->where('institution_id', '!=', $this->own->id)->count()]);
+        $this->assertSame([0, 0], [app(Outreach::class)->sentToday(), $this->inOwn(fn () => Message::query()->count())]);
 
         // No email follow-up is planned for them.
         $this->travel(10)->days();
@@ -207,15 +286,27 @@ class MarketingSmsTest extends TestCase
         return MarketingProspect::query()->create(['school_name' => $name, 'phone' => $phone, 'sms_ok' => $agreed, 'status' => 'new']);
     }
 
-    private function connect(): MessageProvider
+    /** A school's phone, connected as schools do. */
+    private function schoolPhone(): SmsPhone
     {
-        return $this->inOwn(fn () => MessageProvider::query()->create(['driver' => 'taleem_phone', 'name' => 'My phone', 'is_active' => true, 'config' => []]));
+        return $this->inOwn(function () {
+            $p = MessageProvider::query()->create(['driver' => 'taleem_phone', 'name' => 'School phone', 'is_active' => true, 'config' => []]);
+
+            return tap(new SmsPhone(['provider_id' => $p->id, 'name' => 'School Samsung']), fn ($x) => $x->forceFill(['token_hash' => str_repeat('b', 64), 'last_seen_at' => now()])->save());
+        });
     }
 
+    /** The Super Admin's own phone. */
     private function choose(): void
     {
-        $this->connect();
-        app(Outreach::class)->saveSettings(['sms_institution_id' => $this->own->id]);
+        $svc = app(OutreachSms::class);
+        $connection = $svc->connection();
+        app(TenantContext::class)->runAs($svc->account(), fn () => (new SmsPhone(['provider_id' => $connection->id, 'name' => 'My phone']))->forceFill(['token_hash' => str_repeat('a', 64), 'last_seen_at' => now()])->save());
+    }
+
+    private function ofPlatform(callable $fn): mixed
+    {
+        return app(TenantContext::class)->runAs(app(OutreachSms::class)->account(), $fn);
     }
 
     private function inOwn(callable $fn): mixed

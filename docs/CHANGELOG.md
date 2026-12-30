@@ -1,5 +1,12 @@
 # Changelog
 
+## Marketing SMS through the Super Admin's own phone (30 Dec 2026)
+
+- **Changed:** Marketing → Settings no longer lists the SMS phones of schools. The Super Admin connects **his own phone** there (code or QR, as schools do), chooses the SIM, can pause, remove and test it.
+- That phone belongs to the platform's own account (`institutions.slug = _platform`), which is left out of every list, count and sign-in (`Institution` global scope). A school's phone cannot be reached from Marketing, and no school sees this one; tests check both.
+- A school chosen with the first version is no longer used. Waiting intro SMS stay waiting until a phone is connected.
+- No migration.
+
 ## Marketing by SMS and WhatsApp (30 Dec 2026)
 
 - **Super Admin → Marketing:** a school needs an email or a mobile number, no longer always an email; also in the import (new column `agreed`). The search finds phone numbers.
