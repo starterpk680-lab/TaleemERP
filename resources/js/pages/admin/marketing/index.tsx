@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Smartphone, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageCircle, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Smartphone, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { FilterBar } from '@/components/data/filter-bar';
 import { Pagination } from '@/components/data/pagination';
@@ -22,11 +22,12 @@ import { formatDate, timeAgo } from '@/lib/format';
 import { useBreadcrumbs } from '@/lib/page-meta';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types/pagination';
+import { WhatsAppDialog, WhatsAppMark, type ToCheck } from './whatsapp';
 
 export type Prospect = {
     id: number; school_name: string; contact_name: string | null; email: string | null; phone: string | null; city: string | null; status: string; notes: string | null;
     unread_replies: number; followed_up: boolean; last_contacted_at: string | null; replied_at: string | null; follow_up_at: string | null;
-    opened_at?: string | null; clicked_at?: string | null; sms_ok?: boolean; can_email?: boolean; can_sms?: boolean;
+    opened_at?: string | null; clicked_at?: string | null; sms_ok?: boolean; sms_to?: string | null; whatsapp?: boolean | null; can_email?: boolean; can_sms?: boolean;
     /** Languages of a first message it may still get, and those it got. */
     send?: { email: Lang[]; sms: Lang[] }; got?: Lang[];
 };
@@ -40,6 +41,7 @@ type Props = {
     items: Paginated<Prospect>; filters: { status: string; search: string }; statuses: Record<string, string>; counts: Record<string, number>;
     templates: Template[]; kinds: Record<string, string>; placeholders: Record<string, string>; settings: Settings; sending: Sending;
     stats: { sent: number; delivered: number; opened: number; clicked: number; replied: number; bounced: number; texted: number };
+    toCheck: { total: number; schools: ToCheck[] };
     phones: Phone[]; smsAppUrl: string | null; pairing: Pairing | null;
 };
 
@@ -130,7 +132,8 @@ function Funnel({ stats, tracking }: { stats: Props['stats']; tracking: boolean 
 
 /* ------------------------------------------------------------------ Schools */
 
-function Schools({ items, filters, statuses, counts, templates, sending }: Props) {
+function Schools({ items, filters, statuses, counts, templates, sending, toCheck }: Props) {
+    const [checking, setChecking] = useState(false);
     const [picked, setPicked] = useState<Prospect[]>([]);
     const selected = picked.map((p) => p.id);
     const [adding, setAdding] = useState(false);
@@ -163,6 +166,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
             <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={() => setAdding(true)}><Plus /> Add school</Button>
                 <Button variant="outline" onClick={() => setImporting(true)}><FileUp /> Import list</Button>
+                {toCheck.total > 0 && <Button variant="outline" onClick={() => setChecking(true)}><MessageCircle /> Check WhatsApp ({toCheck.total})</Button>}
                 <div className="flex flex-wrap gap-2 sm:ml-auto">
                     <Button variant="outline" disabled={byEmail.length === 0} onClick={() => setSendBy('email')}>
                         <Send /> Send intro email{byEmail.length ? ` (${byEmail.length})` : ''}
@@ -205,6 +209,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
                                             <p>{p.contact_name || '—'}</p>
                                             <p className="text-xs text-muted-foreground">{p.email || 'No email'}</p>
                                             {p.phone && <p className="text-xs whitespace-nowrap text-muted-foreground">{p.phone}{p.can_sms ? ' · SMS ok' : ''}</p>}
+                                            {p.sms_to && p.whatsapp != null && <WhatsAppMark on={p.whatsapp} />}
                                         </td>
                                         <td className="px-3 py-2.5">
                                             <div className="flex flex-wrap items-center gap-1.5">
@@ -230,6 +235,7 @@ function Schools({ items, filters, statuses, counts, templates, sending }: Props
             <Pagination page={items} />
 
             <ProspectDialog open={adding} onClose={() => setAdding(false)} />
+            <WhatsAppDialog open={checking} onClose={() => setChecking(false)} schools={toCheck.schools} total={toCheck.total} />
             <ImportDialog open={importing} onClose={() => setImporting(false)} />
             {sendBy && <SendDialog key={sendBy} sms={sendBy === 'sms'} smsReady={sending.sms_ready} onClose={() => setSendBy(null)} to={sendTo} intros={templates.filter((t) => t.kind === (sendBy === 'sms' ? 'sms' : 'intro'))} sender={sending.sender} onSent={() => setPicked([])} />}
         </div>

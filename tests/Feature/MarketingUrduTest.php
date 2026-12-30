@@ -36,12 +36,16 @@ class MarketingUrduTest extends TestCase
         foreach (MarketingTemplate::query()->get() as $t) {
             preg_match_all('/\{[a-z]+\}/', $t->body, $en);
             preg_match_all('/\{[a-z]+\}/', $t->body_ur, $ur);
-            $this->assertEqualsCanonicalizing(array_unique($en[0]), array_unique($ur[0]), $t->name);
+            // The Urdu says "your school" instead of the name, as one would write it by hand.
+            $this->assertSame([], array_diff($en[0], $ur[0], ['{school}']), $t->name);
         }
         // The Urdu SMS stays within 2 parts with long names.
         $sms = app(Outreach::class)->render($this->template('sms'), $this->school(['school_name' => 'City Grammar School', 'contact_name' => 'Mr. Ahmed Raza']), 'ur');
         $this->assertSame(2, MessagingService::segments($sms['body']));
         $this->assertStringContainsString('السلام علیکم Mr. Ahmed Raza', $sms['body']);
+        $this->assertStringContainsString('کیا آپ کو یہ دکھانے کے لیے 10 منٹ مل سکتے ہیں؟', $sms['body']);
+        $this->assertStringNotContainsString('City Grammar School', $sms['body']);
+        $this->assertSame(1, MessagingService::segments(app(Outreach::class)->render($this->template('sms'), $this->school(['email' => 'd@x.test', 'contact_name' => 'Mr. Ahmed Raza']))['body']));
     }
 
     public function test_one_email_has_both_languages(): void

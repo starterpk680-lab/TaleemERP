@@ -27,11 +27,14 @@ class MarketingProspect extends Model
     /** Never emailed automatically again. */
     public const DO_NOT_EMAIL = ['unsubscribed', 'bounced', 'not_interested', 'converted'];
 
+    /** Said no, or signed up: no first contact by any way. */
+    public const DO_NOT_CONTACT = ['unsubscribed', 'not_interested', 'converted'];
+
     protected $fillable = ['school_name', 'contact_name', 'email', 'phone', 'sms_ok', 'city', 'status', 'notes'];
 
     protected function casts(): array
     {
-        return ['last_contacted_at' => 'datetime', 'replied_at' => 'datetime', 'follow_up_at' => 'datetime', 'opened_at' => 'datetime', 'clicked_at' => 'datetime', 'followed_up' => 'boolean', 'sms_ok' => 'boolean'];
+        return ['last_contacted_at' => 'datetime', 'replied_at' => 'datetime', 'follow_up_at' => 'datetime', 'opened_at' => 'datetime', 'clicked_at' => 'datetime', 'followed_up' => 'boolean', 'sms_ok' => 'boolean', 'whatsapp' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -42,6 +45,9 @@ class MarketingProspect extends Model
         static::saving(function (self $p) {
             $p->email = Str::lower(trim((string) $p->email)) ?: null;
             $p->sms_to = PhoneNumber::normalize($p->phone);
+            if ($p->exists && $p->isDirty('sms_to')) {
+                $p->whatsapp = null; // another number: not checked
+            }
         });
     }
 
@@ -63,7 +69,7 @@ class MarketingProspect extends Model
     /** Any message at all: not after a no. A bounced email says nothing about the phone. */
     public function mayContact(): bool
     {
-        return ! in_array($this->status, ['unsubscribed', 'not_interested', 'converted'], true);
+        return ! in_array($this->status, self::DO_NOT_CONTACT, true);
     }
 
     /** An SMS from our phone: only to who gave the number and agreed. */

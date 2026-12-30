@@ -52,7 +52,7 @@ class MarketingController extends Controller
             ->orderByDesc('unread_replies')->orderByRaw("FIELD(status, 'replied', 'interested', 'contacted', 'queued', 'new') desc")->latest('id')
             ->paginate(25)->withQueryString()
             ->through(fn (MarketingProspect $p) => [
-                ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up', 'sms_ok']),
+                ...$p->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'unread_replies', 'followed_up', 'sms_ok', 'sms_to', 'whatsapp']),
                 'can_email' => $p->canEmail(),
                 'can_sms' => $p->canSms(),
                 'send' => ['email' => $p->mayGet('email'), 'sms' => $p->mayGet('sms')],
@@ -63,11 +63,13 @@ class MarketingController extends Controller
                 'replied_at' => $p->replied_at?->toIso8601String(),
                 'follow_up_at' => $p->follow_up_at?->toIso8601String(),
             ]);
+        $unchecked = MarketingProspect::query()->whereNotNull('sms_to')->whereNull('whatsapp')->whereNotIn('status', MarketingProspect::DO_NOT_CONTACT);
         $counts = MarketingProspect::query()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
 
         return Inertia::render('admin/marketing/index', [
             'items' => $items,
             'filters' => ['status' => $status, 'search' => $search],
+            'toCheck' => ['total' => $unchecked->count(), 'schools' => $unchecked->orderBy('id')->limit(50)->get(['id', 'school_name', 'contact_name', 'phone', 'sms_to'])],
             'statuses' => MarketingProspect::STATUSES,
             'counts' => [
                 ...collect(self::FILTERS)->map(fn ($in) => $in === null ? $counts->sum() : collect($in)->sum(fn ($s) => (int) ($counts[$s] ?? 0)))->all(),
@@ -230,7 +232,7 @@ class MarketingController extends Controller
 
         return Inertia::render('admin/marketing/show', [
             'prospect' => [
-                ...$prospect->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'followed_up', 'sms_ok', 'sms_to']),
+                ...$prospect->only(['id', 'school_name', 'contact_name', 'email', 'phone', 'city', 'status', 'notes', 'followed_up', 'sms_ok', 'sms_to', 'whatsapp']),
                 'can_sms' => $prospect->canSms(),
                 'may_contact' => $prospect->mayContact(),
                 'follow_up_at' => $prospect->follow_up_at?->toIso8601String(),
@@ -281,6 +283,16 @@ class MarketingController extends Controller
         $data = $request->validate(['via' => ['required', Rule::in(['whatsapp', 'sms_app'])], 'body' => ['required', 'string', 'min:2', 'max:2000']]);
         abort_unless($prospect->sms_to && $prospect->mayContact(), 422);
         $this->outreach->noteOpened($prospect, $data['via'], $data['body'], $request->user());
+
+        return back();
+    }
+
+    /** What the Super Admin saw in WhatsApp: a chat opened for this number, or not. */
+    public function whatsapp(Request $request, MarketingProspect $prospect): RedirectResponse
+    {
+        $data = $request->validate(['on' => ['present', 'nullable', 'boolean']]);
+        abort_unless($prospect->sms_to !== null, 422, 'This school has no mobile number.');
+        $prospect->forceFill(['whatsapp' => $data['on']])->save();
 
         return back();
     }
