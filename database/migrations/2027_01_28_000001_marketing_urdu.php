@@ -29,7 +29,7 @@ return new class extends Migration
         'Short SMS' => ['sms', '',
             "Assalam-o-Alaikum {name}. TaleemERP keeps fees, attendance and results of a school in one place. May I show it to {school} for 10 minutes?\n{sender}",
             null,
-            "السلام علیکم {name}۔ TaleemERP میں فیس، حاضری اور رزلٹ ایک جگہ۔ {school} کو دکھانے کے لیے 10 منٹ مل سکتے ہیں؟\n{sender}"],
+            "السلام علیکم {name}۔ TaleemERP میں فیس، حاضری اور رزلٹ ایک جگہ۔ {school} کے لیے 10 منٹ مل سکتے ہیں؟\n{sender}"],
     ];
 
     public function up(): void
