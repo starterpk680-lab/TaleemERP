@@ -11,6 +11,7 @@ use App\Models\Communication\Message;
 use App\Models\Communication\MessageProvider;
 use App\Models\Communication\SmsPhone;
 use App\Models\Communication\SmsPhoneCheck;
+use App\Models\Institution;
 use App\Modules\Communication\Drivers\AndroidGatewayDriver;
 use App\Modules\Communication\Drivers\HttpSmsDriver;
 use App\Modules\Communication\MessagingService;
@@ -121,18 +122,22 @@ class SmsSettingsController extends Controller
     public function pairCode(MessageProvider $provider): RedirectResponse
     {
         abort_unless($provider->driver === 'taleem_phone', 404);
-        $school = $this->tenant->require();
+        session()->flash('pairing', self::newPairing($this->tenant->require(), $provider));
+
+        return back();
+    }
+
+    /** @return array{provider: int, code: string, school: string, link: string, qr: string, expires: string} */
+    public static function newPairing(Institution $school, MessageProvider $provider): array
+    {
         do {
             $code = (string) random_int(10000000, 99999999);
         } while (Cache::has(self::pairKey($code)));
         Cache::put(self::pairKey($code), ['institution' => $school->id, 'provider' => $provider->id], now()->addMinutes(10));
         $link = self::pairLink($code);
-        session()->flash('pairing', [
-            'provider' => $provider->id, 'code' => $code, 'school' => $school->name, 'link' => $link,
-            'qr' => self::qrSvg($link), 'expires' => now()->addMinutes(10)->toIso8601String(),
-        ]);
 
-        return back();
+        return ['provider' => $provider->id, 'code' => $code, 'school' => $school->name, 'link' => $link,
+            'qr' => self::qrSvg($link), 'expires' => now()->addMinutes(10)->toIso8601String()];
     }
 
     public static function pairKey(string $code): string

@@ -15,9 +15,11 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Marketing by SMS. The platform has no SIM of its own: the Super Admin chooses one school account
- * whose phone is his own (Marketing → Settings), and its SMS queue sends them, with that phone's
- * pace, sending hours and delivery reports.
+ * Marketing by SMS, through the Super Admin's own phone, connected in Marketing → Settings.
+ *
+ * That phone belongs to the platform's own account (Institution::PLATFORM_SLUG), which no list
+ * shows and nobody signs in to. The phones of schools are never offered, listed or used here,
+ * and no school sees this one.
  *
  * Texting people who did not agree is against the rules of the PTA and gets a SIM blocked, so only
  * schools marked "they agreed" are texted, few a day. A "no" is answered by SMS to the phone,
@@ -27,40 +29,56 @@ class OutreachSms
 {
     public function __construct(private TenantContext $tenant, private MessagingService $sms) {}
 
-    /**
-     * School accounts that could send: those with a working SMS connection.
-     *
-     * @return Collection<int, array{id: int, name: string, via: string, ready: bool}>
-     */
-    public function senders(): Collection
+    /** The platform's own account; made when the first phone is connected. */
+    public function account(bool $make = false): ?Institution
     {
-        $providers = MessageProvider::query()->withoutGlobalScopes()->where('is_active', true)->whereIn('driver', ['http', 'android_gateway', 'taleem_phone'])->orderBy('id')->get()->keyBy('institution_id');
-        $phones = SmsPhone::query()->withoutGlobalScopes()->whereIn('provider_id', $providers->pluck('id'))->get()->groupBy('provider_id');
+        $found = Institution::withPlatform()->where('slug', Institution::PLATFORM_SLUG)->first();
 
-        return Institution::query()->whereIn('id', $providers->keys())->orderBy('name')->get()->filter(fn ($i) => $i->isActive())
-            ->map(fn ($i) => ['id' => $i->id, 'name' => $i->name, 'via' => $providers[$i->id]->name,
-                'ready' => $providers[$i->id]->driver !== 'taleem_phone' || ($phones[$providers[$i->id]->id] ?? collect())->contains(fn ($p) => ! $p->paused && $p->reachable())])->values();
+        return $found ?? ($make ? Institution::query()->create(['slug' => Institution::PLATFORM_SLUG, 'name' => config('app.name').' Marketing', 'type' => 'institute', 'status' => Institution::STATUS_ACTIVE]) : null);
     }
 
-    public function sender(mixed $id): ?Institution
+    /** Its SMS connection, for pairing a phone. */
+    public function connection(): MessageProvider
     {
-        return $id && $this->senders()->contains('id', (int) $id) ? Institution::query()->find((int) $id) : null;
+        return $this->tenant->runAs($this->account(true), fn () => MessageProvider::query()->where('driver', 'taleem_phone')->first()
+            ?? MessageProvider::query()->create(['driver' => 'taleem_phone', 'name' => 'Marketing phone', 'config' => [], 'is_active' => true]));
+    }
+
+    /** @return Collection<int, SmsPhone> only the platform's own */
+    public function phones(): Collection
+    {
+        $account = $this->account();
+
+        return $account ? $this->tenant->runAs($account, fn () => SmsPhone::query()->orderBy('id')->get()) : collect();
+    }
+
+    /** A phone is connected and not paused. */
+    public function ready(): bool
+    {
+        return $this->phones()->contains(fn (SmsPhone $p) => ! $p->paused);
+    }
+
+    /** One SMS to any number, to try the phone. */
+    public function test(string $to): void
+    {
+        $this->tenant->runAs($this->account(true), fn () => $this->sms->queue('Test', 'sms', [['to' => $to, 'type' => 'custom', 'body' => 'Test message from '.config('app.name').' Marketing.']], null, 'marketing'));
     }
 
     /** Hands one SMS to the phone. The status follows with sync(). */
-    public function deliver(MarketingMessage $m, ?Institution $sender): bool
+    public function deliver(MarketingMessage $m): bool
     {
         $p = $m->prospect;
         $error = null;
         $id = null;
-        if (! $sender) {
-            $error = 'No phone is chosen for SMS, or its connection is off. See Marketing → Settings.';
+        if (! $this->ready()) {
+            $error = 'Your phone is not connected. See Marketing → Settings → SMS.';
         } else {
             try {
-                $batch = $this->tenant->runAs($sender, fn () => $this->sms->queue("Marketing: {$p->school_name}", 'sms',
+                $account = $this->account();
+                $batch = $this->tenant->runAs($account, fn () => $this->sms->queue("Marketing: {$p->school_name}", 'sms',
                     [['to' => $p->sms_to, 'name' => $p->contact_name ?: $p->school_name, 'type' => 'custom', 'body' => $m->body]], null, 'marketing'));
                 // By its batch alone: a queue that runs in-line has reset the school context by now.
-                $id = Message::query()->withoutGlobalScopes()->where('institution_id', $sender->id)->where('batch_id', $batch->id)->value('id');
+                $id = Message::query()->withoutGlobalScopes()->where('institution_id', $account->id)->where('batch_id', $batch->id)->value('id');
             } catch (ValidationException $e) {
                 $error = $e->getMessage();
             }

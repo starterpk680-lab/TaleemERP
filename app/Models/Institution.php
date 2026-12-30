@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Core\Audit\Auditable;
 use App\Core\Permissions\PermissionRegistry;
 use App\Core\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Institution extends Model
 {
     use Auditable, HasFactory, SoftDeletes;
+
+    /**
+     * The platform's own account, for the Super Admin's SMS phone (Marketing). No school can have this
+     * address. It is left out of every query, so no list, number, sign-in or job meets it by accident;
+     * withPlatform() is for the few places that serve its phone.
+     */
+    public const PLATFORM_SLUG = '_platform';
 
     public const STATUS_ACTIVE = 'active';
 
@@ -54,6 +62,16 @@ class Institution extends Model
             'closed_at' => 'datetime',
             'purge_after' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('platform', fn (Builder $q) => $q->where($q->qualifyColumn('slug'), '!=', self::PLATFORM_SLUG));
+    }
+
+    public static function withPlatform(): Builder
+    {
+        return static::query()->withoutGlobalScope('platform');
     }
 
     public function branches(): HasMany

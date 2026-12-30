@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Eye, FileUp, Inbox, Mail, Megaphone, MessageSquareText, MousePointerClick, Pencil, Plus, RefreshCw, Send, Smartphone, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { FilterBar } from '@/components/data/filter-bar';
 import { Pagination } from '@/components/data/pagination';
@@ -28,14 +28,15 @@ export type Prospect = {
     opened_at?: string | null; clicked_at?: string | null; sms_ok?: boolean; can_email?: boolean; can_sms?: boolean;
 };
 type Template = { id: number; name: string; kind: string; subject: string; body: string; is_default: boolean };
-type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number; sms_institution_id: number | null; sms_daily_limit: number };
+type Settings = { sender_name: string; daily_limit: number; follow_up: boolean; follow_up_days: number; send_from: string; send_to: string; read_replies: boolean; style: 'personal' | 'tracked'; imap_host: string; imap_port: number; sms_daily_limit: number };
 type Sending = { sent_today: number; waiting: number; from: string; sender: string; inbox: { at: string; ok: boolean; found: number; message: string } | null; inbox_ready: boolean; mail_password_set: boolean; sms_today: number; sms_waiting: number; sms_ready: boolean };
-type SmsSender = { id: number; name: string; via: string; ready: boolean };
+type Phone = { id: number; name: string; sims: { slot: number; carrier?: string | null; number?: string | null }[] | null; sim_slot: number | null; paused: boolean; battery: number | null; last_seen_at: string | null; status: string; status_label: string; sms_allowed: boolean | null };
+type Pairing = { code: string; qr: string };
 type Props = {
     items: Paginated<Prospect>; filters: { status: string; search: string }; statuses: Record<string, string>; counts: Record<string, number>;
     templates: Template[]; kinds: Record<string, string>; placeholders: Record<string, string>; settings: Settings; sending: Sending;
     stats: { sent: number; delivered: number; opened: number; clicked: number; replied: number; bounced: number; texted: number };
-    smsSenders: SmsSender[];
+    phones: Phone[]; smsAppUrl: string | null; pairing: Pairing | null;
 };
 
 /** Badge colours for the school's stage. */
@@ -331,7 +332,7 @@ function SendDialog({ sms, smsReady, onClose, ids, intros, first, sender, onSent
                     <DialogTitle>Send the intro {sms ? 'SMS' : 'email'} to {ids.length} school{ids.length === 1 ? '' : 's'}</DialogTitle>
                     <DialogDescription>They go out one by one, a few minutes apart, in working hours, within your daily limit.</DialogDescription>
                 </DialogHeader>
-                {sms && !smsReady && <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Choose the phone that sends SMS first: Marketing → Settings → SMS. Without it, open a school and use “Open in WhatsApp”.</p>}
+                {sms && !smsReady && <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="mt-0.5 size-4 shrink-0" /> Connect your phone first: Marketing → Settings → SMS. Without it, open a school and use “Open in WhatsApp”.</p>}
                 <FormField label="Template" htmlFor="ms_tpl" error={error ?? undefined}>
                     <NativeSelect id="ms_tpl" value={templateId} onChange={(e) => setTemplateId(Number(e.target.value))}>
                         {intros.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -442,9 +443,8 @@ function TemplateDialog({ template, kinds, placeholders, sender, onClose }: { te
 
 /* ------------------------------------------------------------------ Settings */
 
-function SettingsTab({ settings, sending, smsSenders }: Props) {
-    const form = useForm({ ...settings, sms_own: false });
-    const phone = smsSenders.find((s) => s.id === form.data.sms_institution_id);
+function SettingsTab({ settings, sending, phones, smsAppUrl }: Props) {
+    const form = useForm(settings);
     const [checking, setChecking] = useState(false);
     const save = (e: FormEvent) => {
         e.preventDefault();
@@ -513,29 +513,84 @@ function SettingsTab({ settings, sending, smsSenders }: Props) {
             </SectionCard>
             <SectionCard className="lg:col-span-2" title={<span className="flex items-center gap-2"><MessageSquareText className="size-4 text-primary" /> SMS</span>} description="For schools that gave you a mobile number but no email. They go out through your own phone, one by one.">
                 <div className="grid gap-4">
-                    {smsSenders.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">No school account has a working SMS connection yet. Use a school account of your own and connect your phone there: Communication → SMS settings → School phone. Until then you can open a school here and use “Open in WhatsApp”.</p>}
-                    <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
-                        <FormField label="Send through the phone of" htmlFor="ms_sms" error={form.errors.sms_institution_id} hint="Only an account of your own, never a customer’s. The SMS are also listed there under Communication.">
-                            <NativeSelect id="ms_sms" value={form.data.sms_institution_id ?? ''} onChange={(e) => form.setData((d) => ({ ...d, sms_institution_id: e.target.value ? Number(e.target.value) : null, sms_own: false }))}>
-                                <option value="">Do not send SMS</option>
-                                {smsSenders.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.via}{s.ready ? '' : ' (phone not reachable)'}</option>)}
-                            </NativeSelect>
-                        </FormField>
-                        <FormField label="Most per day" htmlFor="ms_smslimit" error={form.errors.sms_daily_limit}><Input id="ms_smslimit" type="number" min={1} max={50} value={form.data.sms_daily_limit} onChange={(e) => form.setData('sms_daily_limit', Number(e.target.value))} /></FormField>
-                    </div>
-                    {phone && phone.id !== settings.sms_institution_id && (
-                        <div>
-                            <label className="flex items-start gap-2.5 text-sm"><Checkbox className="mt-0.5" checked={form.data.sms_own} onCheckedChange={(c) => form.setData('sms_own', c === true)} /> <span className="font-medium">This is my own phone and SIM, not a customer’s.</span></label>
-                            {form.errors.sms_own && <p className="mt-1 text-sm text-destructive">{form.errors.sms_own}</p>}
-                        </div>
-                    )}
-                    {phone && !phone.ready && <p className="text-sm text-destructive">This phone cannot be reached now. Open the TaleemERP SMS app on it.</p>}
-                    <p className="text-xs text-muted-foreground">Same hours as the emails. If the network blocks this SIM for too many SMS, SMS to the parents of this account stop as well, so keep the number low.</p>
+                    <MyPhone phones={phones} appUrl={smsAppUrl} />
+                    <FormField label="Most per day" htmlFor="ms_smslimit" error={form.errors.sms_daily_limit} hint="Same hours as the emails. Keep it low, so the network does not block your SIM."><Input id="ms_smslimit" type="number" min={1} max={50} className="max-w-28" value={form.data.sms_daily_limit} onChange={(e) => form.setData('sms_daily_limit', Number(e.target.value))} /></FormField>
                 </div>
             </SectionCard>
             <div className="lg:col-span-2">
                 <Button type="submit" loading={form.processing}>Save settings</Button>
             </div>
         </form>
+    );
+}
+
+const PHONE_TONE: Record<string, string> = { connected: 'active', ready: 'active', unconfirmed: 'pending', not_answering: 'overdue', blocked: 'overdue', paused: 'inactive' };
+
+/** The Super Admin's own phone: connect with a code, choose the SIM, try it, remove it. */
+function MyPhone({ phones, appUrl }: { phones: Phone[]; appUrl: string | null }) {
+    const confirm = useConfirm();
+    const [code, setCode] = useState<Pairing | null>(null);
+    const [to, setTo] = useState('');
+    const [error, setError] = useState<string | null>(null);
+    const url = '/admin/marketing/phone';
+    const app = appUrl ? <a href={appUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline">TaleemERP SMS app</a> : <b>TaleemERP SMS app</b>;
+    const pair = () => router.post(`${url}/pair`, {}, { preserveScroll: true, onSuccess: (page) => setCode((page.props as unknown as Props).pairing) });
+    const put = (p: Phone, data: Record<string, number | boolean | null>) => router.put(`${url}/${p.id}`, data, { preserveScroll: true });
+    const test = () => router.post(`${url}/test`, { phone: to }, { preserveScroll: true, onError: (e) => setError(Object.values(e)[0] ?? null), onSuccess: () => { setError(null); setTo(''); } });
+    return (
+        <div className="grid gap-3">
+            {phones.length === 0 && (
+                <div className="rounded-lg border bg-muted/30 p-4 text-sm">
+                    <p className="font-medium">Connect your own Android phone</p>
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+                        <li>Install the {app} on the phone with your SIM.</li>
+                        <li>Press “Connect my phone” here.</li>
+                        <li>In the app, scan the QR code or type the code.</li>
+                    </ol>
+                    <p className="mt-2 text-xs text-muted-foreground">The app works for one account at a time. If this phone sends SMS for a school, disconnect it there first or use another phone.</p>
+                </div>
+            )}
+            {phones.map((p) => (
+                <div key={p.id} className="rounded-lg border p-4 text-sm">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <p className="flex flex-wrap items-center gap-2 font-medium"><Smartphone className="size-4 text-primary" /> {p.name} <StatusBadge status={PHONE_TONE[p.status] ?? 'inactive'} label={p.status_label} /></p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{[p.battery !== null && `Battery ${p.battery}%`, p.last_seen_at && `seen ${timeAgo(p.last_seen_at)}`].filter(Boolean).join(' · ')}</p>
+                            {p.sms_allowed === false && <p className="mt-1 text-xs text-destructive">SMS permission is off. Open the TaleemERP SMS app on the phone; it shows how to allow it.</p>}
+                        </div>
+                        <div className="flex gap-1.5">
+                            <Button type="button" size="sm" variant="outline" onClick={() => put(p, { paused: !p.paused })}>{p.paused ? 'Resume' : 'Pause'}</Button>
+                            <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${p.name}`} onClick={async () => { if (await confirm({ title: `Remove ${p.name}?`, description: 'It sends no more marketing SMS. You can connect it again with a new code.', confirmText: 'Remove', tone: 'danger' })) router.delete(`${url}/${p.id}`, { preserveScroll: true }); }}><Trash2 /></Button>
+                        </div>
+                    </div>
+                    <FormField label="Send from" htmlFor={`mk_sim_${p.id}`} className="mt-3 max-w-xs">
+                        <NativeSelect id={`mk_sim_${p.id}`} value={p.sim_slot ?? ''} onChange={(e) => put(p, { sim_slot: e.target.value === '' ? null : Number(e.target.value) })}>
+                            <option value="">Phone’s default SIM</option>
+                            {(p.sims ?? []).map((s) => <option key={s.slot} value={s.slot}>SIM {s.slot + 1}{s.carrier ? ` · ${s.carrier}` : ''}</option>)}
+                        </NativeSelect>
+                    </FormField>
+                </div>
+            ))}
+            <div className="flex flex-wrap items-end gap-2">
+                <Button type="button" variant={phones.length ? 'outline' : 'default'} onClick={pair}><Smartphone /> {phones.length ? 'Connect another phone' : 'Connect my phone'}</Button>
+                {phones.length > 0 && <>
+                    <Input aria-label="Number for a test SMS" type="tel" className="w-44" placeholder="0300-1234567" value={to} onChange={(e) => setTo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); test(); } }} />
+                    <Button type="button" variant="outline" disabled={!to.trim()} onClick={test}><Send /> Send test SMS</Button>
+                </>}
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <p className="text-xs text-muted-foreground">Only your phone is shown here. No school sees it, and the phones of schools are never used for marketing.</p>
+            <Dialog open={code !== null} onOpenChange={(o) => { if (!o) { setCode(null); router.reload({ only: ['phones', 'sending'] }); } }}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>Connect my phone</DialogTitle><DialogDescription>On the phone with your SIM, open the {app} and tap <b>Scan QR code</b>.</DialogDescription></DialogHeader>
+                    {/* Server-made SVG of our own link (no user content). */}
+                    {code && <div className="mx-auto size-[220px] rounded-lg bg-white p-1 [&_svg]:size-full" role="img" aria-label="QR code to connect the phone" dangerouslySetInnerHTML={{ __html: code.qr }} />}
+                    <p className="text-center text-sm text-muted-foreground">Is it this same phone? Tap <b>Type the code</b> in the app and enter:</p>
+                    <p className="text-center font-mono text-3xl font-bold tracking-[0.2em]">{code ? `${code.code.slice(0, 4)} ${code.code.slice(4)}` : ''}</p>
+                    <p className="text-center text-xs text-muted-foreground">Works once, for 10 minutes.</p>
+                    <DialogFooter><Button type="button" onClick={() => { setCode(null); router.reload({ only: ['phones', 'sending'] }); }}>Done</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
     );
 }

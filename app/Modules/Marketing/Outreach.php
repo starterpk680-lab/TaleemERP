@@ -42,8 +42,7 @@ class Outreach
         // tracked: adds an HTML copy with open image, tracked link and bulk-mail unsubscribe headers
         //          (shows opens/clicks, but Gmail more often files it under Promotions).
         'style' => 'personal',
-        // SMS: the school account whose phone sends them (see OutreachSms); null = none.
-        'sms_institution_id' => null,
+        // SMS go through the Super Admin's own phone (see OutreachSms).
         'sms_daily_limit' => 20,
     ];
 
@@ -272,7 +271,8 @@ class Outreach
         }
         $s = $this->settings();
 
-        return $this->sendDueBy('email', (int) $s['daily_limit'], $maxPerRun) + $this->sendDueBy('sms', (int) $s['sms_daily_limit'], $maxPerRun);
+        return $this->sendDueBy('email', (int) $s['daily_limit'], $maxPerRun)
+            + ($this->sms->ready() ? $this->sendDueBy('sms', (int) $s['sms_daily_limit'], $maxPerRun) : 0); // without a phone they wait
     }
 
     private function sendDueBy(string $channel, int $limit, int $maxPerRun): int
@@ -346,7 +346,7 @@ class Outreach
     public function deliver(MarketingMessage $m): bool
     {
         if ($m->channel === 'sms') {
-            return $this->sms->deliver($m, $this->sms->sender($this->settings()['sms_institution_id']));
+            return $this->sms->deliver($m);
         }
         $p = $m->prospect;
         $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'taleemerp.local';
