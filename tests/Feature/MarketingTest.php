@@ -66,7 +66,7 @@ class MarketingTest extends TestCase
         [, $owner] = $this->makeInstitution();
         $this->actingAs($owner)->get('/admin/marketing')->assertNotFound();
         $this->actingAs($this->superAdmin())->get('/admin/marketing')->assertOk()
-            ->assertInertia(fn ($page) => $page->component('admin/marketing/index')->has('templates', 3)->where('settings.daily_limit', 40));
+            ->assertInertia(fn ($page) => $page->component('admin/marketing/index')->has('templates', 4)->where('settings.daily_limit', 40));
     }
 
     public function test_add_edit_and_duplicate_email(): void

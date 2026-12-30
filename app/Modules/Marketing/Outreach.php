@@ -42,6 +42,9 @@ class Outreach
         // tracked: adds an HTML copy with open image, tracked link and bulk-mail unsubscribe headers
         //          (shows opens/clicks, but Gmail more often files it under Promotions).
         'style' => 'personal',
+        // SMS: the school account whose phone sends them (see OutreachSms); null = none.
+        'sms_institution_id' => null,
+        'sms_daily_limit' => 20,
     ];
 
     public const STYLES = ['personal', 'tracked'];
@@ -54,7 +57,7 @@ class Outreach
 
     public const TZ = 'Asia/Karachi';
 
-    public function __construct(private PlatformSettings $platform) {}
+    public function __construct(private PlatformSettings $platform, private OutreachSms $sms) {}
 
     /** @return array<string, mixed> */
     public function settings(): array
@@ -162,10 +165,10 @@ class Outreach
         $p?->forceFill(['clicked_at' => $p->clicked_at ?? now(), 'opened_at' => $p->opened_at ?? now()])->save();
     }
 
-    /** @return array{sent: int, delivered: int, opened: int, clicked: int, replied: int, bounced: int} schools, all time */
+    /** @return array{sent: int, delivered: int, opened: int, clicked: int, replied: int, bounced: int, texted: int} schools, all time */
     public function stats(): array
     {
-        $q = fn () => MarketingProspect::query()->whereNotNull('last_contacted_at');
+        $q = fn () => MarketingProspect::query()->whereHas('messages', fn ($m) => $m->where('direction', 'out')->where('channel', 'email')->where('status', 'sent'));
 
         return [
             'sent' => $q()->count(),
@@ -174,6 +177,7 @@ class Outreach
             'clicked' => $q()->whereNotNull('clicked_at')->count(),
             'replied' => $q()->whereNotNull('replied_at')->count(),
             'bounced' => $q()->where('status', 'bounced')->count(),
+            'texted' => MarketingProspect::query()->whereHas('messages', fn ($m) => $m->where('direction', 'out')->where('channel', '!=', 'email')->whereIn('status', ['sent', 'delivered', 'manual']))->count(),
         ];
     }
 
@@ -194,7 +198,8 @@ class Outreach
     /* ------------------------------------------------------------------ Queueing */
 
     /**
-     * Queues the first email for each school (only schools not contacted yet), spaced out.
+     * Queues the first email or SMS for each school (only schools not contacted yet), spaced out.
+     * An SMS template goes by SMS, to schools that agreed to it, once to each number.
      *
      * @param  iterable<MarketingProspect>  $prospects
      * @return array{queued: int, skipped: int}
@@ -203,17 +208,18 @@ class Outreach
     {
         $queued = 0;
         $skipped = 0;
-        $at = $this->nextSlot($this->lastScheduled());
+        $sms = $template->kind === 'sms';
+        $at = $this->nextSlot($this->lastScheduled($sms ? 'sms' : 'email'));
         foreach ($prospects as $p) {
-            if ($p->status !== 'new') {
+            if ($p->status !== 'new' || ! ($sms ? $p->canSms() && ! $this->textedBefore($p) : $p->canEmail())) {
                 $skipped++;
 
                 continue;
             }
             $mail = $this->render($template, $p);
-            DB::transaction(function () use ($p, $mail, $template, $by, $at) {
+            DB::transaction(function () use ($p, $mail, $template, $by, $at, $sms) {
                 $p->messages()->create([
-                    'direction' => 'out', 'kind' => 'intro', 'subject' => $mail['subject'], 'body' => $mail['body'],
+                    'direction' => 'out', 'kind' => 'intro', 'channel' => $sms ? 'sms' : 'email', 'subject' => $sms ? null : $mail['subject'], 'body' => $mail['body'],
                     'status' => 'queued', 'send_after' => $at, 'template_id' => $template->id, 'created_by' => $by?->id,
                 ]);
                 $p->forceFill(['status' => 'queued'])->save();
@@ -240,7 +246,7 @@ class Outreach
         $at = $this->nextSlot($this->lastScheduled());
         $due = MarketingProspect::query()->where('status', 'contacted')->where('followed_up', false)->whereNotNull('follow_up_at')->where('follow_up_at', '<=', now())->limit(200)->get();
         foreach ($due as $p) {
-            $first = $p->messages()->where('direction', 'out')->where('status', 'sent')->orderBy('id')->first();
+            $first = $p->messages()->where('direction', 'out')->where('channel', 'email')->where('status', 'sent')->orderBy('id')->first();
             $mail = $this->render($template, $p);
             $p->messages()->create([
                 'direction' => 'out', 'kind' => 'follow_up',
@@ -264,16 +270,23 @@ class Outreach
         if (! $this->inWindow(now())) {
             return 0;
         }
-        $left = (int) $this->settings()['daily_limit'] - $this->sentToday();
+        $s = $this->settings();
+
+        return $this->sendDueBy('email', (int) $s['daily_limit'], $maxPerRun) + $this->sendDueBy('sms', (int) $s['sms_daily_limit'], $maxPerRun);
+    }
+
+    private function sendDueBy(string $channel, int $limit, int $maxPerRun): int
+    {
+        $left = $limit - $this->sentToday($channel);
         if ($left <= 0) {
             return 0;
         }
-        $due = MarketingMessage::query()->with('prospect')->where('direction', 'out')->where('status', 'queued')->whereIn('kind', ['intro', 'follow_up'])
+        $due = MarketingMessage::query()->with('prospect')->where('direction', 'out')->where('channel', $channel)->where('status', 'queued')->whereIn('kind', ['intro', 'follow_up'])
             ->where('send_after', '<=', now())->orderBy('send_after')->limit(min($left, $maxPerRun))->get();
         $sent = 0;
         foreach ($due as $m) {
-            if (! $m->prospect || ! $m->prospect->canEmail() || ($m->kind === 'follow_up' && $m->prospect->replied_at)) {
-                $m->forceFill(['status' => 'cancelled', 'error' => 'Not sent: the school replied, unsubscribed or was marked not to email.'])->save();
+            if (! $m->prospect || ! ($channel === 'sms' ? $m->prospect->canSms() : $m->prospect->canEmail()) || ($m->kind === 'follow_up' && $m->prospect->replied_at)) {
+                $m->forceFill(['status' => 'cancelled', 'error' => 'Not sent: the school replied, unsubscribed or was marked not to be contacted.'])->save();
 
                 continue;
             }
@@ -298,8 +311,43 @@ class Outreach
         return $m->refresh();
     }
 
+    /** An SMS written in the conversation: handed to the phone straight away. */
+    public function text(MarketingProspect $p, string $body, ?User $by): MarketingMessage
+    {
+        $m = $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => 'sms', 'body' => trim($body), 'status' => 'queued', 'send_after' => now(), 'created_by' => $by?->id]);
+        if ($this->deliver($m)) {
+            $this->dropIntro($p);
+        }
+
+        return $m->refresh();
+    }
+
+    /** Opened in WhatsApp or the SMS app of the Super Admin's own phone, who sends it there himself. */
+    public function noteOpened(MarketingProspect $p, string $channel, string $body, ?User $by): void
+    {
+        $p->messages()->create(['direction' => 'out', 'kind' => 'manual', 'channel' => $channel, 'body' => trim($body), 'status' => 'manual', 'sent_at' => now(), 'created_by' => $by?->id]);
+        $this->sms->contacted($p);
+        $this->dropIntro($p);
+    }
+
+    /** Written to by hand: an automatic first message that still waits would now come on top. */
+    private function dropIntro(MarketingProspect $p): void
+    {
+        $p->messages()->where('status', 'queued')->where('kind', 'intro')->update(['status' => 'cancelled', 'error' => 'Cancelled: you wrote to them yourself.', 'updated_at' => now()]);
+    }
+
+    /** The number got an SMS already, perhaps under another school of the same owner. */
+    private function textedBefore(MarketingProspect $p): bool
+    {
+        return MarketingMessage::query()->where('direction', 'out')->where('channel', 'sms')->whereIn('status', ['queued', 'handed', 'sent', 'delivered'])
+            ->whereHas('prospect', fn ($q) => $q->where('sms_to', $p->sms_to))->exists();
+    }
+
     public function deliver(MarketingMessage $m): bool
     {
+        if ($m->channel === 'sms') {
+            return $this->sms->deliver($m, $this->sms->sender($this->settings()['sms_institution_id']));
+        }
         $p = $m->prospect;
         $host = parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'taleemerp.local';
         $id = 'mkt-'.$m->id.'-'.Str::lower(Str::random(12)).'@'.$host;
@@ -357,17 +405,17 @@ class Outreach
         return true;
     }
 
-    /** Automatic emails sent today (Pakistan date); manual replies do not count. */
-    public function sentToday(): int
+    /** Automatic emails or SMS sent today (Pakistan date); manual replies do not count. */
+    public function sentToday(string $channel = 'email'): int
     {
         $start = now()->setTimezone(self::TZ)->startOfDay()->utc();
 
-        return MarketingMessage::query()->where('direction', 'out')->where('status', 'sent')->whereIn('kind', ['intro', 'follow_up'])->where('sent_at', '>=', $start)->count();
+        return MarketingMessage::query()->where('direction', 'out')->where('channel', $channel)->whereIn('status', ['sent', 'handed', 'delivered'])->whereIn('kind', ['intro', 'follow_up'])->where('sent_at', '>=', $start)->count();
     }
 
-    public function waiting(): int
+    public function waiting(string $channel = 'email'): int
     {
-        return MarketingMessage::query()->where('direction', 'out')->where('status', 'queued')->count();
+        return MarketingMessage::query()->where('direction', 'out')->where('channel', $channel)->where('status', 'queued')->count();
     }
 
     /* ------------------------------------------------------------------ Unsubscribe */
@@ -383,7 +431,7 @@ class Outreach
         return $p;
     }
 
-    /** Never email this school again automatically; waiting emails are cancelled. */
+    /** Never write to this school again automatically; waiting messages are cancelled. */
     public function stop(MarketingProspect $p, string $status): void
     {
         $p->forceFill(['status' => $status, 'follow_up_at' => null])->save();
@@ -417,9 +465,9 @@ class Outreach
         return $local->utc();
     }
 
-    private function lastScheduled(): CarbonInterface
+    private function lastScheduled(string $channel = 'email'): CarbonInterface
     {
-        $last = MarketingMessage::query()->where('direction', 'out')->where('status', 'queued')->max('send_after');
+        $last = MarketingMessage::query()->where('direction', 'out')->where('channel', $channel)->where('status', 'queued')->max('send_after');
 
         // After the last waiting email (plus the gap); straight away when nothing is waiting.
         return $last ? now()->parse($last)->addMinutes(self::GAP_MINUTES)->max(now()) : now();

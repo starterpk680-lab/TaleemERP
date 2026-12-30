@@ -1,5 +1,14 @@
 # Changelog
 
+## Marketing by SMS and WhatsApp (30 Dec 2026)
+
+- **Super Admin → Marketing:** a school needs an email or a mobile number, no longer always an email; also in the import (new column `agreed`). The search finds phone numbers.
+- **Open in WhatsApp / Open in SMS app** on a school: the text is ready on the device in use, sent by hand, noted in the conversation.
+- **Send SMS / Send intro SMS** through the Super Admin's own phone: Settings → SMS chooses the school account it is connected to, with a confirmation that the SIM is his own. Same hours as the emails, 20 a day (at most 50), one SMS for each number, no automatic second one. The conversation shows waiting, sent, delivered or failed.
+- **Only to schools marked "They agreed to get SMS".** Existing schools are not marked. After *Not interested*, *Unsubscribed* or *Signed up* nothing goes out.
+- New template kind **First SMS**, with one to start from.
+- Migration `2027_01_26_000001`: `marketing_prospects.sms_to`, `sms_ok`, email may be empty; `marketing_messages.channel`, `sms_id`.
+
 ## Re-exam for failed subjects (29 Dec 2026)
 
 - **Settings → Grading → Re-exam after the final exam:** off by default; or for students who failed up to 1 to 10 subjects. Schools that hold none see no change.
