@@ -1,0 +1,1 @@
+var e=()=>{let e=new Date;return`${e.getFullYear()}-${String(e.getMonth()+1).padStart(2,`0`)}-${String(e.getDate()).padStart(2,`0`)}`},t=(e,t)=>{let[n,r,i]=e.split(`-`).map(Number),a=new Date(n,r-1,i+t);return`${a.getFullYear()}-${String(a.getMonth()+1).padStart(2,`0`)}-${String(a.getDate()).padStart(2,`0`)}`};export{e as n,t};

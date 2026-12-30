@@ -1,0 +1,1 @@
+import{B as e,En as t,n}from"./app-C1FTi2vo.js";import{t as r}from"./chat-view-mzFGo3hd.js";import{p as i}from"./motion-0lnsKFMm.js";var a=i();function o(i){let{tenant:o}=t().props;return(0,a.jsx)(n,{title:`Messages`,description:`Talk with your child’s teachers.`,switcher:!1,children:(0,a.jsx)(r,{...i,base:e(o.slug,`chat`)})})}export{o as default};
